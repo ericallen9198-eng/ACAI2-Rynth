@@ -10,7 +10,7 @@ unsafe
     using(var stream=File.OpenRead(path))using(var pe=new PEReader(stream))
         if(pe.PEHeaders.CoffHeader.Machine.ToString()!="I386"||(pe.PEHeaders.CorHeader!.Flags&CorFlags.Requires32Bit)==0||pe.PEHeaders.PEHeader!.ResourceTableDirectory.Size==0)throw new Exception("Windows x86 app/manifest required");
     var assembly=AssemblyLoadContext.Default.LoadFromAssemblyPath(path);
-    var exports=assembly.GetTypes().Single(t=>t.Name=="PluginExports");
+    var exports=assembly.GetType(assembly.GetName().Name+".PluginExports",throwOnError:true)!;
     if(exports.GetMethod("Sections")!.GetCustomAttribute<UnmanagedCallersOnlyAttribute>()?.EntryPoint!="RynthPluginGetSectionsJson"||exports.GetMethod("Embed")!.GetCustomAttribute<UnmanagedCallersOnlyAttribute>()?.EntryPoint!="RynthPluginRenderEmbed")throw new Exception("Incorrect engine export names");
     var manifest=(delegate* unmanaged[Cdecl]<IntPtr>)exports.GetMethod("Sections")!.MethodHandle.GetFunctionPointer();
     using var doc=JsonDocument.Parse(Marshal.PtrToStringUTF8(manifest())!);
