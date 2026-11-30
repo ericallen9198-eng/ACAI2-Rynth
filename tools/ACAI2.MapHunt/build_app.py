@@ -197,6 +197,33 @@ for name, body in states.items():
         'maraerecoverybusy[]', 'getvar[mh_recovery_busy]',
     ).replace('setvar[tm_cache_sent,maraecachepickup[wobjectfindbyid[getvar[tm_cache_pending]]]]',
               'setvar[tm_cache_sent,-1]')
+# Bind the cache only after the selected ID is the one actually open. A definitive
+# native refusal skips that item; a dispatched but uncertain move still holds.
+states['CACHE_SEARCH'] = states['CACHE_SEARCH'].replace(
+    'getvar[tm_cache_id]==0 && listcontains[getvar[tm_cache_rejected]',
+    'getvar[tm_cache_id]==0 && getvar[tm_cache_probe_id]!=0 && wobjectgetid[wobjectgetopencontainer[]]==getvar[tm_cache_probe_id] && listcontains[getvar[tm_cache_rejected]',
+)
+states['CACHE_PREP'] = states['CACHE_PREP'].replace(setvar('tm_cache_pickups',0),
+    setvar('tm_cache_pickups',0) + '\n\t\t\t\t' + setvar('mh_rejected_currency','listcreate[]'))
+currency = '(wobjectgetintprop[$1,218103808]==1004101 || wobjectgetintprop[$1,218103808]==20630 || wobjectgetobjectclass[$1]==15)'
+untried = 'isfalse[listcontains[getvar[mh_rejected_currency],wobjectgetid[$1]]]'
+for name in ('CACHE_SEARCH','CACHE_SETTLE'):
+    states[name] = states[name].replace('wobjectgetintprop[$1,218103808]==1004101 || wobjectgetobjectclass[$1]==15', currency+' && '+untried)
+candidate = 'listfilter[wobjectfindallbycontainer[wobjectgetopencontainer[]], `'+currency+' && '+untried+'`]'
+doubloons = 'listfilter[getvar[mh_eligible_currency], `wobjectgetintprop[$1,218103808]==1004101`]'
+states['CACHE_SEARCH'] = states['CACHE_SEARCH'].replace(
+    setvar('tm_cache_pending', f'wobjectgetid[listgetitem[{candidate},0]]'),
+    '\n\t\t\t\t'.join((
+        setvar('mh_eligible_currency',candidate),
+        setvar('mh_doubloon_currency',doubloons),
+        setvar('tm_cache_pending',
+               'wobjectgetid[listgetitem[iif[listcount[getvar[mh_doubloon_currency]]>0,getvar[mh_doubloon_currency],getvar[mh_eligible_currency]],0]]'),
+    )),
+)
+reject = 'Expr {getvar[tm_cache_sent]==0}\n\t\tDO: DoAll\n'
+states['CACHE_CONFIRM'] = states['CACHE_CONFIRM'].replace(reject, reject +
+    '\t\t\t\t'+expr('listadd[getvar[mh_rejected_currency],getvar[tm_cache_pending]]')+'\n')
+
 # Do not let generic AF observations confirm a move until the pump has checked
 # the original item and the inventory delta against its durable checkpoint.
 reachable = set()

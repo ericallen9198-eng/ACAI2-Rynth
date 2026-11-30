@@ -679,22 +679,24 @@ STATE: {CACHE_SEARCH} ~~ {
 				SetState {MISSION_ERROR}
 	IF: Expr {getpvar[mh_tm_dig_active]==1 && getvar[tm_cache_id]==0 && getvar[tm_cache_pending]==0 && getinventorycountbytemplatetype[1004101]>getvar[tm_doubloon_before]}
 		DO: SetState {CACHE_FINISH}
-	IF: Expr {getvar[tm_cache_id]!=0 && getvar[tm_cache_pending]==0 && getvar[tm_cache_pickups]==0 && getunixtime[]>=getvar[tm_cache_bound_at]+8 && (getvar[tm_cache_probe_id]==0 || getunixtime[]>=getvar[tm_cache_probe_until]) && (wobjectgetid[wobjectgetopencontainer[]]!=getvar[tm_cache_id] || listcount[listfilter[wobjectfindallbycontainer[wobjectgetopencontainer[]],`wobjectgetintprop[$1,218103808]==1004101 || wobjectgetobjectclass[$1]==15`]]==0)}
+	IF: Expr {getvar[tm_cache_id]!=0 && getvar[tm_cache_pending]==0 && getvar[tm_cache_pickups]==0 && getunixtime[]>=getvar[tm_cache_bound_at]+8 && (getvar[tm_cache_probe_id]==0 || getunixtime[]>=getvar[tm_cache_probe_until]) && (wobjectgetid[wobjectgetopencontainer[]]!=getvar[tm_cache_id] || listcount[listfilter[wobjectfindallbycontainer[wobjectgetopencontainer[]],`(wobjectgetintprop[$1,218103808]==1004101 || wobjectgetintprop[$1,218103808]==20630 || wobjectgetobjectclass[$1]==15) && isfalse[listcontains[getvar[mh_rejected_currency],wobjectgetid[$1]]]`]]==0)}
 		DO: SetState {CACHE_RELEASE_EMPTY}
-	IF: Expr {wobjectgetname[wobjectgetopencontainer[]]==`Unearthed Cache` && getvar[tm_cache_id]==0 && listcontains[getvar[tm_cache_rejected],wobjectgetid[wobjectgetopencontainer[]]]==0}
+	IF: Expr {wobjectgetname[wobjectgetopencontainer[]]==`Unearthed Cache` && getvar[tm_cache_id]==0 && getvar[tm_cache_probe_id]!=0 && wobjectgetid[wobjectgetopencontainer[]]==getvar[tm_cache_probe_id] && listcontains[getvar[tm_cache_rejected],wobjectgetid[wobjectgetopencontainer[]]]==0}
 		DO: DoAll
 				DoExpr {setvar[tm_cache_id,wobjectgetid[wobjectgetopencontainer[]]]}
 				DoExpr {setvar[tm_cache_bound_at,getunixtime[]]}
 				DoExpr {setvar[tm_cache_probe_id,0]}
 				SetState {CACHE_SEARCH}
-	IF: Expr {wobjectgetname[wobjectgetopencontainer[]]==`Unearthed Cache` && getvar[tm_cache_id]!=0 && wobjectgetid[wobjectgetopencontainer[]]==getvar[tm_cache_id] && listcount[listfilter[wobjectfindallbycontainer[wobjectgetopencontainer[]], `wobjectgetintprop[$1,218103808]==1004101 || wobjectgetobjectclass[$1]==15`]]>0 && getunixtime[]>=getvar[tm_cache_pickup_retry_at]}
+	IF: Expr {wobjectgetname[wobjectgetopencontainer[]]==`Unearthed Cache` && getvar[tm_cache_id]!=0 && wobjectgetid[wobjectgetopencontainer[]]==getvar[tm_cache_id] && listcount[listfilter[wobjectfindallbycontainer[wobjectgetopencontainer[]], `(wobjectgetintprop[$1,218103808]==1004101 || wobjectgetintprop[$1,218103808]==20630 || wobjectgetobjectclass[$1]==15) && isfalse[listcontains[getvar[mh_rejected_currency],wobjectgetid[$1]]]`]]>0 && getunixtime[]>=getvar[tm_cache_pickup_retry_at]}
 		DO: DoAll
-				DoExpr {setvar[tm_cache_pending,wobjectgetid[listgetitem[listfilter[wobjectfindallbycontainer[wobjectgetopencontainer[]], `wobjectgetintprop[$1,218103808]==1004101 || wobjectgetobjectclass[$1]==15`],0]]]}
+				DoExpr {setvar[mh_eligible_currency,listfilter[wobjectfindallbycontainer[wobjectgetopencontainer[]], `(wobjectgetintprop[$1,218103808]==1004101 || wobjectgetintprop[$1,218103808]==20630 || wobjectgetobjectclass[$1]==15) && isfalse[listcontains[getvar[mh_rejected_currency],wobjectgetid[$1]]]`]]}
+				DoExpr {setvar[mh_doubloon_currency,listfilter[getvar[mh_eligible_currency], `wobjectgetintprop[$1,218103808]==1004101`]]}
+				DoExpr {setvar[tm_cache_pending,wobjectgetid[listgetitem[iif[listcount[getvar[mh_doubloon_currency]]>0,getvar[mh_doubloon_currency],getvar[mh_eligible_currency]],0]]]}
 				DoExpr {setvar[tm_cache_pending_template,wobjectgetintprop[wobjectfindbyid[getvar[tm_cache_pending]],218103808]]}
 				DoExpr {setvar[tm_cache_pending_amount,iif[wobjectgetintprop[wobjectfindbyid[getvar[tm_cache_pending]],12]>1,wobjectgetintprop[wobjectfindbyid[getvar[tm_cache_pending]],12],1]]}
 				DoExpr {setvar[tm_cache_before_count,getinventorycountbytemplatetype[getvar[tm_cache_pending_template]]]}
 				SetState {CACHE_PICKUP}
-	IF: Expr {wobjectgetname[wobjectgetopencontainer[]]==`Unearthed Cache` && getvar[tm_cache_id]!=0 && wobjectgetid[wobjectgetopencontainer[]]==getvar[tm_cache_id] && listcount[listfilter[wobjectfindallbycontainer[wobjectgetopencontainer[]], `wobjectgetintprop[$1,218103808]==1004101 || wobjectgetobjectclass[$1]==15`]]==0 && getvar[tm_cache_pickups]>0}
+	IF: Expr {wobjectgetname[wobjectgetopencontainer[]]==`Unearthed Cache` && getvar[tm_cache_id]!=0 && wobjectgetid[wobjectgetopencontainer[]]==getvar[tm_cache_id] && listcount[listfilter[wobjectfindallbycontainer[wobjectgetopencontainer[]], `(wobjectgetintprop[$1,218103808]==1004101 || wobjectgetintprop[$1,218103808]==20630 || wobjectgetobjectclass[$1]==15) && isfalse[listcontains[getvar[mh_rejected_currency],wobjectgetid[$1]]]`]]==0 && getvar[tm_cache_pickups]>0}
 		DO: DoAll
 				SetState {CACHE_SETTLE}
 	IF: Expr {getvar[tm_cache_probe_id]!=0 && getunixtime[]>=getvar[tm_cache_probe_until]}
@@ -784,6 +786,7 @@ STATE: {CACHE_PREP} ~~ {
 				DoExpr {setvar[tm_cache_pending,0]}
 				DoExpr {setvar[tm_cache_pickup_retry_at,0]}
 				DoExpr {setvar[tm_cache_pickups,0]}
+				DoExpr {setvar[mh_rejected_currency,listcreate[]]}
 				DoExpr {setvar[tm_cache_stackmode,1]}
 				DoExpr {setvar[tm_cache_retry_at,0]}
 				DoExpr {setvar[tm_walk_generation,0]}
@@ -831,6 +834,7 @@ STATE: {CACHE_CONFIRM} ~~ {
 			SecsInStateGE 2
 			Expr {getvar[tm_cache_sent]==0}
 		DO: DoAll
+				DoExpr {listadd[getvar[mh_rejected_currency],getvar[tm_cache_pending]]}
 				DoExpr {setpvar[mh_mm_pickup_unresolved,0]}
 				DoExpr {setvar[tm_cache_sent,0]}
 				DoExpr {setvar[tm_cache_pending,0]}
@@ -847,7 +851,7 @@ STATE: {CACHE_SETTLE} ~~ {
 		DO: SetState {MAP_DEATH}
 	IF: Death
 		DO: SetState {MAP_DEATH}
-	IF: Expr {(wobjectgetname[wobjectgetopencontainer[]]==`Unearthed Cache` && getvar[tm_cache_id]!=0 && wobjectgetid[wobjectgetopencontainer[]]==getvar[tm_cache_id])==0 || listcount[listfilter[wobjectfindallbycontainer[wobjectgetopencontainer[]], `wobjectgetintprop[$1,218103808]==1004101 || wobjectgetobjectclass[$1]==15`]]>0}
+	IF: Expr {(wobjectgetname[wobjectgetopencontainer[]]==`Unearthed Cache` && getvar[tm_cache_id]!=0 && wobjectgetid[wobjectgetopencontainer[]]==getvar[tm_cache_id])==0 || listcount[listfilter[wobjectfindallbycontainer[wobjectgetopencontainer[]], `(wobjectgetintprop[$1,218103808]==1004101 || wobjectgetintprop[$1,218103808]==20630 || wobjectgetobjectclass[$1]==15) && isfalse[listcontains[getvar[mh_rejected_currency],wobjectgetid[$1]]]`]]>0}
 		DO: DoAll
 				SetState {CACHE_SEARCH}
 	IF: SecsInStateGE 2

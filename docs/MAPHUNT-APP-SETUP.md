@@ -7,7 +7,7 @@ Combat plugin is required. Any DreamWeave character can use it.
 
 ## Fresh installation
 
-1. Have RynthCore with RynthAi and RynthNav enabled. MapHunt v0.3.0 targets the
+1. Have RynthCore with RynthAi and RynthNav enabled. MapHunt v0.3.1 targets the
    stock **2026.11.29.1** release. Keep the RynthAi DLL installed by the launcher.
 2. Close all AC windows. Download the **MapHunt App Windows ZIP** and right-click
    it in Downloads, choose **Extract All**, then Extract.

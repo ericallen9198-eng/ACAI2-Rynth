@@ -184,7 +184,7 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
         uint template=(uint)Num("getvar[tm_cache_pending_template]");
         if(item==0||container==0||template==0||bot.OpenContainer!=container||!bot.IsCache(container)||
             !bot.Contains(container,item)||bot.Template(item)!=template||
-            (template!=1004101&&Num($"wobjectgetobjectclass[wobjectfindbyid[{item}]]")!=15)||
+            (template is not (1004101 or 20630)&&Num($"wobjectgetobjectclass[wobjectfindbyid[{item}]]")!=15)||
             Num("getpvar[mh_mm_pickup_unresolved]")!=1||item!=Num("getpvar[mh_mm_pickup_item]")||
             container!=Num("getpvar[mh_mm_pickup_container]"))
         {
@@ -196,6 +196,7 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
         profile.PendingPickup=new(container,item,template,Math.Max(1,(int)Num("getvar[tm_cache_pending_amount]")),before);
         save();
         if(bot.MoveCurrency(item))return;
+        log?.Invoke($"Cache {container} refused currency item {item} (template {template}). Continuing with other rewards.");
         profile.PendingPickup=null;
         save();
         Set("tm_cache_sent",0);

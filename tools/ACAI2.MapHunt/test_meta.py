@@ -21,7 +21,7 @@ class Sim(LegacySim):
    assert self.w.p['mh_mm_pickup_unresolved']==1 and self.w.open==self.w.v['tm_cache_id']
    self.w.moves.append((obj,999,0,self.w.v['tm_cache_stackmode']))
    self.w.moving=True
-   self.w.v['tm_cache_sent']=self.w.dispatch
+   self.w.v['tm_cache_sent']=0 if obj in getattr(self.w,'refused_items',[]) else self.w.dispatch
   if self.state!='CACHE_CONFIRM':self.w.moving=False
   return result
 class World(LegacyWorld):
@@ -100,6 +100,13 @@ for contents in ([item(10)], [item(11,30001,2,15)], [item(10),item(11,30001,2,15
  for obj in [x['id'] for x in contents]:
   s.until('CACHE_CONFIRM');check(w.moves[-1][0]==obj and w.p['mh_mm_pickup_unresolved']==1,'currency pickup is serial with persistent pre-action checkpoint');w.ack(obj);s.tick()
  s.until('CACHE_FINISH');check(w.inv and w.p['mh_mm_pickup_unresolved']==0,'confirmed doubloons/optional notes finish without demanding absent currency')
+if app and any('mh_rejected_currency' in str(r) for r in ns['rules']):
+ w=World([item(11,20630,2,15),item(10),item(12,20630,2,15)])
+ w.refused_items=[11];s=Sim(w,'CACHE_PREP');s.until('CACHE_CONFIRM',60)
+ check(w.moves[0][0]==10,'doubloons take priority over the first trade note')
+ w.ack(10);s.tick();s.until('CACHE_CONFIRM',60);s.tick(2);s.until('CACHE_CONFIRM',60)
+ check([m[0] for m in w.moves]==[10,11,12],'definitively refused currency does not block a later item')
+ w.ack(12);s.until('CACHE_FINISH',60)
 w=World([item(10)]);s=Sim(w,'CACHE_PREP');s.until('CACHE_CONFIRM');s.tick(21);s.until('HOLD');check(len(w.moves)==1 and w.p['mh_mm_pickup_unresolved']==1,'unconfirmed item move requires review without blind resend')
 w=World([item(10)]);w.p['mh_mm_pickup_unresolved']=1;s=Sim(w,'Default');s.until('HOLD');check(not w.moves,'reconnect does not replay an unresolved move')
 w=World([item(10,container=4)],opened=0);w.caches={1:{'openable':False},2:{'openable':False},3:{'openable':False},4:{'openable':True}};s=Sim(w,'CACHE_PREP');s.until('CACHE_CONFIRM',200)
