@@ -11,6 +11,11 @@ Combat plugin is required. Any DreamWeave character can use it.
    compatibility build used by this workflow requires **engine API 97+**. The app
    itself uses the older stable Script/host ABI; a loaded app panel alone does not
    establish that the required RynthAi helpers are installed.
+   The launcher feed's **RynthCore 2026.11.29.1** uses engine API **100** and
+   supports the toolbar. Its stock RynthAi DLL lacks the mission API 6 helpers.
+   Keep an existing compatible RynthAi installation if the updater offers a
+   separate RynthAi update. The support installer below only accepts reviewed
+   DLL hashes, so it refuses the 2026.11.29.1 stock RynthAi DLL.
 2. Close all AC windows. Download the **MapHunt App Windows ZIP** and right-click
    it in Downloads, choose **Extract All**, then Extract.
 3. Move the extracted folder somewhere permanent, for example
@@ -28,7 +33,9 @@ Combat plugin is required. Any DreamWeave character can use it.
 6. Enable RynthNav and configure Outdoor Hunt in RynthAi. Set your preferred search
    range, hunt radius or fixed fence, combat and loot profile. Include Treasure Maps
    and the desired corpse rewards in the loot profile.
-7. Start AC, log in, and type **/acai2maphunt**. Choose **Maps before switching**
+7. Start AC, log in, and click the **treasure chest** icon in the Rynth toolbar.
+   Click it again to close the panel. **/acai2maphunt** opens it and
+   **/acai2maphunt hide** closes it. Choose **Maps before switching**
    (default 3) and optionally **Mesh clue travel**. Stand where you want to start,
    then press **Start / Resume**.
    There is no `/lua start` command and no manual meta installation step.
@@ -61,7 +68,8 @@ navs and loot profiles are untouched by normal app startup.
   Changes apply to the next clue. Direct mode uses measured displacement, not a
   guessed running time. Cache approach and digsite return use RynthAi's native GoTo;
   the mesh checkbox controls clue travel rather than replacing native GoTo behavior.
-* **Start / Resume**, **Stop**, clear progress text and a conditional **Review complete**
+* The toolbar and chat visibility commands only open or close the panel. Use
+  **Start / Resume**, **Stop**, clear progress text and a conditional **Review complete**
   button for a dispatched currency move whose outcome could not be confirmed.
 * Per-character saved panel position, preferences and bounded run checkpoint.
   The app also uses Rynth pvars `meshnav`, `maphunt_close`, and `maphunt_far`; existing

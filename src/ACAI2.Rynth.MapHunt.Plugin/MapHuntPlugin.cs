@@ -3,12 +3,16 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using ACAI2.Rynth.MapHunt.Core;
+using ACAI2.Rynth.Ui;
 using RynthCore.PluginCore;
+using RynthCore.PluginSdk;
 namespace ACAI2.Rynth.MapHunt.Plugin;
 
 public sealed class MapHuntPlugin:RynthPluginBase
 {
-    public const string Version="0.2.0";
+    public const string Version="0.2.1";
+    internal static readonly ToolbarWindow Toolbar=new("maphunt","MapHunt","\uEDE2",430,415);
+    private readonly ToolbarVisibility toolbar=new(Toolbar);
     public override uint MinimumApiVersion=>92;
     private sealed record Request(long Epoch,string Command,MapHuntPreferences? Preferences=null,bool Visible=true,float X=0,float Y=0,string Folder="");
     private readonly ConcurrentQueue<Request> requests=new();
@@ -26,7 +30,7 @@ public sealed class MapHuntPlugin:RynthPluginBase
     private double nextProbe,nextStep;
     private static double Now=>System.Diagnostics.Stopwatch.GetTimestamp()/(double)System.Diagnostics.Stopwatch.Frequency;
     private string Root=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ACAI2-MapHunt");
-    public override int Initialize(){Host.Log("[ACAI2 MapHunt] v"+Version+". /acai2maphunt opens the standalone panel. Stop the old MapHunt Lua script before starting this app.");return 0;}
+    public override int Initialize(){Host.Log("[ACAI2 MapHunt] v"+Version+". Use the treasure chest toolbar icon or /acai2maphunt to open the panel. Stop the old MapHunt Lua script before starting this app.");return 0;}
     public override void OnLoginComplete(){waiting=false;Interlocked.Exchange(ref lifecycle,1);}
     public override void OnLogout(){waiting=true;Interlocked.Exchange(ref lifecycle,1);}
     public override void OnChatBarEnter(string? text,ref int eat)
@@ -41,6 +45,7 @@ public sealed class MapHuntPlugin:RynthPluginBase
     {
         // A Stop click arriving at logout still clears only that old character's intent, without native calls.
         while(requests.TryDequeue(out var r))if(r.Epoch==epoch&&r.Command=="stop"&&profile!=null&&profileReadable){profile.Active=false;profile.Event=null;try{Save();}catch{}}
+        toolbar.Reset();
         Interlocked.Increment(ref epoch);controller=null;bot=null;profile=null;player=0;ready=false;deferredStop=false;path="";nextStep=0;nextProbe=0;renderFailed=false;
         Volatile.Write(ref view,MapHuntView.Idle);character="Waiting for login";
     }
@@ -81,7 +86,14 @@ public sealed class MapHuntPlugin:RynthPluginBase
         }
         while(requests.TryDequeue(out var request))
         {
-            if(request.Command is "show" or "hide"){panel.Visible=request.Command=="show";if(panel.Visible)renderFailed=false;if(profile!=null){profile.Visible=panel.Visible;try{Save();}catch{}}continue;}
+            if(request.Command is "show" or "hide")
+            {
+                bool open=request.Command=="show";
+                if(open)renderFailed=false;
+                if(Host.HasSetPanelOpen)toolbar.Request(open);
+                else SetPanelVisibility(open);
+                continue;
+            }
             if(request.Epoch!=epoch||controller==null||profile==null)continue;
             try
             {
@@ -101,6 +113,8 @@ public sealed class MapHuntPlugin:RynthPluginBase
             }
             catch(Exception ex){controller.Fault(ex.Message);notice=ex.Message;}
         }
+        if(Host.HasSetPanelOpen)
+            toolbar.Sync((title,mode)=>Host.SetPanelOpen(title,(RynthPanelOpen)mode),SetPanelVisibility);
         if(controller==null||!profileReadable||!ready||time<nextStep)return;
         nextStep=time+.5;
         // Invalid native identity/portal frames must not run an old character's controller.
@@ -112,15 +126,40 @@ public sealed class MapHuntPlugin:RynthPluginBase
         }
         catch(Exception ex){controller.Fault(ex.Message);Volatile.Write(ref view,controller.View);notice=ex.Message;}
     }
+    private void SetPanelVisibility(bool open)
+    {
+        panel.Visible=open;
+        if(profile==null||profile.Visible==open)return;
+        profile.Visible=open;
+        try{Save();}catch(Exception ex){Host.Log("[ACAI2 MapHunt] Could not save panel visibility: "+ex.Message);}
+    }
+    internal int RenderEmbedded(string? surface,float width,float height)
+    {
+        if(waiting||renderFailed)return 0;
+        return Toolbar.Draw(surface,width,height,()=>DrawPanel(hosted:true));
+    }
     public override void OnRender()
     {
-        if(renderFailed)return;
+        if(renderFailed||Host.HasSetPanelOpen)return;
+        DrawPanel(hosted:false);
+    }
+    private void DrawPanel(bool hosted)
+    {
         try
         {
-            var v=Volatile.Read(ref view);long bound=Volatile.Read(ref epoch);
-            panel.Draw(character,v,notice,cmd=>{if(requests.Count<32)requests.Enqueue(new(bound,cmd));},p=>{if(requests.Count<32)requests.Enqueue(new(bound,"preferences",p));},(visible,x,y,folder)=>{if(requests.Count<32)requests.Enqueue(new(bound,"appearance",Visible:visible,X:x,Y:y,Folder:folder));});
+            var snapshot=Volatile.Read(ref view);
+            long bound=Volatile.Read(ref epoch);
+            panel.Draw(character,snapshot,notice,
+                cmd=>{if(requests.Count<32)requests.Enqueue(new(bound,cmd));},
+                p=>{if(requests.Count<32)requests.Enqueue(new(bound,"preferences",p));},
+                (visible,x,y,folder)=>{if(requests.Count<32)requests.Enqueue(new(bound,"appearance",Visible:visible,X:x,Y:y,Folder:folder));},
+                hosted);
         }
-        catch(Exception ex){renderFailed=true;Host.Log("[ACAI2 MapHunt] Panel hidden after rendering error: "+ex.Message);}
+        catch(Exception ex)
+        {
+            renderFailed=true;
+            Host.Log("[ACAI2 MapHunt] Panel hidden after rendering error: "+ex.Message);
+        }
     }
     public override void Shutdown()
     {

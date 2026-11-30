@@ -10,10 +10,15 @@ internal sealed class MapHuntPanel
     private int frame=-1;
     public bool Visible=true;
     public void Load(MapHuntProfile p){Visible=p.Visible;x=p.X;y=p.Y;directory=p.RynthAiFolder;position=true;}
-    public void Draw(string character,MapHuntView view,string notice,Action<string> command,Action<MapHuntPreferences> preferences,Action<bool,float,float,string> appearance)
+    public void Draw(string character,MapHuntView view,string notice,Action<string> command,Action<MapHuntPreferences> preferences,Action<bool,float,float,string> appearance,bool hosted)
     {
-        if(!Visible||ImGui.GetCurrentContext()==IntPtr.Zero)return;
+        if((!hosted&&!Visible)||ImGui.GetCurrentContext()==IntPtr.Zero)return;
         int f=ImGui.GetFrameCount();if(frame==f)return;frame=f;
+        if(hosted)
+        {
+            DrawBody(view,notice,command,preferences,appearance);
+            return;
+        }
         if(position){ImGui.SetNextWindowPos(new(x,y),ImGuiCond.Always);position=false;}
         ImGui.SetNextWindowSize(new(405,310),ImGuiCond.FirstUseEver);ImGui.SetNextWindowBgAlpha(.92f);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding,8);
@@ -27,41 +32,46 @@ internal sealed class MapHuntPanel
             {
                 var pos=ImGui.GetWindowPos();if(pos.X!=x||pos.Y!=y||visible!=Visible){x=pos.X;y=pos.Y;Visible=visible;appearance(Visible,x,y,directory);}
                 if(!expanded)return;
-                ImGui.TextColored(new(.38f,.9f,.77f,1),view.Phase);
-                ImGui.TextWrapped(view.Detail);
-                if(notice.Length>0)ImGui.TextWrapped(notice);
-                ImGui.Separator();ImGui.Text("Hunting source: Rynth Outdoor Hunt");
-                bool mesh=view.Preferences.Mesh;int close=view.Preferences.Close,far=view.Preferences.Far,threshold=view.Preferences.Threshold;
-                bool thresholdChanged=ImGui.SliderInt("Maps before switching",ref threshold,1,100);
-                bool change=ImGui.Checkbox("Mesh clue travel",ref mesh);
-                change|=ImGui.SliderInt("Close clue",ref close,10,60,"%d yd");
-                change|=ImGui.SliderInt("Far clue",ref far,60,180,"%d yd");
-                if(change||thresholdChanged)preferences(new(mesh,close,far,threshold));
-                ImGui.TextDisabled("Changes apply to the next clue step.");
-                ImGui.BeginDisabled(view.Running&&view.State!="HOLD");
-                if(ImGui.Button("Start / Resume",new(150,30)))command("start");
-                ImGui.EndDisabled();
-                ImGui.SameLine();if(ImGui.Button("Stop",new(85,30)))command("stop");
-                if(view.Review)
-                {
-                    ImGui.TextWrapped("A currency move was not confirmed. Check the inventory and cache before continuing.");
-                    if(ImGui.Button("Review complete"))command("review");
-                }
-                if(ImGui.SmallButton(advanced?"Hide advanced":"Advanced"))advanced=!advanced;
-                if(advanced)
-                {
-                    ImGui.TextWrapped("Set your hunt range and area in RynthAi. Outdoor Hunt resumes from your current location.");
-                    ImGui.TextDisabled("RynthAi data folder (contains MetaFiles and NavProfiles)");
-                    ImGui.BeginDisabled(view.Running);
-                    bool edit=ImGui.InputText("##rynth-ai-folder",ref directory,1024);
-                    ImGui.EndDisabled();
-                    if(edit)appearance(Visible,x,y,directory);
-                    ImGui.TextDisabled("State: "+view.State);
-                    ImGui.TextWrapped("Mesh clue travel needs RynthNav and coverage here. A failed mesh path will not silently run straight.");
-                }
+                DrawBody(view,notice,command,preferences,appearance);
             }
             finally{ImGui.End();}
         }
         finally{ImGui.PopStyleColor(2);ImGui.PopStyleVar();}
+    }
+    private void DrawBody(MapHuntView view,string notice,Action<string> command,
+        Action<MapHuntPreferences> preferences,Action<bool,float,float,string> appearance)
+    {
+        ImGui.TextColored(new(.38f,.9f,.77f,1),view.Phase);
+        ImGui.TextWrapped(view.Detail);
+        if(notice.Length>0)ImGui.TextWrapped(notice);
+        ImGui.Separator();ImGui.Text("Hunting source: Rynth Outdoor Hunt");
+        bool mesh=view.Preferences.Mesh;int close=view.Preferences.Close,far=view.Preferences.Far,threshold=view.Preferences.Threshold;
+        bool thresholdChanged=ImGui.SliderInt("Maps before switching",ref threshold,1,100);
+        bool change=ImGui.Checkbox("Mesh clue travel",ref mesh);
+        change|=ImGui.SliderInt("Close clue",ref close,10,60,"%d yd");
+        change|=ImGui.SliderInt("Far clue",ref far,60,180,"%d yd");
+        if(change||thresholdChanged)preferences(new(mesh,close,far,threshold));
+        ImGui.TextDisabled("Changes apply to the next clue step.");
+        ImGui.BeginDisabled(view.Running&&view.State!="HOLD");
+        if(ImGui.Button("Start / Resume",new(150,30)))command("start");
+        ImGui.EndDisabled();
+        ImGui.SameLine();if(ImGui.Button("Stop",new(85,30)))command("stop");
+        if(view.Review)
+        {
+            ImGui.TextWrapped("A currency move was not confirmed. Check the inventory and cache before continuing.");
+            if(ImGui.Button("Review complete"))command("review");
+        }
+        if(ImGui.SmallButton(advanced?"Hide advanced":"Advanced"))advanced=!advanced;
+        if(advanced)
+        {
+            ImGui.TextWrapped("Set your hunt range and area in RynthAi. Outdoor Hunt resumes from your current location.");
+            ImGui.TextDisabled("RynthAi data folder (contains MetaFiles and NavProfiles)");
+            ImGui.BeginDisabled(view.Running);
+            bool edit=ImGui.InputText("##rynth-ai-folder",ref directory,1024);
+            ImGui.EndDisabled();
+            if(edit)appearance(Visible,x,y,directory);
+            ImGui.TextDisabled("State: "+view.State);
+            ImGui.TextWrapped("Mesh clue travel needs RynthNav and coverage here. A failed mesh path will not silently run straight.");
+        }
     }
 }
