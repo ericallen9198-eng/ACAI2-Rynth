@@ -4,12 +4,13 @@ int checks=0;
 void Check(bool ok,string message){if(!ok)throw new Exception("FAIL: "+message);checks++;Console.WriteLine("PASS: "+message);}
 MapHuntProfile Profile()=>new(){Server="DreamWeave",Character="Samm"};
 var bot=new FakeBot();var p=Profile();int prepared=0,saved=0;
-var c=new MapHuntController(bot,p,()=>prepared++,()=>saved++);
+var log=new List<string>();
+var c=new MapHuntController(bot,p,()=>prepared++,()=>saved++,log.Add);
 c.ImportPreferences();c.Begin(0);Check(bot.Commands.SequenceEqual(new[]{"/ra stop","/ra meta load MapHunt App.af"})&&prepared==1,"Start loads only the app's meta after preparing its own file");
 c.Begin(.1);Check(prepared==1&&bot.Commands.Count==2,"double-click Start cannot restart an outstanding startup");
 bot.Meta="MapHunt App";c.Tick(.5);Check(bot.State=="Default"&&bot.Commands.Last()=="/ra start","correct meta is enabled before the macro starts");
 bot.Running=true;bot.Vars["mh_schema"]="1";bot.State="HUNT";c.Tick(1);
-Check(p.Active&&c.View.Phase=="Hunting route"&&bot.Pvars["maphunt_close"]=="30"&&bot.Pvars["maphunt_far"]=="130","default steps are exact 30 / 130 yards and active intent is saved");
+Check(p.Active&&c.View.Phase=="Rynth Outdoor Hunt"&&bot.Pvars["maphunt_close"]=="30"&&bot.Pvars["maphunt_far"]=="130"&&bot.Pvars["maphunt_threshold"]=="3","default steps are exact 30 / 130 yards and active intent is saved");
 c.Preferences(new(true,1,999));Check(bot.Pvars["meshnav"]=="1"&&bot.Pvars["maphunt_close"]=="10"&&bot.Pvars["maphunt_far"]=="180","mesh and distances share pvars and enforce the configured bounds");
 bot.State="MAP_MESH_WAIT";bot.Vars["mh_walk_token"]="1";bot.Vars["tm_mesh_heading"]="90";bot.Vars["tm_mesh_step"]="130";int commands=bot.Commands.Count;
 c.Tick(2);c.Tick(3);Check(bot.MeshRequests==1&&bot.Vars["tm_walk_ack"]=="1","one strict mesh request per leg, not one per tick");
@@ -20,8 +21,12 @@ Check(bot.Commands.Last()=="/ub face 90","direct mode faces first");c.Tick(5.5);
 c.Tick(6);c.Tick(7);Check(bot.Commands.Count(s=>s=="/ub setmotion Forward 1")==1,"direct mode starts only once after settling");
 bot.State="CACHE_APPROACH_WAIT";bot.Vars["mh_walk_token"]="4";bot.Vars["tm_walk_target"]="51.2|-84.0|0.2";c.Tick(8);
 Check(bot.Goals.Count==1&&Math.Abs(bot.Goals[0].NS-(51.2-2.5/240))<1e-8,"cache approach stops 2.5 yards short of its center");
+bot.State="MAP_FAILURE_LOG";bot.Vars["mh_failure_id"]="123";bot.Vars["mh_failure_pending"]="1";
+bot.Vars["mh_snag_pos"]="51.2|-84.0|0.2";c.Tick(9);c.Tick(10);
+Check(log.Count==1&&log[0].Contains("Map 123")&&log[0].Contains("51.2|-84.0|0.2")&&
+      bot.Vars["mh_failure_pending"]=="0","a terrain failure logs the ID and coordinates once before the next map");
 c.Stop();Check(!p.Active&&!bot.Running&&bot.Commands.Last()=="/ra stop","Stop clears active intent and stops the owned macro");
-Check(bot.Commands.All(s=>!s.Contains("hunt start")&&!s.Contains("/lua")),"app never issues a re-anchoring Hunt start or starts a Lua script");
+Check(bot.Commands.All(s=>!s.Contains("nav load")&&!s.Contains("/lua")),"controller starts no external hunt route or Lua script");
 var other=new FakeBot{Meta="Other",Running=true};var old=Profile();old.Active=true;int autoPrepared=0;
 var auto=new MapHuntController(other,old,()=>autoPrepared++,()=>{});auto.Begin(0,true);auto.Tick(1);
 Check(other.Commands.Count==0&&autoPrepared==0&&auto.View.Phase=="Resume available","automatic resume never interrupts another running meta");
@@ -38,7 +43,7 @@ blank.Begin(0);blankBot.Meta="MapHunt App";blank.Tick(.5);blankBot.Running=true;
 Check(blank.View.Phase=="Startup not confirmed"&&!blankBot.Running&&!blankProfile.Active,"blank/wrong workflow cannot masquerade as a running map hunt");
 var eventBot=new FakeBot();var eventProfile=Profile();eventProfile.Active=true;eventProfile.Event=new("51.1|-84.0|0.2",5000,7,"ENCOUNTER");
 var resume=new MapHuntController(eventBot,eventProfile,()=>{},()=>{});resume.Begin(0,true);eventBot.Meta="MapHunt App";resume.Tick(.5);eventBot.Running=true;eventBot.Vars["mh_schema"]="1";resume.Tick(1);
-Check(eventBot.State=="ENCOUNTER"&&eventBot.Vars["tm_event_deadline"]=="5000"&&eventBot.Commands.Last()=="/ra nav load maphunt.nav","nearby active event resumes after reconnect without extending its deadline");
+Check(eventBot.State=="ENCOUNTER"&&eventBot.Vars["tm_event_deadline"]=="5000"&&eventBot.Commands.Last()=="/ra start","nearby active event resumes after reconnect without extending its deadline");
 var reviewBot=new FakeBot();reviewBot.Pvars["mh_mm_pickup_unresolved"]="1";var reviewProfile=Profile();reviewProfile.Event=eventProfile.Event;
 var review=new MapHuntController(reviewBot,reviewProfile,()=>{},()=>{});review.Begin(0);reviewBot.Meta="MapHunt App";review.Tick(.5);reviewBot.Running=true;reviewBot.Vars["mh_schema"]="1";reviewBot.State="HOLD";review.Tick(1);
 Check(reviewBot.State=="HOLD"&&review.View.Review&&!reviewBot.Calls.Any(s=>s.StartsWith("maraecachepickup")),"unconfirmed currency move is never replayed on reconnect");
@@ -88,7 +93,7 @@ sealed class FakeBot:IMapHuntBot
   if(s.StartsWith("testpvar["))return Pvars.ContainsKey(s[9..^1])?"1":"0";
   foreach(var pair in new[]{("setvar[",Vars),("setpvar[",Pvars)})if(s.StartsWith(pair.Item1)&&s.EndsWith(']')){string[] kv=s[pair.Item1.Length..^1].Split(',',2);pair.Item2[kv[0]]=kv[1].Trim('`');return "1";}
   if(s.StartsWith("vtsetmetastate[")){State=s[15..^1];return "1";}
-  if(s.StartsWith("if[getpvar[mh_pt_cache_pickup_held]")||s=="vtsetsetting[EnableMeta,1]")return "1";
+  if(s.StartsWith("if[getpvar[mh_pt_cache_pickup_held]")||s.StartsWith("if[getpvar[mh_clear_held]")||s=="vtsetsetting[EnableMeta,1]")return "1";
   throw new Exception("Unexpected expression: "+s);
  }
 }

@@ -1,6 +1,10 @@
 STATE: {Default} ~~ {
 	IF: Expr {maraemissionapi[]<6}
 		DO: SetState {SUPPORT_REQUIRED}
+	IF: Expr {getpvar[mh_clear_held]==1}
+		DO: DoAll
+				DoExpr {if[getpvar[mh_clear_held]==1,rasetsetting[MonsterRange,getpvar[mh_clear_old_range]]]}
+				DoExpr {setpvar[mh_clear_held,0]}
 	IF: Expr {getpvar[mh_mm_pickup_unresolved]==1}
 		DO: SetState {INVENTORY_REVIEW}
 	IF: Always
@@ -31,13 +35,18 @@ STATE: {Default} ~~ {
 				SetOpt {EnableCombat} {True}
 				SetOpt {EnableBuffing} {True}
 				SetOpt {EnableLooting} {True}
-				SetState {HUNT_LOAD}
+				DoExpr {setvar[mh_last_heading,0]}
+				DoExpr {if[testpvar[maphunt_threshold]==0,setpvar[maphunt_threshold,3]]}
+				SetState {HUNT_START}
 
 ~~ }
 
 STATE: {MAP_DEATH} ~~ {
 	IF: Always
 		DO: DoAll
+				Chat {/ra hunt stop}
+				DoExpr {if[getpvar[mh_clear_held]==1,rasetsetting[MonsterRange,getpvar[mh_clear_old_range]]]}
+				DoExpr {setpvar[mh_clear_held,0]}
 				Chat {/ub clearmotion}
 				DoExpr {maraenavrestore[]}
 				DoExpr {if[getpvar[mh_pt_cache_pickup_held]==1,rasetsetting[`LootChestsMacroOff`,getpvar[mh_pt_cache_old_pickup]]]}
@@ -58,61 +67,10 @@ STATE: {MAP_RETURN} ~~ {
 	IF: Always
 		DO: DoAll
 				Chat {/ub clearmotion}
-				DoExpr {maraenavrestore[]}
-				Chat {/ub clearmotion}
 				SetOpt {EnableNav} {False}
-				SetOpt {EnableCombat} {True}
-				SetOpt {EnableBuffing} {True}
-				SetOpt {EnableLooting} {True}
-				SetOpt {EnableNav} {True}
-				DoExpr {setvar[mh_status,`Resuming maphunt.nav`]}
-				SetState {HUNT}
-
-~~ }
-
-STATE: {MAP_LOCK} ~~ {
-	IF: Death
-		DO: SetState {MAP_DEATH}
-	IF:	Death
-		DO:	SetState {MAP_DEATH}
-	IF:	Always
-		DO:	DoAll
-				DoExpr {maraenavsave[]}
-				DoExpr {setvar[tm_cache_anchor,0]}
-				DoExpr {setvar[tm_mesh_failures,0]}
-				DoExpr {setpvar[mh_tm_dig_active,0]}
-				DoExpr {setvar[tm_map_id,wobjectgetid[wobjectfindininventorybyname[Treasure Map]]]}
-				DoExpr {setvar[tm_watch_pos,getplayercoordinates[]]}
-				DoExpr {setvar[pt_last_move,getunixtime[]]}
-				DoExpr {setvar[tm_map_gate_until,0]}
-				DoExpr {setvar[pt_rerolled,0]}
-				SetState {MAP_LOCK_CHECK}
-~~ }
-
-STATE: {MAP_LOCK_CHECK} ~~ {
-	IF: Death
-		DO: SetState {MAP_DEATH}
-	IF: Death
-		DO: SetState {MAP_DEATH}
-	IF: Expr {getvar[tm_map_id]!=0 && isfalse[listcontains[getvar[pt_skipped],getvar[tm_map_id]]]}
-		DO: SetState {MAP_RESUME}
-	IF: Always
-		DO: DoAll
-				DoExpr {setvar[tm_map_id,wobjectgetid[listgetitem[listfilter[wobjectfindallinventorybytemplatetype[1004100],isfalse[listcontains[getvar[pt_skipped],wobjectgetid[$1]]]],0]]]}
-				SetState {MAP_LOCK_FALLBACK}
-~~ }
-
-STATE: {MAP_LOCK_FALLBACK} ~~ {
-	IF: Death
-		DO: SetState {MAP_DEATH}
-	IF: Death
-		DO: SetState {MAP_DEATH}
-	IF: Expr {getvar[tm_map_id]!=0}
-		DO: SetState {MAP_RESUME}
-	IF: Always
-		DO: DoAll
-				DoExpr {setvar[tm_map_gate_until,getunixtime[]+15]}
-				SetState {MAP_RETURN}
+				DoExpr {maraenavrestore[]}
+				DoExpr {setvar[mh_scan,0]}
+				SetState {MAP_BATCH}
 ~~ }
 
 STATE: {MAP_RESUME} ~~ {
@@ -120,7 +78,7 @@ STATE: {MAP_RESUME} ~~ {
 		DO: SetState {MAP_DEATH}
 	IF:	Death
 		DO:	SetState {MAP_DEATH}
-	IF: Expr {getcharvital_current[1]*100<=getcharvital_buffedmax[1]*75}
+	IF: Expr {getcharvital_current[1]*100<=getcharvital_buffedmax[1]*75 && getvar[mh_clear_tried]==0}
 		DO: SetState {MAP_COMBAT_RESUME}
 	IF:	Expr {(listcount[listfilter[wobjectfindallbycontainer[wobjectgetplayer[]],wobjectgetid[$1]==getvar[tm_map_id]]]+listcount[listfilter[wobjectfindallinventorybyobjectclass[10],listcount[listfilter[wobjectfindallbycontainer[$1],wobjectgetid[$1]==getvar[tm_map_id]]]>0]])==0}
 		DO:	SetState {MAP_MISSING}
@@ -129,7 +87,7 @@ STATE: {MAP_RESUME} ~~ {
 				Chat {/ub clearmotion}
 				SetOpt {EnableBuffing} {True}
 				SetOpt {EnableNav} {False}
-				SetOpt {EnableCombat} {True}
+				SetOpt {EnableCombat} {False}
 
 				SetOpt {EnableLooting} {False}
 				SetState {MAP_USE}
@@ -140,7 +98,7 @@ STATE: {MAP_USE} ~~ {
 		DO: SetState {MAP_DEATH}
 	IF:	Death
 		DO:	SetState {MAP_DEATH}
-	IF: Expr {getcharvital_current[1]*100<=getcharvital_buffedmax[1]*75}
+	IF: Expr {getcharvital_current[1]*100<=getcharvital_buffedmax[1]*75 && getvar[mh_clear_tried]==0}
 		DO: SetState {MAP_COMBAT_RESUME}
 	IF:	Expr {(listcount[listfilter[wobjectfindallbycontainer[wobjectgetplayer[]],wobjectgetid[$1]==getvar[tm_map_id]]]+listcount[listfilter[wobjectfindallinventorybyobjectclass[10],listcount[listfilter[wobjectfindallbycontainer[$1],wobjectgetid[$1]==getvar[tm_map_id]]]>0]])==0}
 		DO:	SetState {MAP_MISSING}
@@ -156,7 +114,7 @@ STATE: {MAP_CLUE} ~~ {
 		DO: SetState {MAP_DEATH}
 	IF:	Death
 		DO:	SetState {MAP_DEATH}
-	IF: Expr {getcharvital_current[1]*100<=getcharvital_buffedmax[1]*75}
+	IF: Expr {getcharvital_current[1]*100<=getcharvital_buffedmax[1]*75 && getvar[mh_clear_tried]==0}
 		DO: SetState {MAP_COMBAT_RESUME}
 	IF:	ChatMatch {You dig at the site\. \(1/3\)}
 		DO:	SetState {DIG_FIRST}
@@ -205,25 +163,27 @@ STATE: {MAP_CLUE} ~~ {
 STATE: {MAP_CLUE_RETRY} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
-	IF:	Death
-		DO:	SetState {MAP_DEATH}
-	IF:	Expr {(listcount[listfilter[wobjectfindallbycontainer[wobjectgetplayer[]],wobjectgetid[$1]==getvar[tm_map_id]]]+listcount[listfilter[wobjectfindallinventorybyobjectclass[10],listcount[listfilter[wobjectfindallbycontainer[$1],wobjectgetid[$1]==getvar[tm_map_id]]]>0]])==0}
-		DO:	SetState {MAP_MISSING}
-	IF:	Always
-		DO:	DoAll
-				DoExpr {setvar[tm_resume_needed,1]}
-				DoExpr {setvar[tm_resume_pos,getplayercoordinates[]]}
-				SetState {MAP_RETURN}
+	IF: Expr {getvar[mh_scan]==1}
+		DO: SetState {MAP_SCAN_DELAY}
+	IF: Always
+		DO: DoAll
+				DoExpr {setvar[tm_map_gate_until,getunixtime[]+30]}
+				SetState {HUNT_START}
 ~~ }
 
 STATE: {FAR_NORTH} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_scan]==1}
+		DO: DoAll
+				DoExpr {listadd[getvar[mh_far_0],getvar[tm_map_id]]}
+				SetState {MAP_SCAN_DELAY}
 	IF: Always
 		DO: DoAll
 				DoExpr {setvar[tm_mesh_heading,0]}
 				DoExpr {setvar[tm_mesh_step,iif[getpvar[maphunt_far]<60,60,iif[getpvar[maphunt_far]>180,180,getpvar[maphunt_far]]]]}
 				DoExpr {setvar[tm_step_origin,getplayercoordinates[]]}
+				DoExpr {setvar[mh_last_heading,1]}
 				SetState {CLUE_STEP}
 
 ~~ }
@@ -231,11 +191,16 @@ STATE: {FAR_NORTH} ~~ {
 STATE: {FAR_NORTHEAST} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_scan]==1}
+		DO: DoAll
+				DoExpr {listadd[getvar[mh_far_45],getvar[tm_map_id]]}
+				SetState {MAP_SCAN_DELAY}
 	IF: Always
 		DO: DoAll
 				DoExpr {setvar[tm_mesh_heading,45]}
 				DoExpr {setvar[tm_mesh_step,iif[getpvar[maphunt_far]<60,60,iif[getpvar[maphunt_far]>180,180,getpvar[maphunt_far]]]]}
 				DoExpr {setvar[tm_step_origin,getplayercoordinates[]]}
+				DoExpr {setvar[mh_last_heading,46]}
 				SetState {CLUE_STEP}
 
 ~~ }
@@ -243,11 +208,16 @@ STATE: {FAR_NORTHEAST} ~~ {
 STATE: {FAR_EAST} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_scan]==1}
+		DO: DoAll
+				DoExpr {listadd[getvar[mh_far_90],getvar[tm_map_id]]}
+				SetState {MAP_SCAN_DELAY}
 	IF: Always
 		DO: DoAll
 				DoExpr {setvar[tm_mesh_heading,90]}
 				DoExpr {setvar[tm_mesh_step,iif[getpvar[maphunt_far]<60,60,iif[getpvar[maphunt_far]>180,180,getpvar[maphunt_far]]]]}
 				DoExpr {setvar[tm_step_origin,getplayercoordinates[]]}
+				DoExpr {setvar[mh_last_heading,91]}
 				SetState {CLUE_STEP}
 
 ~~ }
@@ -255,11 +225,16 @@ STATE: {FAR_EAST} ~~ {
 STATE: {FAR_SOUTHEAST} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_scan]==1}
+		DO: DoAll
+				DoExpr {listadd[getvar[mh_far_135],getvar[tm_map_id]]}
+				SetState {MAP_SCAN_DELAY}
 	IF: Always
 		DO: DoAll
 				DoExpr {setvar[tm_mesh_heading,135]}
 				DoExpr {setvar[tm_mesh_step,iif[getpvar[maphunt_far]<60,60,iif[getpvar[maphunt_far]>180,180,getpvar[maphunt_far]]]]}
 				DoExpr {setvar[tm_step_origin,getplayercoordinates[]]}
+				DoExpr {setvar[mh_last_heading,136]}
 				SetState {CLUE_STEP}
 
 ~~ }
@@ -267,11 +242,16 @@ STATE: {FAR_SOUTHEAST} ~~ {
 STATE: {FAR_SOUTH} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_scan]==1}
+		DO: DoAll
+				DoExpr {listadd[getvar[mh_far_180],getvar[tm_map_id]]}
+				SetState {MAP_SCAN_DELAY}
 	IF: Always
 		DO: DoAll
 				DoExpr {setvar[tm_mesh_heading,180]}
 				DoExpr {setvar[tm_mesh_step,iif[getpvar[maphunt_far]<60,60,iif[getpvar[maphunt_far]>180,180,getpvar[maphunt_far]]]]}
 				DoExpr {setvar[tm_step_origin,getplayercoordinates[]]}
+				DoExpr {setvar[mh_last_heading,181]}
 				SetState {CLUE_STEP}
 
 ~~ }
@@ -279,11 +259,16 @@ STATE: {FAR_SOUTH} ~~ {
 STATE: {FAR_SOUTHWEST} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_scan]==1}
+		DO: DoAll
+				DoExpr {listadd[getvar[mh_far_225],getvar[tm_map_id]]}
+				SetState {MAP_SCAN_DELAY}
 	IF: Always
 		DO: DoAll
 				DoExpr {setvar[tm_mesh_heading,225]}
 				DoExpr {setvar[tm_mesh_step,iif[getpvar[maphunt_far]<60,60,iif[getpvar[maphunt_far]>180,180,getpvar[maphunt_far]]]]}
 				DoExpr {setvar[tm_step_origin,getplayercoordinates[]]}
+				DoExpr {setvar[mh_last_heading,226]}
 				SetState {CLUE_STEP}
 
 ~~ }
@@ -291,11 +276,16 @@ STATE: {FAR_SOUTHWEST} ~~ {
 STATE: {FAR_WEST} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_scan]==1}
+		DO: DoAll
+				DoExpr {listadd[getvar[mh_far_270],getvar[tm_map_id]]}
+				SetState {MAP_SCAN_DELAY}
 	IF: Always
 		DO: DoAll
 				DoExpr {setvar[tm_mesh_heading,270]}
 				DoExpr {setvar[tm_mesh_step,iif[getpvar[maphunt_far]<60,60,iif[getpvar[maphunt_far]>180,180,getpvar[maphunt_far]]]]}
 				DoExpr {setvar[tm_step_origin,getplayercoordinates[]]}
+				DoExpr {setvar[mh_last_heading,271]}
 				SetState {CLUE_STEP}
 
 ~~ }
@@ -303,11 +293,16 @@ STATE: {FAR_WEST} ~~ {
 STATE: {FAR_NORTHWEST} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_scan]==1}
+		DO: DoAll
+				DoExpr {listadd[getvar[mh_far_315],getvar[tm_map_id]]}
+				SetState {MAP_SCAN_DELAY}
 	IF: Always
 		DO: DoAll
 				DoExpr {setvar[tm_mesh_heading,315]}
 				DoExpr {setvar[tm_mesh_step,iif[getpvar[maphunt_far]<60,60,iif[getpvar[maphunt_far]>180,180,getpvar[maphunt_far]]]]}
 				DoExpr {setvar[tm_step_origin,getplayercoordinates[]]}
+				DoExpr {setvar[mh_last_heading,316]}
 				SetState {CLUE_STEP}
 
 ~~ }
@@ -315,11 +310,16 @@ STATE: {FAR_NORTHWEST} ~~ {
 STATE: {CLOSE_NORTH} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_scan]==1}
+		DO: DoAll
+				DoExpr {listadd[getvar[mh_close_0],getvar[tm_map_id]]}
+				SetState {MAP_SCAN_DELAY}
 	IF: Always
 		DO: DoAll
 				DoExpr {setvar[tm_mesh_heading,0]}
 				DoExpr {setvar[tm_mesh_step,iif[getpvar[maphunt_close]<10,10,iif[getpvar[maphunt_close]>60,60,getpvar[maphunt_close]]]]}
 				DoExpr {setvar[tm_step_origin,getplayercoordinates[]]}
+				DoExpr {setvar[mh_last_heading,1]}
 				SetState {CLUE_STEP}
 
 ~~ }
@@ -327,11 +327,16 @@ STATE: {CLOSE_NORTH} ~~ {
 STATE: {CLOSE_NORTHEAST} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_scan]==1}
+		DO: DoAll
+				DoExpr {listadd[getvar[mh_close_45],getvar[tm_map_id]]}
+				SetState {MAP_SCAN_DELAY}
 	IF: Always
 		DO: DoAll
 				DoExpr {setvar[tm_mesh_heading,45]}
 				DoExpr {setvar[tm_mesh_step,iif[getpvar[maphunt_close]<10,10,iif[getpvar[maphunt_close]>60,60,getpvar[maphunt_close]]]]}
 				DoExpr {setvar[tm_step_origin,getplayercoordinates[]]}
+				DoExpr {setvar[mh_last_heading,46]}
 				SetState {CLUE_STEP}
 
 ~~ }
@@ -339,11 +344,16 @@ STATE: {CLOSE_NORTHEAST} ~~ {
 STATE: {CLOSE_EAST} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_scan]==1}
+		DO: DoAll
+				DoExpr {listadd[getvar[mh_close_90],getvar[tm_map_id]]}
+				SetState {MAP_SCAN_DELAY}
 	IF: Always
 		DO: DoAll
 				DoExpr {setvar[tm_mesh_heading,90]}
 				DoExpr {setvar[tm_mesh_step,iif[getpvar[maphunt_close]<10,10,iif[getpvar[maphunt_close]>60,60,getpvar[maphunt_close]]]]}
 				DoExpr {setvar[tm_step_origin,getplayercoordinates[]]}
+				DoExpr {setvar[mh_last_heading,91]}
 				SetState {CLUE_STEP}
 
 ~~ }
@@ -351,11 +361,16 @@ STATE: {CLOSE_EAST} ~~ {
 STATE: {CLOSE_SOUTHEAST} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_scan]==1}
+		DO: DoAll
+				DoExpr {listadd[getvar[mh_close_135],getvar[tm_map_id]]}
+				SetState {MAP_SCAN_DELAY}
 	IF: Always
 		DO: DoAll
 				DoExpr {setvar[tm_mesh_heading,135]}
 				DoExpr {setvar[tm_mesh_step,iif[getpvar[maphunt_close]<10,10,iif[getpvar[maphunt_close]>60,60,getpvar[maphunt_close]]]]}
 				DoExpr {setvar[tm_step_origin,getplayercoordinates[]]}
+				DoExpr {setvar[mh_last_heading,136]}
 				SetState {CLUE_STEP}
 
 ~~ }
@@ -363,11 +378,16 @@ STATE: {CLOSE_SOUTHEAST} ~~ {
 STATE: {CLOSE_SOUTH} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_scan]==1}
+		DO: DoAll
+				DoExpr {listadd[getvar[mh_close_180],getvar[tm_map_id]]}
+				SetState {MAP_SCAN_DELAY}
 	IF: Always
 		DO: DoAll
 				DoExpr {setvar[tm_mesh_heading,180]}
 				DoExpr {setvar[tm_mesh_step,iif[getpvar[maphunt_close]<10,10,iif[getpvar[maphunt_close]>60,60,getpvar[maphunt_close]]]]}
 				DoExpr {setvar[tm_step_origin,getplayercoordinates[]]}
+				DoExpr {setvar[mh_last_heading,181]}
 				SetState {CLUE_STEP}
 
 ~~ }
@@ -375,11 +395,16 @@ STATE: {CLOSE_SOUTH} ~~ {
 STATE: {CLOSE_SOUTHWEST} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_scan]==1}
+		DO: DoAll
+				DoExpr {listadd[getvar[mh_close_225],getvar[tm_map_id]]}
+				SetState {MAP_SCAN_DELAY}
 	IF: Always
 		DO: DoAll
 				DoExpr {setvar[tm_mesh_heading,225]}
 				DoExpr {setvar[tm_mesh_step,iif[getpvar[maphunt_close]<10,10,iif[getpvar[maphunt_close]>60,60,getpvar[maphunt_close]]]]}
 				DoExpr {setvar[tm_step_origin,getplayercoordinates[]]}
+				DoExpr {setvar[mh_last_heading,226]}
 				SetState {CLUE_STEP}
 
 ~~ }
@@ -387,11 +412,16 @@ STATE: {CLOSE_SOUTHWEST} ~~ {
 STATE: {CLOSE_WEST} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_scan]==1}
+		DO: DoAll
+				DoExpr {listadd[getvar[mh_close_270],getvar[tm_map_id]]}
+				SetState {MAP_SCAN_DELAY}
 	IF: Always
 		DO: DoAll
 				DoExpr {setvar[tm_mesh_heading,270]}
 				DoExpr {setvar[tm_mesh_step,iif[getpvar[maphunt_close]<10,10,iif[getpvar[maphunt_close]>60,60,getpvar[maphunt_close]]]]}
 				DoExpr {setvar[tm_step_origin,getplayercoordinates[]]}
+				DoExpr {setvar[mh_last_heading,271]}
 				SetState {CLUE_STEP}
 
 ~~ }
@@ -399,11 +429,16 @@ STATE: {CLOSE_WEST} ~~ {
 STATE: {CLOSE_NORTHWEST} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_scan]==1}
+		DO: DoAll
+				DoExpr {listadd[getvar[mh_close_315],getvar[tm_map_id]]}
+				SetState {MAP_SCAN_DELAY}
 	IF: Always
 		DO: DoAll
 				DoExpr {setvar[tm_mesh_heading,315]}
 				DoExpr {setvar[tm_mesh_step,iif[getpvar[maphunt_close]<10,10,iif[getpvar[maphunt_close]>60,60,getpvar[maphunt_close]]]]}
 				DoExpr {setvar[tm_step_origin,getplayercoordinates[]]}
+				DoExpr {setvar[mh_last_heading,316]}
 				SetState {CLUE_STEP}
 
 ~~ }
@@ -411,31 +446,30 @@ STATE: {CLOSE_NORTHWEST} ~~ {
 STATE: {MAP_COMBAT_RESUME} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
-	IF: Death
-		DO: SetState {MAP_DEATH}
 	IF: Always
 		DO: DoAll
 				Chat {/ub clearmotion}
+				SetOpt {EnableNav} {False}
 				DoExpr {maraenavrestore[]}
-				DoExpr {setpvar[mh_tm_dig_active,0]}
-				DoExpr {setvar[tm_resume_pos,getplayercoordinates[]]}
-				DoExpr {setvar[tm_resume_needed,1]}
-				DoExpr {setvar[tm_map_gate_until,getunixtime[]+60]}
-				DoExpr {echo[`MapHunt: pausing the map to fight and recover.`]}
-				SetState {MAP_RETURN}
+				DoExpr {setvar[mh_clear_anchor,getplayercoordinates[]]}
+				DoExpr {setpvar[mh_clear_old_range,ragetsetting[MonsterRange]]}
+				DoExpr {setpvar[mh_clear_held,1]}
+				DoExpr {rasetsetting[MonsterRange,27]}
+				DoExpr {setvar[mh_clear_deadline,getunixtime[]+15]}
+				DoExpr {setvar[mh_clear_tried,1]}
+				DoExpr {setvar[mh_status,`Clearing nearby monsters before resuming the same map`]}
+				SetState {MAP_CLEAR}
 ~~ }
 
 STATE: {TEMP_HUNT} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
-	IF:	Death
-		DO:	SetState {MAP_DEATH}
-	IF:	Always
-		DO:	DoAll
+	IF: Always
+		DO: DoAll
 				Chat {/ub clearmotion}
-				DoExpr {setvar[tm_resume_pos,getplayercoordinates[]]}
-				DoExpr {setvar[tm_resume_needed,1]}
-				SetState {MAP_RETURN}
+				SetOpt {EnableNav} {False}
+				DoExpr {setvar[tm_map_gate_until,getunixtime[]+60]}
+				SetState {HUNT_START}
 ~~ }
 
 STATE: {DIG_FIRST} ~~ {
@@ -443,10 +477,11 @@ STATE: {DIG_FIRST} ~~ {
 		DO: SetState {MAP_DEATH}
 	IF:	Death
 		DO:	SetState {MAP_DEATH}
-	IF: Expr {getcharvital_current[1]*100<=getcharvital_buffedmax[1]*75}
+	IF: Expr {getcharvital_current[1]*100<=getcharvital_buffedmax[1]*75 && getvar[mh_clear_tried]==0}
 		DO: SetState {MAP_COMBAT_RESUME}
 	IF:	Always
 		DO:	DoAll
+				DoExpr {setvar[mh_scan,0]}
 				DoExpr {if[getvar[tm_cache_anchor]==0,setvar[tm_cache_anchor,getplayercoordinates[]]]}
 				DoExpr {setpvar[mh_tm_stat_dig1,getpvar[mh_tm_stat_dig1]+1]}
 				DoExpr {setvar[tm_doubloon_before,getinventorycountbytemplatetype[1004101]]}
@@ -460,7 +495,7 @@ STATE: {DIG_1_WAIT} ~~ {
 		DO: SetState {MAP_DEATH}
 	IF:	Death
 		DO:	SetState {MAP_DEATH}
-	IF: Expr {getcharvital_current[1]*100<=getcharvital_buffedmax[1]*75}
+	IF: Expr {getcharvital_current[1]*100<=getcharvital_buffedmax[1]*75 && getvar[mh_clear_tried]==0}
 		DO: SetState {MAP_COMBAT_RESUME}
 	IF:	SecsInStateGE 2
 		DO:	SetState {DIG_CLICK_2}
@@ -471,7 +506,7 @@ STATE: {DIG_CLICK_2} ~~ {
 		DO: SetState {MAP_DEATH}
 	IF:	Death
 		DO:	SetState {MAP_DEATH}
-	IF: Expr {getcharvital_current[1]*100<=getcharvital_buffedmax[1]*75}
+	IF: Expr {getcharvital_current[1]*100<=getcharvital_buffedmax[1]*75 && getvar[mh_clear_tried]==0}
 		DO: SetState {MAP_COMBAT_RESUME}
 	IF:	Expr {(listcount[listfilter[wobjectfindallbycontainer[wobjectgetplayer[]],wobjectgetid[$1]==getvar[tm_map_id]]]+listcount[listfilter[wobjectfindallinventorybyobjectclass[10],listcount[listfilter[wobjectfindallbycontainer[$1],wobjectgetid[$1]==getvar[tm_map_id]]]>0]])==0}
 		DO:	SetState {MAP_MISSING}
@@ -486,7 +521,7 @@ STATE: {DIG_2_RESPONSE} ~~ {
 		DO: SetState {MAP_DEATH}
 	IF:	Death
 		DO:	SetState {MAP_DEATH}
-	IF: Expr {getcharvital_current[1]*100<=getcharvital_buffedmax[1]*75}
+	IF: Expr {getcharvital_current[1]*100<=getcharvital_buffedmax[1]*75 && getvar[mh_clear_tried]==0}
 		DO: SetState {MAP_COMBAT_RESUME}
 	IF:	ChatMatch {You dig at the site\. \(2/3\)}
 		DO:	SetState {DIG_SECOND}
@@ -501,10 +536,11 @@ STATE: {DIG_SECOND} ~~ {
 		DO: SetState {MAP_DEATH}
 	IF:	Death
 		DO:	SetState {MAP_DEATH}
-	IF: Expr {getcharvital_current[1]*100<=getcharvital_buffedmax[1]*75}
+	IF: Expr {getcharvital_current[1]*100<=getcharvital_buffedmax[1]*75 && getvar[mh_clear_tried]==0}
 		DO: SetState {MAP_COMBAT_RESUME}
 	IF:	Always
 		DO:	DoAll
+				DoExpr {setvar[mh_scan,0]}
 				DoExpr {setpvar[mh_tm_stat_dig2,getpvar[mh_tm_stat_dig2]+1]}
 				DoExpr {setpvar[mh_tm_dig_active,1]}
 				Chat {/ub clearmotion}
@@ -516,7 +552,7 @@ STATE: {DIG_2_WAIT} ~~ {
 		DO: SetState {MAP_DEATH}
 	IF:	Death
 		DO:	SetState {MAP_DEATH}
-	IF: Expr {getcharvital_current[1]*100<=getcharvital_buffedmax[1]*75}
+	IF: Expr {getcharvital_current[1]*100<=getcharvital_buffedmax[1]*75 && getvar[mh_clear_tried]==0}
 		DO: SetState {MAP_COMBAT_RESUME}
 	IF:	SecsInStateGE 2
 		DO:	SetState {DIG_CLICK_3}
@@ -527,7 +563,7 @@ STATE: {DIG_CLICK_3} ~~ {
 		DO: SetState {MAP_DEATH}
 	IF:	Death
 		DO:	SetState {MAP_DEATH}
-	IF: Expr {getcharvital_current[1]*100<=getcharvital_buffedmax[1]*75}
+	IF: Expr {getcharvital_current[1]*100<=getcharvital_buffedmax[1]*75 && getvar[mh_clear_tried]==0}
 		DO: SetState {MAP_COMBAT_RESUME}
 	IF:	Expr {(listcount[listfilter[wobjectfindallbycontainer[wobjectgetplayer[]],wobjectgetid[$1]==getvar[tm_map_id]]]+listcount[listfilter[wobjectfindallinventorybyobjectclass[10],listcount[listfilter[wobjectfindallbycontainer[$1],wobjectgetid[$1]==getvar[tm_map_id]]]>0]])==0}
 		DO:	SetState {MAP_MISSING}
@@ -543,7 +579,7 @@ STATE: {DIG_3_RESPONSE} ~~ {
 		DO: SetState {MAP_DEATH}
 	IF:	Death
 		DO:	SetState {MAP_DEATH}
-	IF: Expr {getcharvital_current[1]*100<=getcharvital_buffedmax[1]*75}
+	IF: Expr {getcharvital_current[1]*100<=getcharvital_buffedmax[1]*75 && getvar[mh_clear_tried]==0}
 		DO: SetState {MAP_COMBAT_RESUME}
 	IF:	ChatMatch {(?i)(The earth splits|The ground splits wide|The dig collapses inward|The dig breaks into something hollow|\[Digsite\] (Boss at|Wave |Corrupted))}
 		DO:	SetState {ENCOUNTER_INIT}
@@ -556,7 +592,7 @@ STATE: {DIG_UNCERTAIN} ~~ {
 		DO: SetState {MAP_DEATH}
 	IF:	Death
 		DO:	SetState {MAP_DEATH}
-	IF: Expr {getcharvital_current[1]*100<=getcharvital_buffedmax[1]*75}
+	IF: Expr {getcharvital_current[1]*100<=getcharvital_buffedmax[1]*75 && getvar[mh_clear_tried]==0}
 		DO: SetState {MAP_COMBAT_RESUME}
 	IF:	Expr {(listcount[listfilter[wobjectfindallbycontainer[wobjectgetplayer[]],wobjectgetid[$1]==getvar[tm_map_id]]]+listcount[listfilter[wobjectfindallinventorybyobjectclass[10],listcount[listfilter[wobjectfindallbycontainer[$1],wobjectgetid[$1]==getvar[tm_map_id]]]>0]])==0}
 		DO:	SetState {ENCOUNTER_INIT}
@@ -573,6 +609,7 @@ STATE: {ENCOUNTER_INIT} ~~ {
 		DO:	SetState {MAP_DEATH}
 	IF:	Always
 		DO:	DoAll
+				DoExpr {setvar[mh_scan,0]}
 				DoExpr {setvar[tm_cache_anchor,getplayercoordinates[]]}
 				DoExpr {setvar[tm_event_deadline,getunixtime[]+1800]}
 				DoExpr {setvar[tm_anchor_forced,0]}
@@ -711,6 +748,10 @@ STATE: {MAP_MISSING} ~~ {
 		DO:	SetState {MAP_DEATH}
 	IF:	ChatMatch {(?i)(The earth splits|The ground splits wide|The dig collapses inward|The dig breaks into something hollow|\[Digsite\])}
 		DO:	SetState {ENCOUNTER_INIT}
+	IF: All
+			SecsInStateGE 2
+			Expr {getvar[mh_scan]==1}
+		DO: SetState {MAP_SCAN_DELAY}
 	IF:	SecsInStateGE 12
 		DO:	DoAll
 				DoExpr {setpvar[mh_tm_stat_map_missing,getpvar[mh_tm_stat_map_missing]+1]}
@@ -718,6 +759,7 @@ STATE: {MAP_MISSING} ~~ {
 				DoExpr {setvar[tm_map_id,0]}
 				SetState {MAP_RETURN}
 ~~ }
+
 STATE: {CACHE_PREP} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
@@ -1050,7 +1092,7 @@ STATE: {MAP_MESH_PREP} ~~ {
 		DO: SetState {MAP_DEATH}
 	IF: Death
 		DO: SetState {MAP_DEATH}
-	IF: Expr {getcharvital_current[1]*100<=getcharvital_buffedmax[1]*75}
+	IF: Expr {getcharvital_current[1]*100<=getcharvital_buffedmax[1]*75 && getvar[mh_clear_tried]==0}
 		DO: SetState {MAP_COMBAT_RESUME}
 	IF: Always
 		DO: DoAll
@@ -1062,6 +1104,8 @@ STATE: {MAP_MESH_PREP} ~~ {
 				DoExpr {setvar[tm_walk_generation,getvar[tm_walk_generation]+1]}
 				DoExpr {setvar[mh_walk_token,getvar[mh_walk_token]+1]}
 				DoExpr {setvar[tm_walk_ack,0]}
+				DoExpr {setvar[mh_progress_at,getunixtime[]]}
+				DoExpr {setvar[tm_watch_pos,getplayercoordinates[]]}
 				DoExpr {setvar[mh_status,`Planning a mesh path in the map clue direction`]}
 				SetState {MAP_MESH_WAIT}
 ~~ }
@@ -1069,54 +1113,24 @@ STATE: {MAP_MESH_PREP} ~~ {
 STATE: {MAP_MESH_WAIT} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_clear_tried]==0 && listcount[listfilter[wobjectfindallbyobjectclass[5],coordinatedistanceflat[getplayercoordinates[],wobjectgetphysicscoordinates[$1]]<=30]]>=3}
+		DO: SetState {MAP_COMBAT_RESUME}
 	IF: Death
 		DO: SetState {MAP_DEATH}
-	IF: Expr {getcharvital_current[1]*100<=getcharvital_buffedmax[1]*75}
+	IF: Expr {getcharvital_current[1]*100<=getcharvital_buffedmax[1]*75 && getvar[mh_clear_tried]==0}
 		DO: SetState {MAP_COMBAT_RESUME}
 	IF: Expr {getvar[tm_walk_ack]==-1}
-		DO: SetState {MAP_MESH_FAILED}
+		DO: SetState {MAP_SNAG}
 	IF: Expr {getvar[tm_walk_ack]==1 && strlen[getplayercoordinates[]]>0 && coordinatedistanceflat[getplayercoordinates[],getvar[tm_walk_target]]<=1}
 		DO: DoAll
 				SetOpt {EnableNav} {False}
 				Chat {/ub clearmotion}
 				DoExpr {setvar[tm_mesh_failures,0]}
-				SetState {MAP_RESUME}
+				SetState {MAP_STEP_RESUME}
+	IF: Expr {getvar[tm_walk_ack]==1 && getunixtime[]-getvar[mh_progress_at]>=8}
+		DO: SetState {MAP_SNAG}
 	IF: SecsInStateGE 45
-		DO: SetState {MAP_MESH_FAILED}
-~~ }
-
-STATE: {MAP_MESH_FAILED} ~~ {
-	IF: Death
-		DO: SetState {MAP_DEATH}
-	IF: Death
-		DO: SetState {MAP_DEATH}
-	IF: Expr {getcharvital_current[1]*100<=getcharvital_buffedmax[1]*75}
-		DO: SetState {MAP_COMBAT_RESUME}
-	IF: Always
-		DO: DoAll
-				SetOpt {EnableNav} {False}
-				Chat {/ub clearmotion}
-				DoExpr {maraenavrestore[]}
-				DoExpr {setvar[tm_mesh_failures,getvar[tm_mesh_failures]+1]}
-				DoExpr {setvar[mh_status,`Mesh map step failed: `+getvar[tm_mesh_error]]}
-				SetState {MAP_MESH_RETRY}
-~~ }
-
-STATE: {MAP_MESH_RETRY} ~~ {
-	IF: Death
-		DO: SetState {MAP_DEATH}
-	IF: Death
-		DO: SetState {MAP_DEATH}
-	IF: Expr {getcharvital_current[1]*100<=getcharvital_buffedmax[1]*75}
-		DO: SetState {MAP_COMBAT_RESUME}
-	IF: Expr {getvar[tm_mesh_failures]>=3}
-		DO: DoAll
-				DoExpr {echo[`Map mesh path unavailable after three tries. Check RynthNav/mesh coverage, or turn off Mesh map steps.`]}
-				SetState {MISSION_ERROR}
-	IF: SecsInStateGE 2
-		DO: DoAll
-				DoExpr {setvar[tm_mesh_step,iif[getvar[tm_mesh_step]/2<4,4,getvar[tm_mesh_step]/2]]}
-				SetState {MAP_MESH_PREP}
+		DO: SetState {MAP_SNAG}
 ~~ }
 
 STATE: {DIGSITE_RETURN} ~~ {
@@ -1382,7 +1396,7 @@ STATE: {RECOVERY_WAIT} ~~ {
 	IF: All
 			SecsInStateGE 10
 			Expr {getcharvital_current[1]>0 && maraerecoverybusy[]==0}
-		DO: SetState {MAP_RETURN}
+		DO: SetState {HUNT_START}
 
 ~~ }
 
@@ -1396,77 +1410,20 @@ STATE: {SUPPORT_REQUIRED} ~~ {
 
 ~~ }
 
-STATE: {HUNT_LOAD} ~~ {
-	IF: Death
-		DO: SetState {MAP_DEATH}
-	IF: Always
-		DO: DoAll
-				Chat {/ub clearmotion}
-				DoExpr {maraenavrestore[]}
-				EmbedNav None {once}
-				Chat {/ra nav load maphunt.nav}
-				DoExpr {setvar[mh_route_ack,0]}
-				DoExpr {setvar[mh_status,`Loading maphunt.nav`]}
-				SetState {HUNT_VERIFY}
-
-~~ }
-
-STATE: {HUNT_VERIFY} ~~ {
-	IF: Death
-		DO: SetState {MAP_DEATH}
-	IF: All
-			SecsInStateGE 2
-			DistToRteGE 0
-			Expr {getvar[mh_heartbeat]>0 && getunixtime[]-getvar[mh_heartbeat]<=3}
-		DO: SetState {HUNT_READY}
-	IF: SecsInStateGE 10
-		DO: SetState {NAV_REQUIRED}
-
-~~ }
-
-STATE: {NAV_REQUIRED} ~~ {
-	IF: Always
-		DO: DoAll
-				SetOpt {EnableNav} {False}
-				DoExpr {setvar[mh_status,`The MapHunt app or route was not confirmed. Open the app and check maphunt.nav in NavProfiles, then Resume.`]}
-				DoExpr {echo[getvar[mh_status]]}
-				SetState {HOLD}
-
-~~ }
-
-STATE: {HUNT_READY} ~~ {
-	IF: Death
-		DO: SetState {MAP_DEATH}
-	IF: Always
-		DO: DoAll
-				Chat {/ub clearmotion}
-				SetOpt {EnableNav} {False}
-				SetOpt {EnableCombat} {True}
-				SetOpt {EnableBuffing} {True}
-				SetOpt {EnableLooting} {True}
-				SetOpt {EnableNav} {True}
-				DoExpr {setvar[mh_status,`Hunting maphunt.nav; watching the pack for maps`]}
-				SetState {HUNT}
-
-~~ }
-
 STATE: {HUNT} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
-	IF: NavEmpty
-		DO: SetState {HUNT_LOAD}
-	IF: Expr {getvar[tm_resume_needed]==1 && (coordinatedistanceflat[getplayercoordinates[],getvar[tm_resume_pos]]>=30 || getunixtime[]>=getvar[tm_map_gate_until]+60)}
-		DO: DoExpr {setvar[tm_resume_needed,0]}
-	IF: Expr {getcharvital_current[1]>0 && maraerecoverybusy[]==0 && getunixtime[]>=getvar[tm_map_gate_until] && getvar[tm_resume_needed]==0 && getcharvital_current[1]*100>=getcharvital_buffedmax[1]*85 && getvar[tm_map_id]!=0}
-		DO: SetState {MAP_RESUME}
-	IF: Expr {getcharvital_current[1]>0 && maraerecoverybusy[]==0 && getunixtime[]>=getvar[tm_map_gate_until] && getvar[tm_resume_needed]==0 && getcharvital_current[1]*100>=getcharvital_buffedmax[1]*85 && getitemcountininventorybyname[`Treasure Map`]>0}
-		DO: SetState {MAP_LOCK}
-
+	IF: ChatMatch {^\[RynthAi\] Outdoor hunt off \(.*\)\.}
+		DO: SetState {HUNT_UNCONFIRMED}
+	IF: SecsInStateGE 2
+		DO: SetState {HUNT_COUNT}
 ~~ }
 
 STATE: {CLUE_STEP} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_clear_tried]==0 && listcount[listfilter[wobjectfindallbyobjectclass[5],coordinatedistanceflat[getplayercoordinates[],wobjectgetphysicscoordinates[$1]]<=30]]>=3}
+		DO: SetState {MAP_COMBAT_RESUME}
 	IF: Expr {getpvar[meshnav]==1}
 		DO: SetState {MAP_MESH_PREP}
 	IF: Always
@@ -1489,6 +1446,8 @@ STATE: {DIRECT_PREP} ~~ {
 				DoExpr {setvar[tm_walk_generation,getvar[tm_walk_generation]+1]}
 				DoExpr {setvar[mh_walk_token,getvar[mh_walk_token]+1]}
 				DoExpr {setvar[tm_walk_ack,0]}
+				DoExpr {setvar[mh_progress_at,getunixtime[]]}
+				DoExpr {setvar[tm_watch_pos,getplayercoordinates[]]}
 				SetState {DIRECT_WAIT}
 
 ~~ }
@@ -1496,14 +1455,18 @@ STATE: {DIRECT_PREP} ~~ {
 STATE: {DIRECT_WAIT} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
-	IF: Expr {getcharvital_current[1]*100<=getcharvital_buffedmax[1]*75}
+	IF: Expr {getvar[mh_clear_tried]==0 && listcount[listfilter[wobjectfindallbyobjectclass[5],coordinatedistanceflat[getplayercoordinates[],wobjectgetphysicscoordinates[$1]]<=30]]>=3}
+		DO: SetState {MAP_COMBAT_RESUME}
+	IF: Expr {getcharvital_current[1]*100<=getcharvital_buffedmax[1]*75 && getvar[mh_clear_tried]==0}
 		DO: SetState {MAP_COMBAT_RESUME}
 	IF: Expr {coordinatedistanceflat[getplayercoordinates[],getvar[tm_step_origin]]>=getvar[tm_mesh_step]}
 		DO: SetState {STEP_DONE}
 	IF: Expr {getvar[tm_walk_ack]==-1}
-		DO: SetState {MISSION_ERROR}
+		DO: SetState {MAP_SNAG}
+	IF: Expr {getvar[tm_walk_ack]==1 && getunixtime[]-getvar[mh_progress_at]>=8}
+		DO: SetState {MAP_SNAG}
 	IF: SecsInStateGE 45
-		DO: SetState {MISSION_ERROR}
+		DO: SetState {MAP_SNAG}
 
 ~~ }
 
@@ -1515,7 +1478,7 @@ STATE: {STEP_DONE} ~~ {
 				Chat {/ub clearmotion}
 				SetOpt {EnableNav} {False}
 				DoExpr {setvar[tm_mesh_failures,0]}
-				SetState {MAP_RESUME}
+				SetState {MAP_STEP_RESUME}
 
 ~~ }
 
@@ -1536,12 +1499,327 @@ STATE: {DEATH_READY} ~~ {
 				DoExpr {setvar[tm_resume_needed,0]}
 				DoExpr {setpvar[mh_tm_dig_active,0]}
 				DoExpr {setvar[tm_map_gate_until,getunixtime[]+30]}
-				SetState {HUNT_LOAD}
+				SetState {HUNT_START}
 
 ~~ }
 
 STATE: {HOLD} ~~ {
 	IF: Never
 		DO: None
+~~ }
+
+STATE: {HUNT_START} ~~ {
+	IF: Death
+		DO: SetState {MAP_DEATH}
+	IF: Expr {isfalse[getcharvital_current[1]>0 && maraerecoverybusy[]==0]}
+		DO: SetState {HUNT_WAIT_RECOVERY}
+	IF: Expr {getvar[mh_heartbeat]>0 && getunixtime[]-getvar[mh_heartbeat]<=3}
+		DO: DoAll
+				Chat {/ub clearmotion}
+				SetOpt {EnableNav} {False}
+				EmbedNav None {once}
+				SetOpt {EnableCombat} {True}
+				SetOpt {EnableBuffing} {True}
+				SetOpt {EnableLooting} {True}
+				DoExpr {setvar[mh_scan,0]}
+				DoExpr {setvar[mh_status,`Starting Rynth Outdoor Hunt here`]}
+				SetState {HUNT_START_WAIT}
+				Chat {/ra hunt start}
+	IF: SecsInStateGE 10
+		DO: SetState {HUNT_UNCONFIRMED}
+~~ }
+
+STATE: {HUNT_WAIT_RECOVERY} ~~ {
+	IF: Expr {getcharvital_current[1]>0 && maraerecoverybusy[]==0}
+		DO: SetState {HUNT_START}
+~~ }
+
+STATE: {HUNT_START_WAIT} ~~ {
+	IF: Death
+		DO: SetState {MAP_DEATH}
+	IF: ChatMatch {^\[RynthAi\] Outdoor hunt on: }
+		DO: DoAll
+				DoExpr {setvar[mh_status,`Rynth Outdoor Hunt is collecting maps`]}
+				SetState {HUNT}
+	IF: SecsInStateGE 10
+		DO: SetState {HUNT_UNCONFIRMED}
+~~ }
+
+STATE: {HUNT_UNCONFIRMED} ~~ {
+	IF: Always
+		DO: DoAll
+				Chat {/ra hunt stop}
+				Chat {/ub clearmotion}
+				SetOpt {EnableNav} {False}
+				DoExpr {setvar[mh_status,`Rynth Outdoor Hunt handoff was not confirmed. Check RynthAi and RynthNav, then press Start / Resume.`]}
+				SetState {HOLD}
+~~ }
+
+STATE: {HUNT_COUNT} ~~ {
+	IF: Death
+		DO: SetState {MAP_DEATH}
+	IF: ChatMatch {^\[RynthAi\] Outdoor hunt off \(.*\)\.}
+		DO: SetState {HUNT_UNCONFIRMED}
+	IF: Expr {getcharvital_current[1]>0 && maraerecoverybusy[]==0 && getcharvital_current[1]*100>=getcharvital_buffedmax[1]*85 && getunixtime[]>=getvar[tm_map_gate_until] && listcount[listfilter[wobjectfindallinventorybytemplatetype[1004100],isfalse[listcontains[getvar[pt_skipped],wobjectgetid[$1]]]]]>=getpvar[maphunt_threshold]}
+		DO: DoAll
+				SetState {HUNT_STOP}
+~~ }
+
+STATE: {HUNT_STOP} ~~ {
+	IF: Death
+		DO: SetState {MAP_DEATH}
+	IF: Always
+		DO: DoAll
+				DoExpr {setvar[mh_status,`Switching to treasure maps`]}
+				SetState {HUNT_STOP_WAIT}
+				Chat {/ra hunt stop}
+~~ }
+
+STATE: {HUNT_STOP_WAIT} ~~ {
+	IF: Death
+		DO: SetState {MAP_DEATH}
+	IF: ChatMatch {^\[RynthAi\] Outdoor hunt (off \(stopped\)|is off)\.}
+		DO: SetState {MAP_BATCH}
+	IF: SecsInStateGE 10
+		DO: SetState {HUNT_UNCONFIRMED}
+~~ }
+
+STATE: {MAP_BATCH} ~~ {
+	IF: Death
+		DO: SetState {MAP_DEATH}
+	IF: Always
+		DO: DoAll
+				Chat {/ub clearmotion}
+				SetOpt {EnableNav} {False}
+				DoExpr {setvar[tm_map_id,0]}
+				DoExpr {setvar[tm_cache_anchor,0]}
+				DoExpr {setvar[tm_mesh_failures,0]}
+				DoExpr {setvar[mh_detour,0]}
+				DoExpr {setvar[mh_clear_tried,0]}
+				DoExpr {setvar[mh_candidates,listfilter[wobjectfindallinventorybytemplatetype[1004100],isfalse[listcontains[getvar[pt_skipped],wobjectgetid[$1]]]]]}
+				DoExpr {setvar[mh_best_id,0]}
+				DoExpr {setvar[mh_best_score,0]}
+				DoExpr {setvar[mh_best_group,0]}
+				DoExpr {setvar[mh_far_0,listcreate[]]}
+				DoExpr {setvar[mh_close_0,listcreate[]]}
+				DoExpr {setvar[mh_far_45,listcreate[]]}
+				DoExpr {setvar[mh_close_45,listcreate[]]}
+				DoExpr {setvar[mh_far_90,listcreate[]]}
+				DoExpr {setvar[mh_close_90,listcreate[]]}
+				DoExpr {setvar[mh_far_135,listcreate[]]}
+				DoExpr {setvar[mh_close_135,listcreate[]]}
+				DoExpr {setvar[mh_far_180,listcreate[]]}
+				DoExpr {setvar[mh_close_180,listcreate[]]}
+				DoExpr {setvar[mh_far_225,listcreate[]]}
+				DoExpr {setvar[mh_close_225,listcreate[]]}
+				DoExpr {setvar[mh_far_270,listcreate[]]}
+				DoExpr {setvar[mh_close_270,listcreate[]]}
+				DoExpr {setvar[mh_far_315,listcreate[]]}
+				DoExpr {setvar[mh_close_315,listcreate[]]}
+				DoExpr {setvar[mh_scan_index,0]}
+				DoExpr {setvar[mh_status,`Reading map clues for this location`]}
+				SetState {MAP_SCAN_NEXT}
+~~ }
+
+STATE: {MAP_SCAN_NEXT} ~~ {
+	IF: Death
+		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_scan_index]<listcount[getvar[mh_candidates]]}
+		DO: DoAll
+				DoExpr {setvar[mh_scan,1]}
+				DoExpr {setvar[tm_map_id,wobjectgetid[listgetitem[getvar[mh_candidates],getvar[mh_scan_index]]]]}
+				DoExpr {setvar[mh_scan_index,getvar[mh_scan_index]+1]}
+				SetState {MAP_RESUME}
+	IF: Always
+		DO: SetState {MAP_SCAN_RANK}
+~~ }
+
+STATE: {MAP_SCAN_RANK} ~~ {
+	IF: Death
+		DO: SetState {MAP_DEATH}
+	IF: Expr {listcount[getvar[mh_far_0]]>0 && ((1+iif[getvar[mh_last_heading]==1,1,0])>getvar[mh_best_score] || ((1+iif[getvar[mh_last_heading]==1,1,0])==getvar[mh_best_score] && (listcount[getvar[mh_far_0]]+listcount[getvar[mh_close_0]])>getvar[mh_best_group]))}
+		DO: DoAll
+				DoExpr {setvar[mh_best_id,listgetitem[getvar[mh_far_0],0]]}
+				DoExpr {setvar[mh_best_score,(1+iif[getvar[mh_last_heading]==1,1,0])]}
+				DoExpr {setvar[mh_best_group,(listcount[getvar[mh_far_0]]+listcount[getvar[mh_close_0]])]}
+	IF: Expr {listcount[getvar[mh_close_0]]>0 && ((3+iif[getvar[mh_last_heading]==1,1,0])>getvar[mh_best_score] || ((3+iif[getvar[mh_last_heading]==1,1,0])==getvar[mh_best_score] && (listcount[getvar[mh_far_0]]+listcount[getvar[mh_close_0]])>getvar[mh_best_group]))}
+		DO: DoAll
+				DoExpr {setvar[mh_best_id,listgetitem[getvar[mh_close_0],0]]}
+				DoExpr {setvar[mh_best_score,(3+iif[getvar[mh_last_heading]==1,1,0])]}
+				DoExpr {setvar[mh_best_group,(listcount[getvar[mh_far_0]]+listcount[getvar[mh_close_0]])]}
+	IF: Expr {listcount[getvar[mh_far_45]]>0 && ((1+iif[getvar[mh_last_heading]==46,1,0])>getvar[mh_best_score] || ((1+iif[getvar[mh_last_heading]==46,1,0])==getvar[mh_best_score] && (listcount[getvar[mh_far_45]]+listcount[getvar[mh_close_45]])>getvar[mh_best_group]))}
+		DO: DoAll
+				DoExpr {setvar[mh_best_id,listgetitem[getvar[mh_far_45],0]]}
+				DoExpr {setvar[mh_best_score,(1+iif[getvar[mh_last_heading]==46,1,0])]}
+				DoExpr {setvar[mh_best_group,(listcount[getvar[mh_far_45]]+listcount[getvar[mh_close_45]])]}
+	IF: Expr {listcount[getvar[mh_close_45]]>0 && ((3+iif[getvar[mh_last_heading]==46,1,0])>getvar[mh_best_score] || ((3+iif[getvar[mh_last_heading]==46,1,0])==getvar[mh_best_score] && (listcount[getvar[mh_far_45]]+listcount[getvar[mh_close_45]])>getvar[mh_best_group]))}
+		DO: DoAll
+				DoExpr {setvar[mh_best_id,listgetitem[getvar[mh_close_45],0]]}
+				DoExpr {setvar[mh_best_score,(3+iif[getvar[mh_last_heading]==46,1,0])]}
+				DoExpr {setvar[mh_best_group,(listcount[getvar[mh_far_45]]+listcount[getvar[mh_close_45]])]}
+	IF: Expr {listcount[getvar[mh_far_90]]>0 && ((1+iif[getvar[mh_last_heading]==91,1,0])>getvar[mh_best_score] || ((1+iif[getvar[mh_last_heading]==91,1,0])==getvar[mh_best_score] && (listcount[getvar[mh_far_90]]+listcount[getvar[mh_close_90]])>getvar[mh_best_group]))}
+		DO: DoAll
+				DoExpr {setvar[mh_best_id,listgetitem[getvar[mh_far_90],0]]}
+				DoExpr {setvar[mh_best_score,(1+iif[getvar[mh_last_heading]==91,1,0])]}
+				DoExpr {setvar[mh_best_group,(listcount[getvar[mh_far_90]]+listcount[getvar[mh_close_90]])]}
+	IF: Expr {listcount[getvar[mh_close_90]]>0 && ((3+iif[getvar[mh_last_heading]==91,1,0])>getvar[mh_best_score] || ((3+iif[getvar[mh_last_heading]==91,1,0])==getvar[mh_best_score] && (listcount[getvar[mh_far_90]]+listcount[getvar[mh_close_90]])>getvar[mh_best_group]))}
+		DO: DoAll
+				DoExpr {setvar[mh_best_id,listgetitem[getvar[mh_close_90],0]]}
+				DoExpr {setvar[mh_best_score,(3+iif[getvar[mh_last_heading]==91,1,0])]}
+				DoExpr {setvar[mh_best_group,(listcount[getvar[mh_far_90]]+listcount[getvar[mh_close_90]])]}
+	IF: Expr {listcount[getvar[mh_far_135]]>0 && ((1+iif[getvar[mh_last_heading]==136,1,0])>getvar[mh_best_score] || ((1+iif[getvar[mh_last_heading]==136,1,0])==getvar[mh_best_score] && (listcount[getvar[mh_far_135]]+listcount[getvar[mh_close_135]])>getvar[mh_best_group]))}
+		DO: DoAll
+				DoExpr {setvar[mh_best_id,listgetitem[getvar[mh_far_135],0]]}
+				DoExpr {setvar[mh_best_score,(1+iif[getvar[mh_last_heading]==136,1,0])]}
+				DoExpr {setvar[mh_best_group,(listcount[getvar[mh_far_135]]+listcount[getvar[mh_close_135]])]}
+	IF: Expr {listcount[getvar[mh_close_135]]>0 && ((3+iif[getvar[mh_last_heading]==136,1,0])>getvar[mh_best_score] || ((3+iif[getvar[mh_last_heading]==136,1,0])==getvar[mh_best_score] && (listcount[getvar[mh_far_135]]+listcount[getvar[mh_close_135]])>getvar[mh_best_group]))}
+		DO: DoAll
+				DoExpr {setvar[mh_best_id,listgetitem[getvar[mh_close_135],0]]}
+				DoExpr {setvar[mh_best_score,(3+iif[getvar[mh_last_heading]==136,1,0])]}
+				DoExpr {setvar[mh_best_group,(listcount[getvar[mh_far_135]]+listcount[getvar[mh_close_135]])]}
+	IF: Expr {listcount[getvar[mh_far_180]]>0 && ((1+iif[getvar[mh_last_heading]==181,1,0])>getvar[mh_best_score] || ((1+iif[getvar[mh_last_heading]==181,1,0])==getvar[mh_best_score] && (listcount[getvar[mh_far_180]]+listcount[getvar[mh_close_180]])>getvar[mh_best_group]))}
+		DO: DoAll
+				DoExpr {setvar[mh_best_id,listgetitem[getvar[mh_far_180],0]]}
+				DoExpr {setvar[mh_best_score,(1+iif[getvar[mh_last_heading]==181,1,0])]}
+				DoExpr {setvar[mh_best_group,(listcount[getvar[mh_far_180]]+listcount[getvar[mh_close_180]])]}
+	IF: Expr {listcount[getvar[mh_close_180]]>0 && ((3+iif[getvar[mh_last_heading]==181,1,0])>getvar[mh_best_score] || ((3+iif[getvar[mh_last_heading]==181,1,0])==getvar[mh_best_score] && (listcount[getvar[mh_far_180]]+listcount[getvar[mh_close_180]])>getvar[mh_best_group]))}
+		DO: DoAll
+				DoExpr {setvar[mh_best_id,listgetitem[getvar[mh_close_180],0]]}
+				DoExpr {setvar[mh_best_score,(3+iif[getvar[mh_last_heading]==181,1,0])]}
+				DoExpr {setvar[mh_best_group,(listcount[getvar[mh_far_180]]+listcount[getvar[mh_close_180]])]}
+	IF: Expr {listcount[getvar[mh_far_225]]>0 && ((1+iif[getvar[mh_last_heading]==226,1,0])>getvar[mh_best_score] || ((1+iif[getvar[mh_last_heading]==226,1,0])==getvar[mh_best_score] && (listcount[getvar[mh_far_225]]+listcount[getvar[mh_close_225]])>getvar[mh_best_group]))}
+		DO: DoAll
+				DoExpr {setvar[mh_best_id,listgetitem[getvar[mh_far_225],0]]}
+				DoExpr {setvar[mh_best_score,(1+iif[getvar[mh_last_heading]==226,1,0])]}
+				DoExpr {setvar[mh_best_group,(listcount[getvar[mh_far_225]]+listcount[getvar[mh_close_225]])]}
+	IF: Expr {listcount[getvar[mh_close_225]]>0 && ((3+iif[getvar[mh_last_heading]==226,1,0])>getvar[mh_best_score] || ((3+iif[getvar[mh_last_heading]==226,1,0])==getvar[mh_best_score] && (listcount[getvar[mh_far_225]]+listcount[getvar[mh_close_225]])>getvar[mh_best_group]))}
+		DO: DoAll
+				DoExpr {setvar[mh_best_id,listgetitem[getvar[mh_close_225],0]]}
+				DoExpr {setvar[mh_best_score,(3+iif[getvar[mh_last_heading]==226,1,0])]}
+				DoExpr {setvar[mh_best_group,(listcount[getvar[mh_far_225]]+listcount[getvar[mh_close_225]])]}
+	IF: Expr {listcount[getvar[mh_far_270]]>0 && ((1+iif[getvar[mh_last_heading]==271,1,0])>getvar[mh_best_score] || ((1+iif[getvar[mh_last_heading]==271,1,0])==getvar[mh_best_score] && (listcount[getvar[mh_far_270]]+listcount[getvar[mh_close_270]])>getvar[mh_best_group]))}
+		DO: DoAll
+				DoExpr {setvar[mh_best_id,listgetitem[getvar[mh_far_270],0]]}
+				DoExpr {setvar[mh_best_score,(1+iif[getvar[mh_last_heading]==271,1,0])]}
+				DoExpr {setvar[mh_best_group,(listcount[getvar[mh_far_270]]+listcount[getvar[mh_close_270]])]}
+	IF: Expr {listcount[getvar[mh_close_270]]>0 && ((3+iif[getvar[mh_last_heading]==271,1,0])>getvar[mh_best_score] || ((3+iif[getvar[mh_last_heading]==271,1,0])==getvar[mh_best_score] && (listcount[getvar[mh_far_270]]+listcount[getvar[mh_close_270]])>getvar[mh_best_group]))}
+		DO: DoAll
+				DoExpr {setvar[mh_best_id,listgetitem[getvar[mh_close_270],0]]}
+				DoExpr {setvar[mh_best_score,(3+iif[getvar[mh_last_heading]==271,1,0])]}
+				DoExpr {setvar[mh_best_group,(listcount[getvar[mh_far_270]]+listcount[getvar[mh_close_270]])]}
+	IF: Expr {listcount[getvar[mh_far_315]]>0 && ((1+iif[getvar[mh_last_heading]==316,1,0])>getvar[mh_best_score] || ((1+iif[getvar[mh_last_heading]==316,1,0])==getvar[mh_best_score] && (listcount[getvar[mh_far_315]]+listcount[getvar[mh_close_315]])>getvar[mh_best_group]))}
+		DO: DoAll
+				DoExpr {setvar[mh_best_id,listgetitem[getvar[mh_far_315],0]]}
+				DoExpr {setvar[mh_best_score,(1+iif[getvar[mh_last_heading]==316,1,0])]}
+				DoExpr {setvar[mh_best_group,(listcount[getvar[mh_far_315]]+listcount[getvar[mh_close_315]])]}
+	IF: Expr {listcount[getvar[mh_close_315]]>0 && ((3+iif[getvar[mh_last_heading]==316,1,0])>getvar[mh_best_score] || ((3+iif[getvar[mh_last_heading]==316,1,0])==getvar[mh_best_score] && (listcount[getvar[mh_far_315]]+listcount[getvar[mh_close_315]])>getvar[mh_best_group]))}
+		DO: DoAll
+				DoExpr {setvar[mh_best_id,listgetitem[getvar[mh_close_315],0]]}
+				DoExpr {setvar[mh_best_score,(3+iif[getvar[mh_last_heading]==316,1,0])]}
+				DoExpr {setvar[mh_best_group,(listcount[getvar[mh_far_315]]+listcount[getvar[mh_close_315]])]}
+	IF: Expr {getvar[mh_best_id]!=0}
+		DO: DoAll
+				DoExpr {setvar[mh_scan,0]}
+				DoExpr {setvar[tm_map_id,getvar[mh_best_id]]}
+				SetState {MAP_RESUME}
+	IF: Always
+		DO: DoAll
+				DoExpr {setvar[tm_map_gate_until,getunixtime[]+30]}
+				SetState {HUNT_START}
+~~ }
+
+STATE: {MAP_SCAN_DELAY} ~~ {
+	IF: Death
+		DO: SetState {MAP_DEATH}
+	IF: SecsInStateGE 1
+		DO: SetState {MAP_SCAN_NEXT}
+~~ }
+
+STATE: {MAP_CLEAR} ~~ {
+	IF: Death
+		DO: SetState {MAP_DEATH}
+	IF: Expr {coordinatedistanceflat[getplayercoordinates[],getvar[mh_clear_anchor]]>=27}
+		DO: SetState {MAP_CLEAR_DONE}
+	IF: Expr {getunixtime[]>=getvar[mh_clear_deadline]}
+		DO: SetState {MAP_CLEAR_DONE}
+	IF: All
+			SecsInStateGE 2
+			Expr {listcount[listfilter[wobjectfindallbyobjectclass[5],coordinatedistanceflat[getplayercoordinates[],wobjectgetphysicscoordinates[$1]]<=30]]==0 && getcharvital_current[1]*100>=getcharvital_buffedmax[1]*85}
+		DO: SetState {MAP_CLEAR_DONE}
+	IF: Always
+		DO: DoAll
+				SetOpt {EnableCombat} {True}
+				SetOpt {EnableBuffing} {True}
+				SetOpt {EnableLooting} {False}
+~~ }
+
+STATE: {MAP_CLEAR_DONE} ~~ {
+	IF: Death
+		DO: SetState {MAP_DEATH}
+	IF: Always
+		DO: DoAll
+				Chat {/ub clearmotion}
+				SetOpt {EnableCombat} {False}
+				DoExpr {if[getpvar[mh_clear_held]==1,rasetsetting[MonsterRange,getpvar[mh_clear_old_range]]]}
+				DoExpr {setpvar[mh_clear_held,0]}
+				SetState {MAP_USE}
+~~ }
+
+STATE: {MAP_SNAG} ~~ {
+	IF: Death
+		DO: SetState {MAP_DEATH}
+	IF: Always
+		DO: DoAll
+				Chat {/ub clearmotion}
+				SetOpt {EnableNav} {False}
+				DoExpr {maraenavrestore[]}
+				DoExpr {if[getvar[mh_detour]==0,setvar[mh_snag_pos,getplayercoordinates[]]]}
+				SetState {MAP_DETOUR}
+~~ }
+
+STATE: {MAP_DETOUR} ~~ {
+	IF: Death
+		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_clear_tried]==0 && listcount[listfilter[wobjectfindallbyobjectclass[5],coordinatedistanceflat[getplayercoordinates[],wobjectgetphysicscoordinates[$1]]<=30]]>=3}
+		DO: SetState {MAP_COMBAT_RESUME}
+	IF: Expr {getvar[mh_detour]>=2}
+		DO: SetState {MAP_TRAVERSE_FAILED}
+	IF: Always
+		DO: DoAll
+				DoExpr {setvar[mh_detour,getvar[mh_detour]+1]}
+				DoExpr {setvar[mh_side_heading,getvar[mh_last_heading]-1+iif[getvar[mh_detour]==1,60,300]]}
+				DoExpr {setvar[tm_mesh_heading,iif[getvar[mh_side_heading]>=360,getvar[mh_side_heading]-360,getvar[mh_side_heading]]]}
+				DoExpr {setvar[tm_mesh_step,12]}
+				DoExpr {setvar[tm_step_origin,getplayercoordinates[]]}
+				SetState {CLUE_STEP}
+~~ }
+
+STATE: {MAP_TRAVERSE_FAILED} ~~ {
+	IF: Death
+		DO: SetState {MAP_DEATH}
+	IF: Always
+		DO: DoAll
+				DoExpr {listadd[getvar[pt_skipped],getvar[tm_map_id]]}
+				DoExpr {setpvar[mh_traverse_failures,getpvar[mh_traverse_failures]+1]}
+				DoExpr {setvar[mh_failure_id,getvar[tm_map_id]]}
+				DoExpr {setvar[mh_failure_pending,1]}
+				DoExpr {setvar[mh_status,`Map traversal blocked after both detours`]}
+				SetState {MAP_FAILURE_LOG}
+~~ }
+
+STATE: {MAP_FAILURE_LOG} ~~ {
+	IF: Death
+		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_failure_pending]==0}
+		DO: SetState {MAP_RETURN}
+~~ }
+
+STATE: {MAP_STEP_RESUME} ~~ {
+	IF: Death
+		DO: SetState {MAP_DEATH}
+	IF: Always
+		DO: DoAll
+				DoExpr {setvar[mh_clear_tried,0]}
+				SetState {MAP_RESUME}
 ~~ }
 

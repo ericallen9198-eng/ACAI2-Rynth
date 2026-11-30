@@ -42,7 +42,7 @@ internal sealed unsafe class NativeMapHuntBot(RynthCoreHost host):IMapHuntBot
         byte[] bytes=Encoding.UTF8.GetBytes(command+'\0');var f=(delegate* unmanaged[Cdecl]<byte*,int>)Function(11);
         fixed(byte* p=bytes){if(f(p)!=1)throw new InvalidOperationException("RynthAi did not accept the MapHunt command.");}
     }
-    private static bool Allowed(string s)=>s is "/ra stop" or "/ra start" or "/ra meta load MapHunt App.af" or "/ra nav load maphunt.nav" or "/ub clearmotion" or "/ub setmotion Forward 1" ||
+    private static bool Allowed(string s)=>s is "/ra stop" or "/ra start" or "/ra meta load MapHunt App.af" or "/ub clearmotion" or "/ub setmotion Forward 1" ||
         s.StartsWith("/ub face ",StringComparison.Ordinal)&&double.TryParse(s[9..],System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out double n)&&double.IsFinite(n)&&n>=0&&n<360;
     public bool GoTo(double north,double east)
     {

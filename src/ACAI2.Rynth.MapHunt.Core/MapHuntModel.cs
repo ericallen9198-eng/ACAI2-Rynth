@@ -10,9 +10,9 @@ public interface IMapHuntBot
     void Command(string command);
     bool GoTo(double north,double east);
 }
-public sealed record MapHuntPreferences(bool Mesh=false,int Close=30,int Far=130)
+public sealed record MapHuntPreferences(bool Mesh=false,int Close=30,int Far=130,int Threshold=3)
 {
-    public MapHuntPreferences Validated()=>this with {Close=Math.Clamp(Close,10,60),Far=Math.Clamp(Far,60,180)};
+    public MapHuntPreferences Validated()=>this with {Close=Math.Clamp(Close,10,60),Far=Math.Clamp(Far,60,180),Threshold=Math.Clamp(Threshold,1,100)};
 }
 public sealed record MapHuntEvent(string Anchor,double Deadline,double Doubloons,string State);
 public sealed class MapHuntProfile

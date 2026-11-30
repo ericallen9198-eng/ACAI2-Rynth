@@ -1,7 +1,203 @@
-"""Keep the native app on exactly the tested AF workflow, changing only a player-facing helper message."""
+"""Build the standalone Treasure Hunter workflow from the verified MapHunt AF."""
 from pathlib import Path
-root=Path(__file__).resolve().parents[2]
-s=(root/'metas/maphunt/MetaFiles/MapHunt.af').read_text()
-s=s.replace('MapHunt helper or route was not confirmed. Start the Lua helper and check maphunt.nav in NavProfiles, then Resume.','The MapHunt app or route was not confirmed. Open the app and check maphunt.nav in NavProfiles, then Resume.')
-(root/'metas/maphunt-app/MapHunt App.af').write_text(s)
-print('Built app resource from the verified MapHunt AF; state logic unchanged.')
+import re
+
+root = Path(__file__).resolve().parents[2]
+source = (root / 'metas/maphunt/MetaFiles/MapHunt.af').read_text()
+states = dict(re.findall(r'^STATE: \{(\w+)\} ~~ \{\n(.*?)^~~ \}', source, re.M | re.S))
+
+def rule(condition, action):
+    return f'\tIF: {condition}\n\t\tDO: {action}\n'
+
+def actions(*lines, condition='Always'):
+    return rule(condition, 'DoAll\n' + '\n'.join('\t\t\t\t' + line for line in lines))
+
+def expr(code):
+    return 'DoExpr {' + code + '}'
+
+def setvar(name, value):
+    return expr(f'setvar[{name},{value}]')
+
+def goto(name):
+    return 'SetState {' + name + '}'
+
+def when(code, name):
+    return rule('Expr {' + code + '}', goto(name))
+
+death = rule('Death', goto('MAP_DEATH'))
+always = lambda name: rule('Always', goto(name))
+clear = 'Chat {/ub clearmotion}'
+nav_off = 'SetOpt {EnableNav} {False}'
+ready = 'getcharvital_current[1]>0 && maraerecoverybusy[]==0'
+healthy = 'getcharvital_current[1]*100>=getcharvital_buffedmax[1]*85'
+low = 'getcharvital_current[1]*100<=getcharvital_buffedmax[1]*75'
+maps = 'listfilter[wobjectfindallinventorybytemplatetype[1004100],isfalse[listcontains[getvar[pt_skipped],wobjectgetid[$1]]]]'
+hunt_started = r'ChatMatch {^\[RynthAi\] Outdoor hunt on: }'
+hunt_stopped = r'ChatMatch {^\[RynthAi\] Outdoor hunt (off \(stopped\)|is off)\.}'
+hunt_lost = r'ChatMatch {^\[RynthAi\] Outdoor hunt off \(.*\)\.}'
+range_restore = (
+    expr('if[getpvar[mh_clear_held]==1,rasetsetting[MonsterRange,getpvar[mh_clear_old_range]]]'),
+    expr('setpvar[mh_clear_held,0]'),
+)
+
+states['Default'] = states['Default'].replace(
+    '\tIF: Expr {getpvar[mh_mm_pickup_unresolved]',
+    actions(*range_restore, condition='Expr {getpvar[mh_clear_held]==1}') +
+    '\tIF: Expr {getpvar[mh_mm_pickup_unresolved]',
+    1,
+).replace(goto('HUNT_LOAD'), '\n\t\t\t\t'.join((
+    setvar('mh_last_heading',0),
+    expr('if[testpvar[maphunt_threshold]==0,setpvar[maphunt_threshold,3]]'),
+    goto('HUNT_START'),
+)))
+states['HUNT_START'] = death + when('isfalse[' + ready + ']', 'HUNT_WAIT_RECOVERY') + actions(
+    clear, nav_off, 'EmbedNav None {once}', 'SetOpt {EnableCombat} {True}',
+    'SetOpt {EnableBuffing} {True}', 'SetOpt {EnableLooting} {True}',
+    setvar('mh_scan', 0), setvar('mh_status', '`Starting Rynth Outdoor Hunt here`'), goto('HUNT_START_WAIT'),
+    'Chat {/ra hunt start}', condition='Expr {getvar[mh_heartbeat]>0 && getunixtime[]-getvar[mh_heartbeat]<=3}',
+) + rule('SecsInStateGE 10', goto('HUNT_UNCONFIRMED'))
+states['HUNT_WAIT_RECOVERY'] = when(ready, 'HUNT_START')
+states['HUNT_START_WAIT'] = death + actions(setvar('mh_status', '`Rynth Outdoor Hunt is collecting maps`'), goto('HUNT'), condition=hunt_started) + rule('SecsInStateGE 10', goto('HUNT_UNCONFIRMED'))
+states['HUNT_UNCONFIRMED'] = actions(
+    'Chat {/ra hunt stop}', clear, nav_off, setvar('mh_status', '`Rynth Outdoor Hunt handoff was not confirmed. Check RynthAi and RynthNav, then press Start / Resume.`'),
+    goto('HOLD'),
+)
+states['HUNT'] = death + rule(hunt_lost, goto('HUNT_UNCONFIRMED')) + rule(
+    'SecsInStateGE 2', goto('HUNT_COUNT'))
+states['HUNT_COUNT'] = death + rule(hunt_lost, goto('HUNT_UNCONFIRMED')) + actions(
+    goto('HUNT_STOP'),
+    condition='Expr {' + ready + ' && ' + healthy + ' && getunixtime[]>=getvar[tm_map_gate_until] && listcount[' + maps + ']>=getpvar[maphunt_threshold]}',
+)
+states['HUNT_STOP'] = death + actions(
+    setvar('mh_status', '`Switching to treasure maps`'), goto('HUNT_STOP_WAIT'), 'Chat {/ra hunt stop}',
+)
+states['HUNT_STOP_WAIT'] = death + rule(hunt_stopped, goto('MAP_BATCH')) + rule('SecsInStateGE 10', goto('HUNT_UNCONFIRMED'))
+states['MAP_RETURN'] = death + actions(
+    clear, nav_off, expr('maraenavrestore[]'), setvar('mh_scan', 0), goto('MAP_BATCH'),
+)
+directions = dict(zip(('NORTH','NORTHEAST','EAST','SOUTHEAST','SOUTH','SOUTHWEST','WEST','NORTHWEST'), range(0, 360, 45)))
+buckets = [f'mh_{distance}_{heading}' for heading in directions.values() for distance in ('far', 'close')]
+states['MAP_BATCH'] = death + actions(
+    clear, nav_off, setvar('tm_map_id', 0), setvar('tm_cache_anchor', 0),
+    setvar('tm_mesh_failures', 0), setvar('mh_detour', 0), setvar('mh_clear_tried', 0),
+    setvar('mh_candidates', maps), setvar('mh_best_id', 0), setvar('mh_best_score', 0), setvar('mh_best_group', 0),
+    *(setvar(bucket, 'listcreate[]') for bucket in buckets),
+    setvar('mh_scan_index', 0), setvar('mh_status', '`Reading map clues for this location`'), goto('MAP_SCAN_NEXT'),
+)
+states['MAP_SCAN_NEXT'] = death + actions(
+    setvar('mh_scan', 1), setvar('tm_map_id', 'wobjectgetid[listgetitem[getvar[mh_candidates],getvar[mh_scan_index]]]'),
+    setvar('mh_scan_index', 'getvar[mh_scan_index]+1'), goto('MAP_RESUME'),
+    condition='Expr {getvar[mh_scan_index]<listcount[getvar[mh_candidates]]}',
+) + always('MAP_SCAN_RANK')
+
+choose_map = actions(
+    setvar('mh_scan', 0), setvar('tm_map_id', 'getvar[mh_best_id]'), goto('MAP_RESUME'),
+    condition='Expr {getvar[mh_best_id]!=0}',
+) + actions(setvar('tm_map_gate_until', 'getunixtime[]+30'), goto('HUNT_START'))
+
+# Read one map at a time. A use can start a dig, so retain the original
+# dig/event rules and stop scanning immediately when one fires.
+ranking = []
+for direction, heading in directions.items():
+    for distance, rank in (('FAR', 1), ('CLOSE', 3)):
+        name = f'{distance}_{direction}'
+        bucket = f'getvar[mh_{distance.lower()}_{heading}]'
+        score = f'({rank}+iif[getvar[mh_last_heading]=={heading + 1},1,0])'
+        group_size = f'(listcount[getvar[mh_far_{heading}]]+listcount[getvar[mh_close_{heading}]])'
+        ranking.append(actions(
+            setvar('mh_best_id', f'listgetitem[{bucket},0]'),
+            setvar('mh_best_score', score), setvar('mh_best_group', group_size),
+            condition=f'Expr {{listcount[{bucket}]>0 && ({score}>getvar[mh_best_score] || ({score}==getvar[mh_best_score] && {group_size}>getvar[mh_best_group]))}}',
+        ))
+        start, original = states[name].split('\tIF: Always', 1)
+        states[name] = start + actions(
+            expr(f'listadd[{bucket},getvar[tm_map_id]]'),
+            goto('MAP_SCAN_DELAY'), condition='Expr {getvar[mh_scan]==1}',
+        ) + '\tIF: Always' + original.replace(
+            '\t\t\t\t' + goto('CLUE_STEP'),
+            '\t\t\t\t' + setvar('mh_last_heading', heading + 1) + '\n\t\t\t\t' + goto('CLUE_STEP'),
+        )
+states['MAP_SCAN_RANK'] = death + ''.join(ranking) + choose_map
+states['MAP_SCAN_DELAY'] = death + rule('SecsInStateGE 1', goto('MAP_SCAN_NEXT'))
+for name in ('DIG_FIRST', 'DIG_SECOND', 'ENCOUNTER_INIT'):
+    states[name] = states[name].replace('\t\tDO:\tDoAll\n', '\t\tDO:\tDoAll\n\t\t\t\t' + setvar('mh_scan', 0) + '\n', 1)
+states['MAP_RESUME'] = states['MAP_RESUME'].replace('SetOpt {EnableCombat} {True}', 'SetOpt {EnableCombat} {False}')
+states['MAP_CLUE_RETRY'] = death + when('getvar[mh_scan]==1','MAP_SCAN_DELAY') + actions(
+    setvar('tm_map_gate_until','getunixtime[]+30'), goto('HUNT_START'),
+)
+states['MAP_MISSING'] = states['MAP_MISSING'].replace('\tIF:\tSecsInStateGE 12',
+    rule('All\n\t\t\tSecsInStateGE 2\n\t\t\tExpr {getvar[mh_scan]==1}', goto('MAP_SCAN_DELAY')) + '\tIF:\tSecsInStateGE 12')
+states['TEMP_HUNT'] = death + actions(
+    clear, nav_off, setvar('tm_map_gate_until', 'getunixtime[]+60'), goto('HUNT_START'),
+)
+states['RECOVERY_WAIT'] = states['RECOVERY_WAIT'].replace(goto('MAP_RETURN'), goto('HUNT_START'))
+states['DEATH_READY'] = states['DEATH_READY'].replace(goto('HUNT_LOAD'), goto('HUNT_START'))
+states['MAP_DEATH'] = states['MAP_DEATH'].replace(clear, '\n\t\t\t\t'.join(
+    ('Chat {/ra hunt stop}', *range_restore, clear)), 1)
+
+# Active clue legs yield only for a dense local pack or low health. The same
+# anchor and a time limit prevent the clear from becoming another hunt.
+local_mobs = 'listcount[listfilter[wobjectfindallbyobjectclass[5],coordinatedistanceflat[getplayercoordinates[],wobjectgetphysicscoordinates[$1]]<=30]]'
+radius = 'coordinatedistanceflat[getplayercoordinates[],getvar[mh_clear_anchor]]'
+states['MAP_COMBAT_RESUME'] = death + actions(
+    clear, nav_off, expr('maraenavrestore[]'), setvar('mh_clear_anchor', 'getplayercoordinates[]'),
+    expr('setpvar[mh_clear_old_range,ragetsetting[MonsterRange]]'),
+    expr('setpvar[mh_clear_held,1]'), expr('rasetsetting[MonsterRange,27]'),
+    setvar('mh_clear_deadline', 'getunixtime[]+15'), setvar('mh_clear_tried', 1), setvar('mh_status', '`Clearing nearby monsters before resuming the same map`'),
+    goto('MAP_CLEAR'),
+)
+states['MAP_CLEAR'] = death + when(radius + '>=27', 'MAP_CLEAR_DONE') + when('getunixtime[]>=getvar[mh_clear_deadline]', 'MAP_CLEAR_DONE') + rule(
+    'All\n\t\t\tSecsInStateGE 2\n\t\t\tExpr {' + local_mobs + '==0 && ' + healthy + '}', goto('MAP_CLEAR_DONE'),
+) + actions('SetOpt {EnableCombat} {True}', 'SetOpt {EnableBuffing} {True}', 'SetOpt {EnableLooting} {False}')
+states['MAP_CLEAR_DONE'] = death + actions(clear, 'SetOpt {EnableCombat} {False}', *range_restore, goto('MAP_USE'))
+for name, body in states.items():
+    if goto('MAP_COMBAT_RESUME') not in body:
+        continue
+    states[name] = body.replace('Expr {' + low + '}', 'Expr {' + low + ' && getvar[mh_clear_tried]==0}')
+for name in ('CLUE_STEP','MAP_MESH_WAIT','DIRECT_WAIT'):
+    states[name] = states[name].replace(death, death + when('getvar[mh_clear_tried]==0 && ' + local_mobs + '>=3', 'MAP_COMBAT_RESUME'), 1)
+# Measured progress watchdog and two short detours, trying either side of the
+# clue. Mesh mode keeps requiring a mesh path for every detour.
+start_watch = setvar('mh_progress_at', 'getunixtime[]') + '\n\t\t\t\t' + setvar('tm_watch_pos', 'getplayercoordinates[]')
+for name in ('DIRECT_PREP','MAP_MESH_PREP'):
+    states[name] = states[name].replace(setvar('tm_walk_ack',0), setvar('tm_walk_ack',0) + '\n\t\t\t\t' + start_watch)
+for name in ('DIRECT_WAIT','MAP_MESH_WAIT'):
+    states[name] = states[name].replace(goto('MISSION_ERROR'), goto('MAP_SNAG')).replace(goto('MAP_MESH_FAILED'), goto('MAP_SNAG'))
+    states[name] = states[name].replace('\tIF: SecsInStateGE 45',
+        when('getvar[tm_walk_ack]==1 && getunixtime[]-getvar[mh_progress_at]>=8','MAP_SNAG') + '\tIF: SecsInStateGE 45')
+states['MAP_SNAG'] = death + actions(
+    clear, nav_off, expr('maraenavrestore[]'),
+    expr('if[getvar[mh_detour]==0,setvar[mh_snag_pos,getplayercoordinates[]]]'), goto('MAP_DETOUR'),
+)
+states['MAP_DETOUR'] = death + when('getvar[mh_clear_tried]==0 && ' + local_mobs + '>=3', 'MAP_COMBAT_RESUME') + when(
+    'getvar[mh_detour]>=2','MAP_TRAVERSE_FAILED',
+) + actions(
+    setvar('mh_detour', 'getvar[mh_detour]+1'),
+    setvar('mh_side_heading', 'getvar[mh_last_heading]-1+iif[getvar[mh_detour]==1,60,300]'),
+    setvar('tm_mesh_heading', 'iif[getvar[mh_side_heading]>=360,getvar[mh_side_heading]-360,getvar[mh_side_heading]]'),
+    setvar('tm_mesh_step', 12), setvar('tm_step_origin', 'getplayercoordinates[]'),
+    goto('CLUE_STEP'),
+)
+states['MAP_TRAVERSE_FAILED'] = death + actions(
+    expr('listadd[getvar[pt_skipped],getvar[tm_map_id]]'),
+    expr('setpvar[mh_traverse_failures,getpvar[mh_traverse_failures]+1]'),
+    setvar('mh_failure_id', 'getvar[tm_map_id]'), setvar('mh_failure_pending', 1),
+    setvar('mh_status', '`Map traversal blocked after both detours`'), goto('MAP_FAILURE_LOG'),
+)
+states['MAP_FAILURE_LOG'] = death + when('getvar[mh_failure_pending]==0','MAP_RETURN')
+states['STEP_DONE'] = states['STEP_DONE'].replace(goto('MAP_RESUME'), goto('MAP_STEP_RESUME'))
+states['MAP_MESH_WAIT'] = states['MAP_MESH_WAIT'].replace(goto('MAP_RESUME'), goto('MAP_STEP_RESUME'))
+states['MAP_STEP_RESUME'] = death + actions(setvar('mh_clear_tried', 0), goto('MAP_RESUME'))
+
+reachable = set()
+pending = ['Default']
+while pending:
+    name = pending.pop()
+    if name in reachable:
+        continue
+    reachable.add(name)
+    pending.extend(re.findall(r'SetState \{(\w+)\}', states[name]))
+(root / 'metas/maphunt-app/MapHunt App.af').write_text(''.join(
+    f'STATE: {{{name}}} ~~ {{\n{body}~~ }}\n\n' for name, body in states.items() if name in reachable
+))
+print(f'Built Treasure Hunter app resource with {len(reachable)} states.')

@@ -1,7 +1,7 @@
 namespace ACAI2.Rynth.MapHunt.Core;
 
 // Called on the plugin pump only. Chat/render callbacks only enqueue explicit user requests.
-public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Action prepareMeta,Action save)
+public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Action prepareMeta,Action save,Action<string>? log=null)
 {
     public const string MetaName="MapHunt App";
     private string startup="";
@@ -20,8 +20,8 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
     public void ImportPreferences()
     {
         double Read(string key,double fallback)=>Num("testpvar["+key+"]")==1?Num("getpvar["+key+"]"):fallback;
-        profile.Preferences=new(Read("meshnav",profile.Preferences.Mesh?1:0)==1,(int)Read("maphunt_close",profile.Preferences.Close),(int)Read("maphunt_far",profile.Preferences.Far));
-        profile.Preferences=profile.Preferences.Validated();Publish("Ready","Follow maphunt.nav and hunt treasure maps.","",false,false);
+        profile.Preferences=new(Read("meshnav",profile.Preferences.Mesh?1:0)==1,(int)Read("maphunt_close",profile.Preferences.Close),(int)Read("maphunt_far",profile.Preferences.Far),(int)Read("maphunt_threshold",profile.Preferences.Threshold));
+        profile.Preferences=profile.Preferences.Validated();Publish("Ready","Use Rynth Outdoor Hunt to collect treasure maps.","",false,false);
     }
     public void Preferences(MapHuntPreferences value)
     {
@@ -30,7 +30,7 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
     private void ApplyPreferences()
     {
         var p=profile.Preferences.Validated();
-        bot.Evaluate("setpvar[meshnav,"+(p.Mesh?1:0)+"]");bot.Evaluate("setpvar[maphunt_close,"+p.Close+"]");bot.Evaluate("setpvar[maphunt_far,"+p.Far+"]");
+        bot.Evaluate("setpvar[meshnav,"+(p.Mesh?1:0)+"]");bot.Evaluate("setpvar[maphunt_close,"+p.Close+"]");bot.Evaluate("setpvar[maphunt_far,"+p.Far+"]");bot.Evaluate("setpvar[maphunt_threshold,"+p.Threshold+"]");
     }
     public void Begin(double time,bool automatic=false)
     {
@@ -39,7 +39,7 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
         if(Num("maraemissionapi[]")<6){blocked=true;Notice("Compatibility support required","This app needs the documented mission API 6 support. RynthAi has not been changed.");return;}
         if(automatic&&bot.Running&&!Owns){blocked=true;Notice("Resume available","Another macro is running. Press Start / Resume when you are ready.");return;}
         prepareMeta(); // install only this app's AF before stopping anything, so a bad path cannot interrupt a run
-        profile.Active=true;save();Cleanup();Set("mh_schema",0);ApplyPreferences();
+        profile.Active=true;save();Cleanup();Set("mh_schema",0);Set("mh_heartbeat",0);ApplyPreferences();
         bot.Command("/ra stop");bot.Command("/ra meta load MapHunt App.af");startup="load";deadline=time+15;lastWalk=long.MinValue;
         Notice("Starting","Loading the MapHunt workflow...");
     }
@@ -58,6 +58,8 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
         if(!Owns)return;
         ClearMotion();bot.Evaluate("maraenavrestore[]");
         bot.Evaluate("if[getpvar[mh_pt_cache_pickup_held]==1,rasetsetting[`LootChestsMacroOff`,getpvar[mh_pt_cache_old_pickup]]]");bot.Evaluate("setpvar[mh_pt_cache_pickup_held,0]");
+        bot.Evaluate("if[getpvar[mh_clear_held]==1,rasetsetting[MonsterRange,getpvar[mh_clear_old_range]]]");
+        bot.Evaluate("setpvar[mh_clear_held,0]");
     }
     public void Tick(double time)
     {
@@ -82,6 +84,28 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
         {
             if(profile.Active){Cleanup();profile.Active=false;save();}
             Notice("Stopped","Press Start / Resume to continue.");return;
+        }
+        if(state=="MAP_FAILURE_LOG"&&Num("getvar[mh_failure_pending]")==1)
+        {
+            double id=Num("getvar[mh_failure_id]");
+            string location=bot.Evaluate("getvar[mh_snag_pos]");
+            string failureLocation=bot.Evaluate("getplayercoordinates[]");
+            if(!MapHuntGeometry.TryCoordinates(location,out _,out _))location="unavailable";
+            if(!MapHuntGeometry.TryCoordinates(failureLocation,out _,out _))failureLocation="unavailable";
+            log?.Invoke($"Map {id:0} skipped after two detours. Snag {location}. Final position {failureLocation}. Coordinates NS|EW|Z.");
+            Set("mh_failure_pending",0);
+        }
+        if((state is "DIRECT_WAIT" or "MAP_MESH_WAIT")&&Num("getvar[tm_walk_ack]")==1&&
+            Num("coordinatedistanceflat[getplayercoordinates[],getvar[tm_watch_pos]]")>=3)
+        {
+            bot.Evaluate("setvar[tm_watch_pos,getplayercoordinates[]]");
+            Set("mh_progress_at",utc);
+        }
+        if(state=="MAP_CLEAR")
+        {
+            double offset=Num("coordinatedistanceflat[getplayercoordinates[],getvar[mh_clear_anchor]]");
+            int range=Math.Clamp((int)Math.Floor(27-offset),1,27);
+            if(Num("ragetsetting[MonsterRange]")!=range)bot.Evaluate($"rasetsetting[MonsterRange,{range}]");
         }
         long token=(long)Num("getvar[mh_walk_token]");
         if(token!=lastWalk&&Num("getcharvital_current[1]")>0&&Num("maraerecoverybusy[]")==0)
@@ -116,7 +140,7 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
             profile.Event=Num("getpvar[mh_tm_dig_active]")==1&&MapHuntGeometry.TryCoordinates(anchor,out _,out _)?new(anchor,Num("getvar[tm_event_deadline]"),Num("getvar[tm_doubloon_before]"),state):null;save();
         }
         bool review=Num("getpvar[mh_mm_pickup_unresolved]")==1;
-        var current=new MapHuntPreferences(Num("getpvar[meshnav]")==1,(int)Num("getpvar[maphunt_close]"),(int)Num("getpvar[maphunt_far]")).Validated();
+        var current=new MapHuntPreferences(Num("getpvar[meshnav]")==1,(int)Num("getpvar[maphunt_close]"),(int)Num("getpvar[maphunt_far]"),(int)Num("getpvar[maphunt_threshold]")).Validated();
         if(current!=profile.Preferences){profile.Preferences=current;save();}
         Publish(Phase(state,review),bot.Evaluate("getvar[mh_status]"),state,true,review);
     }
@@ -135,7 +159,6 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
         if(Num("coordinatedistanceflat[getplayercoordinates[],`"+e.Anchor+"`]")>55)return;
         bot.Evaluate("setvar[tm_cache_anchor,`"+e.Anchor+"`]");Set("tm_event_deadline",e.Deadline);Set("tm_doubloon_before",e.Doubloons);
         bot.Evaluate("setpvar[mh_tm_dig_active,1]");Set("tm_anchor_forced",0);Set("tm_anchor_retry_at",0);Set("tm_anchor_failures",0);Set("tm_aun_loot_active",0);
-        bot.Command("/ra nav load maphunt.nav");
         if(e.State.StartsWith("CACHE_",StringComparison.Ordinal)){Set("tm_cache_deadline",Num("getunixtime[]")+300);bot.Evaluate("vtsetmetastate[CACHE_PREP]");}
         else bot.Evaluate("vtsetmetastate[ENCOUNTER]");
     }
@@ -149,7 +172,9 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
     private void Publish(string phase,string detail,string state,bool running,bool review)=>View=new(phase,detail,state,running,review,profile.Preferences);
     public static string Phase(string state,bool review)=>review?"Check inventory":state switch
     {
-        "HOLD"=>"Needs attention","HUNT" or "HUNT_READY"=>"Hunting route","HUNT_LOAD" or "HUNT_VERIFY"=>"Preparing route",
+        "HOLD"=>"Needs attention","HUNT" or "HUNT_COUNT"=>"Rynth Outdoor Hunt",
+        _ when state.StartsWith("HUNT_",StringComparison.Ordinal)=>"Switching modes",
+        "MAP_BATCH" or "MAP_SCAN_NEXT" or "MAP_SCAN_DELAY" or "MAP_SCAN_RANK"=>"Batching maps",
         "ENCOUNTER" or "ENCOUNTER_INIT"=>"Fighting dig event","MAP_DEATH" or "DEATH_WAIT" or "DEATH_READY"=>"Recovering after death",
         _ when state.StartsWith("CACHE_",StringComparison.Ordinal)=>"Collecting treasure",
         _ when state.StartsWith("DIGSITE_",StringComparison.Ordinal)=>"Returning to digsite",

@@ -64,7 +64,7 @@ Console.WriteLine($"PASS: {count} actual-engine expression, argument and quoted-
 var pv=new Dictionary<string,string>();engineType.GetField("_pvars",F)!.SetValue(engine,pv);
 var vars=(Dictionary<string,string>)engineType.GetField("_variables",F)!.GetValue(engine)!;
 string Eval(string s)=>(string)engineType.GetMethod("Evaluate",F)!.Invoke(engine,new object[]{s})!;
-bool genericMapHunt=doc.RootElement.EnumerateArray().Any(r=>r.GetProperty("State").GetString()=="HUNT_VERIFY");
+bool genericMapHunt=doc.RootElement.EnumerateArray().Any(r=>r.GetProperty("State").GetString() is "HUNT_VERIFY" or "HUNT_START_WAIT");
 if(!genericMapHunt) foreach(int z in new[]{180,225,275}) {
  vars[$"ml_area_{z}"]="1";vars[$"ml_hunt_only_{z}"]="0";pv["mm_camp_limit"]="1";
  string expression=doc.RootElement.EnumerateArray().First(r=>r.GetProperty("State").GetString()=="DISPATCH"&&r.GetProperty("ConditionData").GetString()!.Contains($"getpvar[mm_attempted_{z}]")).GetProperty("ConditionData").GetString()!;

@@ -68,9 +68,10 @@ the existing verified AF workflow, prepares its own meta on Start, and preserves
 per-character settings/checkpoints. Strict optional mesh clue travel, 30/130-yard
 defaults, cache rotation and the 55-yard digsite boundary remain.
 [MapHunt app installation](docs/MAPHUNT-APP-SETUP.md).
-[Download the Windows app](https://github.com/ericallen9198-eng/ACAI2-Rynth/releases/download/maphunt-app-v0.1.0/ACAI2-MapHunt-App-v0.1.0-Windows.zip).
-This beta uses maphunt.nav; native Hunt mode awaits an acknowledged area-preserving
-pause/resume interface. The documented mission API 6 support is still required.
+[Download the original v0.1.0 Windows beta](https://github.com/ericallen9198-eng/ACAI2-Rynth/releases/download/maphunt-app-v0.1.0/ACAI2-MapHunt-App-v0.1.0-Windows.zip).
+The current source uses Rynth Outdoor Hunt, batches maps by clue, and resumes
+hunting from the current position. The original Windows beta uses maphunt.nav.
+The documented mission API 6 support is still required.
 
 ## Generic MapHunt meta
 

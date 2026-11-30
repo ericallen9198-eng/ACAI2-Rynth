@@ -30,12 +30,13 @@ internal sealed class MapHuntPanel
                 ImGui.TextColored(new(.38f,.9f,.77f,1),view.Phase);
                 ImGui.TextWrapped(view.Detail);
                 if(notice.Length>0)ImGui.TextWrapped(notice);
-                ImGui.Separator();ImGui.Text("Hunting source: maphunt.nav");
-                bool mesh=view.Preferences.Mesh;int close=view.Preferences.Close,far=view.Preferences.Far;
+                ImGui.Separator();ImGui.Text("Hunting source: Rynth Outdoor Hunt");
+                bool mesh=view.Preferences.Mesh;int close=view.Preferences.Close,far=view.Preferences.Far,threshold=view.Preferences.Threshold;
+                bool thresholdChanged=ImGui.SliderInt("Maps before switching",ref threshold,1,100);
                 bool change=ImGui.Checkbox("Mesh clue travel",ref mesh);
                 change|=ImGui.SliderInt("Close clue",ref close,10,60,"%d yd");
                 change|=ImGui.SliderInt("Far clue",ref far,60,180,"%d yd");
-                if(change)preferences(new(mesh,close,far));
+                if(change||thresholdChanged)preferences(new(mesh,close,far,threshold));
                 ImGui.TextDisabled("Changes apply to the next clue step.");
                 ImGui.BeginDisabled(view.Running&&view.State!="HOLD");
                 if(ImGui.Button("Start / Resume",new(150,30)))command("start");
@@ -49,7 +50,7 @@ internal sealed class MapHuntPanel
                 if(ImGui.SmallButton(advanced?"Hide advanced":"Advanced"))advanced=!advanced;
                 if(advanced)
                 {
-                    ImGui.TextWrapped("Native Hunt mode is not available in this beta. Use a recorded route.");
+                    ImGui.TextWrapped("Set your hunt range and area in RynthAi. Outdoor Hunt resumes from your current location.");
                     ImGui.TextDisabled("RynthAi data folder (contains MetaFiles and NavProfiles)");
                     ImGui.BeginDisabled(view.Running);
                     bool edit=ImGui.InputText("##rynth-ai-folder",ref directory,1024);

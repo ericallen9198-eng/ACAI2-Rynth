@@ -8,7 +8,7 @@ namespace ACAI2.Rynth.MapHunt.Plugin;
 
 public sealed class MapHuntPlugin:RynthPluginBase
 {
-    public const string Version="0.1.0";
+    public const string Version="0.2.0";
     public override uint MinimumApiVersion=>92;
     private sealed record Request(long Epoch,string Command,MapHuntPreferences? Preferences=null,bool Visible=true,float X=0,float Y=0,string Folder="");
     private readonly ConcurrentQueue<Request> requests=new();
@@ -48,7 +48,7 @@ public sealed class MapHuntPlugin:RynthPluginBase
     private void PrepareMeta()
     {
         if(bot==null||profile==null)throw new InvalidOperationException("No character is bound.");
-        if(profile.Preferences.Mesh&&Host.GetPluginInterface("RynthNav","RynthNav.Path",2)==IntPtr.Zero)throw new InvalidOperationException("Mesh clue travel needs RynthNav. Enable it, or turn Mesh clue travel off.");
+        if(Host.GetPluginInterface("RynthNav","RynthNav.Path",2)==IntPtr.Zero)throw new InvalidOperationException("Rynth Outdoor Hunt needs RynthNav. Enable it before starting MapHunt.");
         string folder=MapHuntWorkflow.Folder(profile.RynthAiFolder,bot.Setting("CurrentMetaPath"),bot.Setting("CurrentNavPath"));
         using var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("MapHunt.App.af")??throw new InvalidDataException("Bundled MapHunt workflow is missing.");
         using var reader=new StreamReader(stream);MapHuntWorkflow.Install(folder,reader.ReadToEnd());
@@ -71,7 +71,7 @@ public sealed class MapHuntPlugin:RynthPluginBase
                 path=Path.Combine(Root,key,"maphunt.json");profileReadable=true;
                 try{profile=MapHuntProfile.Load(path,world,name);}
                 catch(Exception ex){profileReadable=false;profile=new(){Server=world,Character=name};notice="Saved settings could not be read; existing file preserved. "+ex.Message;}
-                panel.Load(profile);bot=new(Host);controller=new(bot,profile,PrepareMeta,Save);
+                panel.Load(profile);bot=new(Host);controller=new(bot,profile,PrepareMeta,Save,line=>Host.Log("[ACAI2 MapHunt] "+line));
             }
         }
         if(controller!=null&&profileReadable&&!ready&&time>=nextStep&&Host.GetPlayerId()==player&&Host.HasIsPortaling&&!Host.IsPortaling())
