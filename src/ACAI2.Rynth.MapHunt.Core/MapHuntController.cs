@@ -7,6 +7,8 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
     private string startup="";
     private bool blocked,recovering;
     private double deadline,nextCheckpoint;
+    private MapHuntRecovery? deathRecovery;
+    private bool deathWatched,wasDead,deathPrepared;
     private long lastWalk=long.MinValue;
     private (long Token,double At)? direct;
     public MapHuntView View {get;private set;}=MapHuntView.Idle;
@@ -34,11 +36,12 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
     }
     public void Begin(double time,bool automatic=false)
     {
-        if(startup.Length>0)return;
+        if(startup.Length>0||deathRecovery!=null&&profile.Active&&!blocked)return;
         blocked=false;
         if(!bot.Supported){blocked=true;Notice("RynthAi interfaces unavailable","MapHunt needs the stock RynthAi Script and RynthNav interfaces.");return;}
         if(bot.RecoveryBusy(time)){Notice("Waiting for recovery","Resume once RynthAi finishes corpse recovery.");return;}
         if(automatic&&bot.Running&&!Owns){blocked=true;Notice("Resume available","Another macro is running. Press Start / Resume when you are ready.");return;}
+        deathRecovery=null;deathWatched=false;wasDead=false;deathPrepared=false;
         prepareMeta(); // install only this app's AF before stopping anything, so a bad path cannot interrupt a run
         profile.Active=true;save();Cleanup();Set("mh_schema",0);Set("mh_heartbeat",0);ApplyPreferences();
         bot.Command("/ra stop");bot.Command("/ra meta load MapHunt App.af");startup="load";deadline=time+15;lastWalk=long.MinValue;
@@ -46,7 +49,7 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
     }
     public void Stop()
     {
-        blocked=true;profile.Active=false;profile.Event=null;save();startup="";Cleanup();if(Owns)bot.Command("/ra stop");Notice("Stopped","Preferences saved. This run will not restart after login.");
+        blocked=true;deathRecovery=null;deathWatched=false;profile.Active=false;profile.Event=null;save();startup="";Cleanup();if(Owns)bot.Command("/ra stop");Notice("Stopped","Preferences saved. This run will not restart after login.");
     }
     public void Review(double time)
     {
@@ -54,14 +57,82 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
         profile.PendingPickup=null;profile.Event=null;save();bot.Evaluate("setpvar[mh_mm_pickup_unresolved,0]");Begin(time);
     }
     private void ClearMotion(){bot.Command("/ub clearmotion");direct=null;}
-    public void Cleanup()
+    public void Cleanup(bool clearMotion=true)
     {
         bot.FinishMeshWalk();
         if(!Owns)return;
-        ClearMotion();bot.Evaluate("rasetsetting[EnableNavigation,0]");
+        if(clearMotion)ClearMotion();else direct=null;
+        bot.Evaluate("rasetsetting[EnableNavigation,0]");
         bot.Evaluate("if[getpvar[mh_pt_cache_pickup_held]==1,rasetsetting[`LootChestsMacroOff`,getpvar[mh_pt_cache_old_pickup]]]");bot.Evaluate("setpvar[mh_pt_cache_pickup_held,0]");
         bot.Evaluate("if[getpvar[mh_clear_held]==1,rasetsetting[MonsterRange,getpvar[mh_clear_old_range]]]");
         bot.Evaluate("setpvar[mh_clear_held,0]");
+    }
+    public void ObserveVitals(bool dead)
+    {
+        if(dead&&!wasDead&&deathWatched&&profile.Active)
+        {
+            deathRecovery=new MapHuntRecovery();
+            deathPrepared=false;
+        }
+        wasDead=dead;
+    }
+    public void ObserveRecovery(string line,double now)
+    {
+        if(!deathWatched||!profile.Active)return;
+        if(deathRecovery==null&&((line.StartsWith("[RynthAi] Your corpse is at ",StringComparison.Ordinal)&&!line.Contains(", died ",StringComparison.Ordinal))||
+            line=="[RynthAi] You died — macro stopped (Stop Macro On Death is on)."||
+            line.Contains("You do not need to recover your corpse",StringComparison.OrdinalIgnoreCase)))
+            deathRecovery=new MapHuntRecovery();
+        deathRecovery?.Observe(line,now);
+    }
+    public void ObserveManualStop()
+    {
+        deathWatched=false;
+        if(deathRecovery==null)return;
+        deathRecovery=null;
+        blocked=true;
+        profile.Active=false;
+        profile.Event=null;
+        save();
+        Notice("Stopped","Automatic corpse recovery handoff cancelled.");
+    }
+    private void RecoverDeath(double time,string state)
+    {
+        var recovery=deathRecovery!;
+        Set("mh_recovery_busy",1);
+        if(wasDead||Num("getcharvital_current[1]")<=0)
+        {
+            Publish("Recovering after death","Waiting for respawn.",state,bot.Running,false);
+            return;
+        }
+        if(!deathPrepared)
+        {
+            deathPrepared=true;
+            Cleanup(clearMotion:!recovering);
+            profile.Event=null;
+            save();
+            bot.Evaluate("rasetsetting[EnableLooting,1]");
+            bot.Evaluate("rasetsetting[LootOwnCorpse,1]");
+            bot.Evaluate("rasetsetting[TravelToOwnCorpse,1]");
+            if(profile.PendingPickup!=null)bot.Evaluate("setpvar[mh_mm_pickup_unresolved,1]");
+            if(state!="DEATH_WAIT")bot.Evaluate("vtsetmetastate[DEATH_WAIT]");
+        }
+        if(recovery.Advance(bot,time,recovering))
+        {
+            deathRecovery=null;
+            Set("mh_recovery_busy",0);
+            bot.Evaluate("vtsetmetastate[DEATH_READY]");
+            Publish("Recovering after death","Corpse recovery settled. Preparing Outdoor Hunt.",state,true,false);
+            return;
+        }
+        if(recovery.Failure is { } failure)
+        {
+            blocked=true;deathWatched=false;profile.Active=false;save();
+            if(bot.Running){bot.Evaluate("vtsetmetastate[HOLD]");bot.Command("/ra stop");}
+            Notice("Corpse recovery needs attention",failure);
+            return;
+        }
+        Publish("Recovering after death","Waiting for RynthAi to finish recovering your corpse.",state,bot.Running,false);
     }
     public void Tick(double time)
     {
@@ -82,15 +153,23 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
             }
             else if(startup=="arm"&&Owns&&bot.Running&&Num("getvar[mh_schema]")==2){startup="";RestoreEvent();}
         }
-        if(!Owns){bot.FinishMeshWalk();if(startup.Length==0)Notice(profile.Active?"Resume available":"Ready","MapHunt is not the loaded meta. Press Start / Resume to use it.");return;}
+        if(!Owns){deathWatched=false;deathRecovery=null;bot.FinishMeshWalk();if(startup.Length==0)Notice(profile.Active?"Resume available":"Ready","MapHunt is not the loaded meta. Press Start / Resume to use it.");return;}
         double utc=Num("getunixtime[]");string state=State;Set("mh_recovery_busy",recovering?1:0);Set("mh_heartbeat",utc);
         if(startup.Length>0)return;
+        if(deathRecovery==null&&deathWatched&&profile.Active&&(state is "MAP_DEATH" or "DEATH_WAIT"))
+        {
+            deathRecovery=new MapHuntRecovery();
+            deathPrepared=false;
+        }
+        if(deathRecovery!=null&&profile.Active){RecoverDeath(time,state);return;}
         if(state!="MAP_MESH_WAIT")bot.FinishMeshWalk();
         if(!bot.Running)
         {
             if(profile.Active){Cleanup();profile.Active=false;save();}
+            deathWatched=false;
             Notice("Stopped","Press Start / Resume to continue.");return;
         }
+        deathWatched=profile.Active;
         if(!recovering&&state=="CACHE_CONFIRM"&&Num("getvar[mh_schema]")==2)HandlePickup();
         if(state=="MAP_FAILURE_LOG"&&Num("getvar[mh_failure_pending]")==1)
         {

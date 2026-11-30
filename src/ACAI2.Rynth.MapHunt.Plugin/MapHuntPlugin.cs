@@ -10,7 +10,7 @@ namespace ACAI2.Rynth.MapHunt.Plugin;
 
 public sealed class MapHuntPlugin:RynthPluginBase
 {
-    public const string Version="0.3.3";
+    public const string Version="0.3.4";
     internal static readonly ToolbarWindow Toolbar=new("maphunt","MapHunt","\uEDE2",430,415);
     private readonly ToolbarVisibility toolbar=new(Toolbar);
     public override uint MinimumApiVersion=>92;
@@ -37,6 +37,7 @@ public sealed class MapHuntPlugin:RynthPluginBase
     public override void OnChatBarEnter(string? text,ref int eat)
     {
         string s=(text??"").Trim();const string prefix="/acai2maphunt";
+        if(s.Equals("/ra stop",StringComparison.OrdinalIgnoreCase)){Enqueue("native-stop");return;}
         if(!s.Equals(prefix,StringComparison.OrdinalIgnoreCase)&&!s.StartsWith(prefix+" ",StringComparison.OrdinalIgnoreCase))return;
         eat=1;Enqueue(s.Length>prefix.Length?s[(prefix.Length+1)..].Trim().ToLowerInvariant():"show");
     }
@@ -45,7 +46,9 @@ public sealed class MapHuntPlugin:RynthPluginBase
         if(text==null||text.Length>384||recoveryChat.Count>=32)return;
         if(text.StartsWith("[RynthAi] Own corpse:",StringComparison.Ordinal)||
             text.StartsWith("[RynthAi] Your corpse is at ",StringComparison.Ordinal)||
-            text=="You have retained all your items. You do not need to recover your corpse!")
+            text.StartsWith("[RynthAi] Recover My Corpse:",StringComparison.Ordinal)||
+            text=="[RynthAi] You died — macro stopped (Stop Macro On Death is on)."||
+            text.Contains("You do not need to recover your corpse",StringComparison.OrdinalIgnoreCase))
             recoveryChat.Enqueue((Volatile.Read(ref epoch),text));
     }
     private void Enqueue(string command)
@@ -88,7 +91,9 @@ public sealed class MapHuntPlugin:RynthPluginBase
                 panel.Load(profile);bot=new(Host);controller=new(bot,profile,PrepareMeta,Save,line=>Host.Log("[ACAI2 MapHunt] "+line));
             }
         }
-        while(recoveryChat.TryDequeue(out var line))if(line.Epoch==epoch)bot?.ObserveRecovery(line.Text,time);
+        if(player!=0&&Host.GetPlayerId()==player&&Host.TryGetPlayerVitals(out uint hp,out uint maxHp,out _,out _,out _,out _)&&maxHp>0)
+            controller?.ObserveVitals(hp==0);
+        while(recoveryChat.TryDequeue(out var line))if(line.Epoch==epoch)controller?.ObserveRecovery(line.Text,time);
         if(controller!=null&&profileReadable&&!ready&&time>=nextStep&&Host.GetPlayerId()==player&&Host.HasIsPortaling&&!Host.IsPortaling())
         {
             try{nextStep=time+.5;controller.ImportPreferences();ready=true;notice="";if(profile?.Active==true)controller.Begin(time,automatic:true);}
@@ -113,6 +118,7 @@ public sealed class MapHuntPlugin:RynthPluginBase
                 if(!safe&&request.Command=="stop"){profile.Active=false;profile.Event=null;deferredStop=true;Save();continue;}
                 switch(request.Command)
                 {
+                    case "native-stop":controller.ObserveManualStop();break;
                     case "start":controller.Begin(time);break;
                     case "stop":controller.Stop();break;
                     case "review":controller.Review(time);break;

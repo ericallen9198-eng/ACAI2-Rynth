@@ -11,40 +11,17 @@ namespace ACAI2.Rynth.MapHunt.Plugin;
 internal sealed unsafe class NativeMapHuntBot(RynthCoreHost host):IMapHuntBot
 {
     private const string MeshRoute="ACAI2-MapHunt-Step";
-    private double recoveryUntil;
     private string? priorNavMin;
-    private bool recovering;
     public bool Supported=>host.HasMoveItemExternal&&host.GetPluginInterface("RynthAi","RynthAi.Script",1)!=IntPtr.Zero&&
         host.GetPluginInterface("RynthNav","RynthNav.Path",2)!=IntPtr.Zero;
-    public void ObserveRecovery(string text,double now)
-    {
-        if(text.StartsWith("[RynthAi] Own corpse: travelling",StringComparison.Ordinal)||
-            text.StartsWith("[RynthAi] Your corpse is at ",StringComparison.Ordinal))
-        {
-            if(!recovering)recoveryUntil=now+930;
-            recovering=true;
-        }
-        else if(recovering&&(text.StartsWith("[RynthAi] Own corpse: recovered everything",StringComparison.Ordinal)||
-            text.StartsWith("[RynthAi] Own corpse: there was nothing",StringComparison.Ordinal)||
-            text.StartsWith("[RynthAi] Own corpse: the server says nothing dropped",StringComparison.Ordinal)||
-            text.StartsWith("[RynthAi] Own corpse: travel back ended:",StringComparison.Ordinal)||
-            text=="You have retained all your items. You do not need to recover your corpse!"))
-            recoveryUntil=now+6;
-    }
     public bool RecoveryBusy(double time)
     {
         if(!host.HasIsPortaling||host.IsPortaling())return true;
-        string hp=Evaluate("getcharvital_current[1]");
-        if(hp=="0"){recovering=true;recoveryUntil=time+930;return true;}
         string? status=host.GetPluginExportJson("RynthNav","RynthNavGetStatusJson");
-        if(status!=null)
-        {
-            using var nav=JsonDocument.Parse(status);
-            if(nav.RootElement.TryGetProperty("goto",out var go)&&(go.ValueKind==JsonValueKind.True||
-                go.ValueKind==JsonValueKind.Number&&go.TryGetInt32(out int active)&&active!=0))return true;
-        }
-        recovering&=time<recoveryUntil;
-        return recovering;
+        if(status==null)return false;
+        using var nav=JsonDocument.Parse(status);
+        return nav.RootElement.TryGetProperty("goto",out var go)&&(go.ValueKind==JsonValueKind.True||
+            go.ValueKind==JsonValueKind.Number&&go.TryGetInt32(out int active)&&active!=0);
     }
     public uint OpenContainer=>host.GetGroundContainerId();
     public uint Template(uint item)=>host.TryGetObjectWcid(item,out uint template)?template:0;
@@ -148,7 +125,7 @@ internal sealed unsafe class NativeMapHuntBot(RynthCoreHost host):IMapHuntBot
         byte[] bytes=Encoding.UTF8.GetBytes(command+'\0');var f=(delegate* unmanaged[Cdecl]<byte*,int>)Function(11);
         fixed(byte* p=bytes){if(f(p)!=1)throw new InvalidOperationException("RynthAi did not accept the MapHunt command.");}
     }
-    private static bool Allowed(string s)=>s is "/ra stop" or "/ra start" or "/ra meta load MapHunt App.af" or "/ra nav load ACAI2-MapHunt-Step.nav" or "/ub clearmotion" or "/ub setmotion Forward 1" ||
+    private static bool Allowed(string s)=>s is "/ra stop" or "/ra start" or "/ra owncorpse status" or "/ra owncorpse go" or "/ra meta load MapHunt App.af" or "/ra nav load ACAI2-MapHunt-Step.nav" or "/ub clearmotion" or "/ub setmotion Forward 1" ||
         s.StartsWith("/ub face ",StringComparison.Ordinal)&&double.TryParse(s[9..],System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out double n)&&double.IsFinite(n)&&n>=0&&n<360;
     public bool GoTo(double north,double east)
     {

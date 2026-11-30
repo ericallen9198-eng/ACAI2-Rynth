@@ -41,6 +41,45 @@ lootBot.Inventory=2;loot.Tick(3);
 Check(lootProfile.PendingPickup!=null,"inventory increase alone cannot confirm currency movement");
 lootBot.Changed=true;loot.Tick(4);
 Check(lootProfile.PendingPickup==null&&lootBot.Vars["tm_cache_sent"]=="1","original source change and inventory growth confirm the move");
+var deathBot=new FakeBot{Meta="MapHunt App",Running=true,State="DIRECT_WAIT"};
+var deathProfile=Profile();deathProfile.Active=true;
+var deathController=new MapHuntController(deathBot,deathProfile,()=>{},()=>{});
+deathController.Tick(1);deathController.ObserveVitals(true);deathController.Tick(2);
+deathController.ObserveVitals(false);deathController.Tick(5);deathController.Tick(13);
+Check(deathBot.Commands.Count(s=>s=="/ra owncorpse status")==1&&deathBot.State=="DEATH_WAIT","death with Hunt paused asks RynthAi for travel status after settling");
+deathController.ObserveRecovery("[RynthAi] Recover My Corpse: on, Travel Back To My Corpse: on; travel: off. /ra owncorpse go|stop",13.1);
+deathController.Tick(14);deathController.Tick(15);
+Check(deathBot.Commands.Count(s=>s=="/ra owncorpse go")==1&&deathProfile.Active,"native fallback is requested once while MapHunt owns the run");
+deathController.ObserveRecovery("[RynthAi] Own corpse: travel back ended: your corpse (0x00000001) is in loot range; recovering it.",16);
+deathController.Tick(25);
+Check(deathBot.State=="DEATH_WAIT","arrival at the corpse cannot resume a hunt before recovery finishes");
+deathController.ObserveRecovery("[RynthAi] Own corpse: recovered everything (3 items).",26);
+deathController.Tick(27);Check(deathBot.State=="DEATH_WAIT","finished recovery still settles briefly");
+deathBot.NativeRecoveryBusy=true;deathController.Tick(29);
+Check(deathBot.State=="DEATH_WAIT","native navigation must release before Hunt restarts");
+deathBot.NativeRecoveryBusy=false;deathController.Tick(30);Check(deathBot.State=="DEATH_READY","confirmed corpse recovery releases the existing native Hunt handoff");
+
+var noDropBot=new FakeBot{Meta="MapHunt App",Running=true,State="CACHE_SEARCH"};
+var noDropProfile=Profile();noDropProfile.Active=true;
+var noDrop=new MapHuntController(noDropBot,noDropProfile,()=>{},()=>{});
+noDrop.Tick(1);noDrop.ObserveVitals(true);noDrop.ObserveRecovery("You have retained all your items. You do not need to recover your corpse!",2);
+noDrop.ObserveVitals(false);noDrop.Tick(5);noDrop.Tick(13);
+Check(noDropBot.State=="DEATH_READY"&&!noDropBot.Commands.Any(s=>s.StartsWith("/ra owncorpse")),"a confirmed no-drop death returns to Hunt without a corpse trip");
+
+var stopDeathBot=new FakeBot{Meta="MapHunt App",Running=true,State="CACHE_CONFIRM"};
+var stopDeathProfile=Profile();stopDeathProfile.Active=true;stopDeathProfile.PendingPickup=new(10,11,1004101,1,0);
+var stopDeath=new MapHuntController(stopDeathBot,stopDeathProfile,()=>{},()=>{});
+stopDeath.Tick(1);stopDeath.ObserveVitals(true);stopDeathBot.Running=false;stopDeath.Tick(2);
+stopDeath.ObserveRecovery("[RynthAi] You died — macro stopped (Stop Macro On Death is on).",2);
+stopDeath.ObserveVitals(false);stopDeath.Tick(5);stopDeath.Tick(13);stopDeath.Tick(14);
+Check(stopDeathBot.Commands.Count(s=>s=="/ra start")==1&&stopDeathProfile.Active&&stopDeathProfile.PendingPickup!=null&&
+      stopDeathBot.Pvars["mh_mm_pickup_unresolved"]=="1","confirmed death stop restarts once and preserves the uncertain currency checkpoint");
+
+var userStopBot=new FakeBot{Meta="MapHunt App",Running=true,State="DIRECT_WAIT"};
+var userStopProfile=Profile();userStopProfile.Active=true;
+var userStop=new MapHuntController(userStopBot,userStopProfile,()=>{},()=>{});
+userStop.Tick(1);userStop.ObserveVitals(true);userStop.ObserveManualStop();userStopBot.Running=false;userStop.Tick(2);
+Check(!userStopProfile.Active&&!userStopBot.Commands.Contains("/ra start"),"explicit native stop cancels pending death recovery");
 var other=new FakeBot{Meta="Other",Running=true};var old=Profile();old.Active=true;int autoPrepared=0;
 var auto=new MapHuntController(other,old,()=>autoPrepared++,()=>{});auto.Begin(0,true);auto.Tick(1);
 Check(other.Commands.Count==0&&autoPrepared==0&&auto.View.Phase=="Resume available","automatic resume never interrupts another running meta");
@@ -88,7 +127,8 @@ sealed class FakeBot:IMapHuntBot
  public FakeBot(){All.Add(this);}
  public string Meta="Other",State="HOLD";public bool Running{get;set;}public bool Supported{get;set;}=true;public bool MeshOk=true;public int MeshRequests;
  public Dictionary<string,string> Vars=new(),Pvars=new();public List<string> Commands=new(),Calls=new();public List<(double NS,double EW)> Goals=new();
- public bool RecoveryBusy(double time)=>false;
+ public bool NativeRecoveryBusy;
+ public bool RecoveryBusy(double time)=>NativeRecoveryBusy;
  public void FinishMeshWalk(){}
  public string? MeshWalk(string folder,double north,double east){MeshRequests++;return MeshOk?"51.1|-84.0|0.2":null;}
  public uint OpenContainer=>10;
@@ -108,7 +148,7 @@ sealed class FakeBot:IMapHuntBot
   Calls.Add(s);
   if(s=="vtgetmeta[]")return Meta;if(s=="vtgetmetastate[]")return State;
   if(s.StartsWith("getinventorycountbytemplatetype["))return Inventory.ToString(CultureInfo.InvariantCulture);
-  if(s=="rasetsetting[EnableNavigation,0]")return "1";
+  if(s is "rasetsetting[EnableNavigation,0]" or "rasetsetting[EnableLooting,1]" or "rasetsetting[LootOwnCorpse,1]" or "rasetsetting[TravelToOwnCorpse,1]")return "1";
   if(s.StartsWith("setvar[tm_cache_before_count,"))return "1";
   if(s=="getunixtime[]")return "1000";
   if(s=="getcharvital_current[1]")return "100";

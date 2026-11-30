@@ -69,9 +69,9 @@ jobs:
           if (Test-Path "$pkg/ImGui.NET.dll") { throw 'Engine-owned binding must not ship' }
           $dll="$pkg/ACAI2.Rynth.MapHunt.Plugin.dll"
           if (-not [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes($dll)).Contains('RYNTH_PLUGIN_MANIFEST')) { throw 'Native Windows manifest missing' }
-          Compress-Archive -Path "$pkg/*" -DestinationPath ACAI2-MapHunt-App-v0.3.3-Windows.zip
-          $zip='ACAI2-MapHunt-App-v0.3.3-Windows.zip'
+          Compress-Archive -Path "$pkg/*" -DestinationPath ACAI2-MapHunt-App-v0.3.4-Windows.zip
+          $zip='ACAI2-MapHunt-App-v0.3.4-Windows.zip'
           $hash=(Get-FileHash $zip).Hash.ToLowerInvariant()
           "$hash  $zip"|Set-Content "$zip.sha256" -Encoding ascii
-          gh release create maphunt-app-v0.3.3 $zip "$zip.sha256" --repo '${{ github.repository }}' --target '${{ github.sha }}' --title 'MapHunt app v0.3.3 — standalone Rynth plugin beta' --notes-file work/docs/MAPHUNT-APP-SETUP.md --latest=false
+          gh release create maphunt-app-v0.3.4 $zip "$zip.sha256" --repo '${{ github.repository }}' --target '${{ github.sha }}' --title 'MapHunt app v0.3.4 — standalone Rynth plugin beta' --notes-file work/docs/MAPHUNT-APP-SETUP.md --latest=false
           if ($LASTEXITCODE) { throw 'App release publication failed' }

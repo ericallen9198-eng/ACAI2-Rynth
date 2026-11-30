@@ -7,7 +7,7 @@ Combat plugin is required. Any DreamWeave character can use it.
 
 ## Fresh installation
 
-1. Have RynthCore with RynthAi and RynthNav enabled. MapHunt v0.3.3 targets the
+1. Have RynthCore with RynthAi and RynthNav enabled. MapHunt v0.3.4 targets the
    stock **2026.11.29.1** release. Keep the RynthAi DLL installed by the launcher.
 2. Close all AC windows. Download the **MapHunt App Windows ZIP** and right-click
    it in Downloads, choose **Extract All**, then Extract.
@@ -79,9 +79,12 @@ Set up normal Rynth combat/buff/healing/loot profiles first. Keep Treasure Maps 
 the desired corpse rewards in the loot profile. Watch the first few maps in game.
 
 The workflow enables native own-corpse recovery and disables Stop Macro On Death.
-It waits while recovery owns movement, then starts Outdoor Hunt from the current position. It
-cannot invent a portal trip back from a remote lifestone; bind/configure recovery
-appropriately for the hunting area.
+If you die while maps have paused Outdoor Hunt, MapHunt waits for respawn and
+asks RynthAi to recover your corpse if its native trip did not start. It waits for
+confirmed recovery or a no-drop death before restarting Outdoor Hunt from your
+current position. If recovery fails or a currency move is unresolved, the panel
+shows what needs attention. Set your lifestone and native recovery options for
+the area where you hunt.
 
 An active app run has a small checkpoint and can resume after login. A still-live
 event near its anchor can resume without extending its deadline. An automatic
