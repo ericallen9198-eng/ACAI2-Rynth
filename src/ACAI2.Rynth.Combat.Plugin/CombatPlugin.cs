@@ -1,13 +1,16 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using ACAI2.Rynth.Combat.Core;
+using ACAI2.Rynth.Ui;
+using ImGuiNET;
 using RynthCore.PluginCore;
 using RynthCore.PluginSdk;
 namespace ACAI2.Rynth.Combat.Plugin;
 
 public sealed class CombatPlugin : RynthPluginBase
 {
-    public const string Version="0.1.10";
+    public const string Version="0.1.11";
+    internal static readonly ToolbarWindow Toolbar=new("combat","ACAI2 Combat","\uE5BA",490,590);
     public override uint MinimumApiVersion=>92;
     private readonly ConcurrentQueue<(string Text,int Type,DateTime Utc,double Now,long Epoch,uint EffectId,bool Added,double Duration,bool Missile)> incoming=new();
     private readonly ConcurrentQueue<string> commands=new();
@@ -110,7 +113,22 @@ public sealed class CombatPlugin : RynthPluginBase
         bool portaling=Host.HasIsPortaling&&Host.IsPortaling();if(portaling)engine.Pause(DateTime.UtcNow,true);else{if(engine.EntryConfirmed&&!engine.Inside)engine.Enter(DateTime.UtcNow);engine.Tick(DateTime.UtcNow);}
         while(commands.TryDequeue(out string? cmd))
         {
-            if(cmd is "show" or "" or "setup"){lock(settingsGate)appearance.Visible=true;panel.Setup=cmd=="setup";renderFailed=false;}
+            if(cmd is "show" or "" or "setup")
+            {
+                bool hostedSetup=cmd=="setup"&&Host.HasSetPanelOpen;
+                lock(settingsGate)
+                {
+                    appearance.Visible=true;
+                    panel.Setup=cmd=="setup"&&!hostedSetup;
+                }
+                if(hostedSetup)Host.SetPanelOpen(Toolbar.Title,RynthPanelOpen.Open);
+                renderFailed=false;
+            }
+            else if(cmd=="toggle-setup")
+            {
+                if(Host.HasSetPanelOpen)Host.SetPanelOpen(Toolbar.Title,RynthPanelOpen.Toggle);
+                else lock(settingsGate)panel.Setup=!panel.Setup;
+            }
             else if(cmd is "normal" or "compact" or "ultra"){lock(settingsGate){appearance.MeterMode=cmd=="normal"?MeterMode.Normal:cmd=="compact"?MeterMode.Compact:MeterMode.UltraCompact;appearance.Visible=true;panel.ResetPlacement();panel.Dirty=true;}}
             else if(cmd is "lock" or "unlock"){lock(settingsGate){appearance.DigitsLocked=cmd=="lock";panel.Dirty=true;}}
             else if(cmd=="hide"){lock(settingsGate)appearance.Visible=false;panel.Dirty=true;}
@@ -165,10 +183,22 @@ public sealed class CombatPlugin : RynthPluginBase
     {
         try{if(archive==null||engine==null)return;string path=Path.Combine(archive.Folder,"export-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+".json");Profiles.Save(path,new{Schema=1,Server=server,Character=character,Session=engine.Session,Runs=engine.Runs});notice="Export: "+path;Local(notice);}catch(Exception ex){Local("Export failed: "+ex.Message);}
     }
+    private void QueueCommand(string command)
+    {
+        if(commands.Count<16)commands.Enqueue(command);
+    }
+    internal int RenderEmbedded(string? surface,float width,float height)
+    {
+        if(player==0||waiting||!profileApplied||ImGui.GetCurrentContext()==IntPtr.Zero)return 0;
+        return Toolbar.Draw(surface,width,height,()=>
+        {
+            lock(settingsGate)panel.DrawSettings(appearance,Volatile.Read(ref view),QueueCommand);
+        });
+    }
     public override void OnRender()
     {
         if(player==0||renderFailed)return;
-        try{lock(settingsGate)panel.Draw(character,appearance,Volatile.Read(ref view),Now,s=>{if(commands.Count<16)commands.Enqueue(s);},Host.GetUiFont(RynthUiFont.Ui18),Host.GetUiFont(RynthUiFont.UiBold14));}
+        try{lock(settingsGate)panel.Draw(character,appearance,Volatile.Read(ref view),Now,QueueCommand,Host.GetUiFont(RynthUiFont.Ui18),Host.GetUiFont(RynthUiFont.UiBold14),Host.HasSetPanelOpen);}
         catch(Exception ex){renderFailed=true;Local("Combat panel hidden after display error: "+ex.GetType().Name+" "+ex.Message);}
     }
     private void End()

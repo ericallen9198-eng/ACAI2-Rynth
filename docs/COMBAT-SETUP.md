@@ -1,4 +1,4 @@
-# ACAI2 Combat v0.1.10 — standalone Rynth plugin
+# ACAI2 Combat v0.1.11 — standalone Rynth plugin
 
 A separate read-only combat meter and floating text app. Requires managed CoreCLR
 RynthCore API 92+ and the engine's matching ImGui bindings. It does not need
@@ -12,8 +12,10 @@ vendor/bank or renders debuff icons. Settings and data are separate from Threads
    folder, such as `C:\Games\ACAI2-Combat`. Keep its dependency DLLs together.
 2. Reopen RynthCore. In Plugins, add `ACAI2.Rynth.Combat.Plugin.dll` and enable
    it. Do not register the dependency DLLs as plugins. Launch the game.
-3. Open with `/acai2combat`. Setup opens the settings; its Preview button shows
-   synthetic effects for 30 seconds without changing real statistics.
+3. Click the **sword icon** in the Rynth toolbar to open or close Combat Setup.
+   Use **Show meter** in Setup to toggle the HUD. `/acai2combat` shows the meter,
+   `/acai2combat hide` hides it, and `/acai2combat setup` opens Setup.
+   **Preview effects** shows synthetic effects for 30 seconds.
 4. To avoid duplicate floating numbers, enter `/rv plates numbers off`.
    Keep floating XP/Luminance with `/rv plates gains on`. These commands
    leave Rynth's nameplates and debuff icons enabled. The app does not change

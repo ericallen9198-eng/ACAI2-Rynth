@@ -25,6 +25,14 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: scripts/Publish-Combat.ps1
+      - name: Verify Windows toolbar exports
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          dotnet publish tools/ACAI2.ToolbarSmoke -c Release -r win-x86 --self-contained true -o "$env:RUNNER_TEMP/toolbar-smoke"
+          if ($LASTEXITCODE) { throw 'Toolbar smoke build failed' }
+          & "$env:RUNNER_TEMP/toolbar-smoke/ACAI2.ToolbarSmoke.exe" "artifacts/combat-managed/ACAI2.Rynth.Combat.Plugin.dll" "ACAI2 Combat"
+          if ($LASTEXITCODE) { throw 'Combat toolbar exports failed' }
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Windows'
         with:

@@ -12,7 +12,7 @@ internal sealed class CombatPanel
     public void ResetPlacement()=>place=true;
     public void Reset(){place=true;Setup=false;Dirty=false;selected="";}
     private static Vector4 Accent=>new(.38f,.9f,.77f,1);
-    public void Draw(string character,Appearance a,CombatView v,double now,Action<string> command,IntPtr floatFont,IntPtr boldFont)
+    public void Draw(string character,Appearance a,CombatView v,double now,Action<string> command,IntPtr floatFont,IntPtr boldFont,bool hostedSetup)
     {
         if(ImGui.GetCurrentContext()==IntPtr.Zero)return;int f=ImGui.GetFrameCount();if(f==frame)return;frame=f;
         Vector2 screen=ImGui.GetIO().DisplaySize;if(screen.X<=0||screen.Y<=0)return;
@@ -31,7 +31,7 @@ internal sealed class CombatPanel
                     var header=ImGui.GetCursorScreenPos()-new Vector2(5,3);var tint=Accent;tint.W=a.Opacity;
                     ImpactArt.Plate(header,new Vector2(ImGui.GetWindowSize().X-ImGui.GetStyle().WindowPadding.X*2+10,57*a.Scale),tint,.5,(points,color)=>Polygon(ImGui.GetWindowDrawList(),points,color));
                 }
-                ImGui.TextUnformatted("COMBAT / "+character);ImGui.SameLine();if(ImGui.SmallButton("Setup"))Setup=!Setup;
+                ImGui.TextUnformatted("COMBAT / "+character);ImGui.SameLine();if(ImGui.SmallButton("Setup"))command("toggle-setup");
                 ImGui.Separator();
                 if(a.CustomLettering)
                 {
@@ -63,7 +63,7 @@ internal sealed class CombatPanel
         }
         if(a.Visible&&a.MeterMode==MeterMode.Compact)Compact(a,v,screen);
         if(a.Visible&&a.MeterMode==MeterMode.UltraCompact)Ultra(a,v,screen);
-        if(Setup)Settings(a,v,command);
+        if(Setup&&!hostedSetup)Settings(a,v,command);
         if(a.Floating||v.Preview)Floating(a,v.Floats,screen,now,floatFont,boldFont);
     }
     private static string Digits(CombatView v)=>v.Dps.ToString("N0",System.Globalization.CultureInfo.InvariantCulture);
@@ -201,49 +201,53 @@ internal sealed class CombatPanel
         ImGui.SetNextWindowSize(new(470,570),ImGuiCond.FirstUseEver);ImGui.Begin("ACAI2 Combat setup",ref Setup);
         try
         {
-            ImGui.TextWrapped("Standalone display. Debuff icons remain owned by Rynth. Events discover their own meter modules.");
-            int mode=(int)a.MeterMode;if(ImGui.Combo("Display mode",ref mode,"Normal\0Compact\0Ultra-compact\0")){a.MeterMode=(MeterMode)mode;place=true;Dirty=true;}
-            Slider("Pack idle cutoff (seconds)",a.PackIdleSeconds,2,12,x=>a.PackIdleSeconds=x);
-            ImGui.TextDisabled("All modes share pack DPS; a quiet gap freezes it and the next pack resets it.");
-            Slider("Compact / ultra digit size",a.DigitsSize,18,90,x=>a.DigitsSize=x);
-            Toggle("Lock ultra digits (click-through)",a.DigitsLocked,x=>a.DigitsLocked=x);
-            if(a.MeterMode==MeterMode.UltraCompact)ImGui.TextWrapped("Unlock to drag the digits. Locked digits use only the existing floating draw layer. /acai2combat unlock or setup restores editing.");
-            Toggle("Lock meter position",a.Locked,x=>a.Locked=x);Toggle("Show meter",a.Visible,x=>a.Visible=x);Toggle("Floating combat text",a.Floating,x=>a.Floating=x);
-            Toggle("Custom combat lettering",a.CustomLettering,x=>a.CustomLettering=x);
-            Toggle("Subdued effects",a.Subdued,x=>a.Subdued=x);Toggle("Bold effects and crits",a.Bold,x=>a.Bold=x);
-            Slider("Meter transparency",a.Opacity,0,1,x=>a.Opacity=x);Slider("Meter scale",a.Scale,.7f,2,x=>a.Scale=x);
-            ImGui.Separator();
-            Slider("Buffs scale",a.BuffsScale,.5f,2,x=>a.BuffsScale=x);Tip("Beneficial status cues, including Ward readiness/absorption and your Protection/Destruction surges. Text and accents scale together.");
-            Slider("Debuffs scale",a.DebuffsScale,.5f,2,x=>a.DebuffsScale=x);Tip("Vuln and Imperil notifications. Keeps each element color; no solid backings.");
-            Slider("Skills scale",a.SkillsScale,.5f,2,x=>a.SkillsScale=x);Tip("Kinetic ready/release, Echo damage/renewal, Second Wind and class/weapon-skill cues. Regular damage, crits and healing keep their own controls.");
-            if(ImGui.Button("Apply impact layout")){a.CustomLettering=true;a.FontSize=23;a.Gap=185;a.Curve=45;a.Overlap=0;a.Lifetime=2.2f;a.CritScale=1.5f;a.RegularScale=.8f;a.RegularAlpha=.8f;Dirty=true;}
-            ImGui.TextDisabled("Layout preset changes floating size/spacing; keeps your colors and meter position.");
-            if(ImGui.Button(v.Preview?"Stop preview":"Preview effects (30 seconds)"))command("preview");
-            ImGui.TextDisabled("Preview is synthetic and never affects real totals or run records.");
-            if(ImGui.CollapsingHeader("Floating text · advanced"))
-            {
-                ImGui.TextWrapped("Fixed screen anchor. Camera-based toon following needs a supported projection-frame API; no guessed world coordinates are used.");
-                Slider("Anchor horizontal",a.AnchorX,.05f,.95f,x=>a.AnchorX=x);Slider("Anchor vertical",a.AnchorY,.1f,.95f,x=>a.AnchorY=x);
-                Slider("Quiet hit size",a.RegularScale,.6f,1,x=>a.RegularScale=x);Slider("Quiet hit opacity",a.RegularAlpha,.25f,1,x=>a.RegularAlpha=x);Slider("Critical emphasis",a.CritScale,1.05f,1.8f,x=>a.CritScale=x);Slider("Healing height",a.HealOffset,0,300,x=>a.HealOffset=x);
-                Slider("Font size",a.FontSize,12,42,x=>a.FontSize=x);Slider("Black outline",a.Outline,0,3,x=>a.Outline=x);
-                Slider("Lane gap",a.Gap,40,300,x=>a.Gap=x);Slider("Arc inward",a.Curve,0,160,x=>a.Curve=x);Slider("Rise",a.Rise,30,300,x=>a.Rise=x);
-                Slider("Duration",a.Lifetime,.7f,5,x=>a.Lifetime=x);Slider("Overlap",a.Overlap,0,1,x=>a.Overlap=x);Slider("Color intensity",a.Intensity,0,1,x=>a.Intensity=x);
-                foreach(string key in a.Colors.Keys.ToArray())
-                {Vector4 c=Color(a,key);if(ImGui.TreeNode(key+" color")){if(ImGui.ColorPicker4("##"+key,ref c,ImGuiColorEditFlags.PickerHueWheel|ImGuiColorEditFlags.AlphaBar)){a.Colors[key]=ImGui.ColorConvertFloat4ToU32(c);Dirty=true;}ImGui.TreePop();}}
-            }
-            int threshold=a.BigHitMinimum;if(ImGui.InputInt("Big hit minimum",ref threshold)){a.BigHitMinimum=Math.Clamp(threshold,1,10000);Dirty=true;}
-            ImGui.TextDisabled("Keep 24 largest hits per run; killing blows always qualify for ranking.");
-            if(ImGui.CollapsingHeader("Meter modules · overrides"))
-            {
-                ImGui.TextDisabled("Unchecked automatic discovery can be overridden per module.");
-                foreach(string kind in new[]{"Missile","Sneak","Acid","Poison","Echo","Summons","Thorns","Ward","Second Wind","Reckless"})
-                {bool enabled=Show(a,v.Stats,kind);if(ImGui.Checkbox(kind,ref enabled)){a.Modules[kind]=enabled;Dirty=true;}ImGui.SameLine();if(ImGui.SmallButton("Auto##"+kind)){a.Modules.Remove(kind);Dirty=true;}}
-            }
-            if(ImGui.CollapsingHeader("RynthVision compatibility"))
-            {ImGui.TextWrapped("Run these yourself to avoid duplicate numbers while keeping Rynth's debuff icons and plates:");ImGui.TextUnformatted("/rv plates numbers off");ImGui.TextUnformatted("/rv plates gains on    (keep XP/Lum)");ImGui.TextWrapped("Restore Rynth combat numbers with /rv plates numbers on. This plugin does not change those settings.");}
-            if(ImGui.Button("Export compact summary"))command("export");ImGui.TextWrapped(v.Notice);
+            DrawSettings(a,v,command);
         }
         finally{ImGui.End();}
+    }
+    internal void DrawSettings(Appearance a,CombatView v,Action<string> command)
+    {
+        ImGui.TextWrapped("Standalone display. Debuff icons remain owned by Rynth. Events discover their own meter modules.");
+        int mode=(int)a.MeterMode;if(ImGui.Combo("Display mode",ref mode,"Normal\0Compact\0Ultra-compact\0")){a.MeterMode=(MeterMode)mode;place=true;Dirty=true;}
+        Slider("Pack idle cutoff (seconds)",a.PackIdleSeconds,2,12,x=>a.PackIdleSeconds=x);
+        ImGui.TextDisabled("All modes share pack DPS; a quiet gap freezes it and the next pack resets it.");
+        Slider("Compact / ultra digit size",a.DigitsSize,18,90,x=>a.DigitsSize=x);
+        Toggle("Lock ultra digits (click-through)",a.DigitsLocked,x=>a.DigitsLocked=x);
+        if(a.MeterMode==MeterMode.UltraCompact)ImGui.TextWrapped("Unlock to drag the digits. Locked digits use only the existing floating draw layer. /acai2combat unlock or setup restores editing.");
+        Toggle("Lock meter position",a.Locked,x=>a.Locked=x);Toggle("Show meter",a.Visible,x=>a.Visible=x);Toggle("Floating combat text",a.Floating,x=>a.Floating=x);
+        Toggle("Custom combat lettering",a.CustomLettering,x=>a.CustomLettering=x);
+        Toggle("Subdued effects",a.Subdued,x=>a.Subdued=x);Toggle("Bold effects and crits",a.Bold,x=>a.Bold=x);
+        Slider("Meter transparency",a.Opacity,0,1,x=>a.Opacity=x);Slider("Meter scale",a.Scale,.7f,2,x=>a.Scale=x);
+        ImGui.Separator();
+        Slider("Buffs scale",a.BuffsScale,.5f,2,x=>a.BuffsScale=x);Tip("Beneficial status cues, including Ward readiness/absorption and your Protection/Destruction surges. Text and accents scale together.");
+        Slider("Debuffs scale",a.DebuffsScale,.5f,2,x=>a.DebuffsScale=x);Tip("Vuln and Imperil notifications. Keeps each element color; no solid backings.");
+        Slider("Skills scale",a.SkillsScale,.5f,2,x=>a.SkillsScale=x);Tip("Kinetic ready/release, Echo damage/renewal, Second Wind and class/weapon-skill cues. Regular damage, crits and healing keep their own controls.");
+        if(ImGui.Button("Apply impact layout")){a.CustomLettering=true;a.FontSize=23;a.Gap=185;a.Curve=45;a.Overlap=0;a.Lifetime=2.2f;a.CritScale=1.5f;a.RegularScale=.8f;a.RegularAlpha=.8f;Dirty=true;}
+        ImGui.TextDisabled("Layout preset changes floating size/spacing; keeps your colors and meter position.");
+        if(ImGui.Button(v.Preview?"Stop preview":"Preview effects (30 seconds)"))command("preview");
+        ImGui.TextDisabled("Preview is synthetic and never affects real totals or run records.");
+        if(ImGui.CollapsingHeader("Floating text · advanced"))
+        {
+            ImGui.TextWrapped("Fixed screen anchor. Camera-based toon following needs a supported projection-frame API; no guessed world coordinates are used.");
+            Slider("Anchor horizontal",a.AnchorX,.05f,.95f,x=>a.AnchorX=x);Slider("Anchor vertical",a.AnchorY,.1f,.95f,x=>a.AnchorY=x);
+            Slider("Quiet hit size",a.RegularScale,.6f,1,x=>a.RegularScale=x);Slider("Quiet hit opacity",a.RegularAlpha,.25f,1,x=>a.RegularAlpha=x);Slider("Critical emphasis",a.CritScale,1.05f,1.8f,x=>a.CritScale=x);Slider("Healing height",a.HealOffset,0,300,x=>a.HealOffset=x);
+            Slider("Font size",a.FontSize,12,42,x=>a.FontSize=x);Slider("Black outline",a.Outline,0,3,x=>a.Outline=x);
+            Slider("Lane gap",a.Gap,40,300,x=>a.Gap=x);Slider("Arc inward",a.Curve,0,160,x=>a.Curve=x);Slider("Rise",a.Rise,30,300,x=>a.Rise=x);
+            Slider("Duration",a.Lifetime,.7f,5,x=>a.Lifetime=x);Slider("Overlap",a.Overlap,0,1,x=>a.Overlap=x);Slider("Color intensity",a.Intensity,0,1,x=>a.Intensity=x);
+            foreach(string key in a.Colors.Keys.ToArray())
+            {Vector4 c=Color(a,key);if(ImGui.TreeNode(key+" color")){if(ImGui.ColorPicker4("##"+key,ref c,ImGuiColorEditFlags.PickerHueWheel|ImGuiColorEditFlags.AlphaBar)){a.Colors[key]=ImGui.ColorConvertFloat4ToU32(c);Dirty=true;}ImGui.TreePop();}}
+        }
+        int threshold=a.BigHitMinimum;if(ImGui.InputInt("Big hit minimum",ref threshold)){a.BigHitMinimum=Math.Clamp(threshold,1,10000);Dirty=true;}
+        ImGui.TextDisabled("Keep 24 largest hits per run; killing blows always qualify for ranking.");
+        if(ImGui.CollapsingHeader("Meter modules · overrides"))
+        {
+            ImGui.TextDisabled("Unchecked automatic discovery can be overridden per module.");
+            foreach(string kind in new[]{"Missile","Sneak","Acid","Poison","Echo","Summons","Thorns","Ward","Second Wind","Reckless"})
+            {bool enabled=Show(a,v.Stats,kind);if(ImGui.Checkbox(kind,ref enabled)){a.Modules[kind]=enabled;Dirty=true;}ImGui.SameLine();if(ImGui.SmallButton("Auto##"+kind)){a.Modules.Remove(kind);Dirty=true;}}
+        }
+        if(ImGui.CollapsingHeader("RynthVision compatibility"))
+        {ImGui.TextWrapped("Run these yourself to avoid duplicate numbers while keeping Rynth's debuff icons and plates:");ImGui.TextUnformatted("/rv plates numbers off");ImGui.TextUnformatted("/rv plates gains on    (keep XP/Lum)");ImGui.TextWrapped("Restore Rynth combat numbers with /rv plates numbers on. This plugin does not change those settings.");}
+        if(ImGui.Button("Export compact summary"))command("export");ImGui.TextWrapped(v.Notice);
     }
     private static Vector2 Pixel(Vector2 p)=>new(MathF.Round(p.X),MathF.Round(p.Y));
     private static void Lettering(ImDrawListPtr draw,string text,Vector2 p,float size,Vector4 color,float outline)
