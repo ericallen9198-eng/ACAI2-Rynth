@@ -608,6 +608,8 @@ STATE: {ENCOUNTER_INIT} ~~ {
 	IF:	Always
 		DO:	DoAll
 				DoExpr {setvar[mh_scan,0]}
+				DoExpr {setvar[mh_corpse_paid,0]}
+				DoExpr {setvar[mh_aun_seen,0]}
 				DoExpr {setvar[tm_cache_anchor,getplayercoordinates[]]}
 				DoExpr {setvar[tm_event_deadline,getunixtime[]+1800]}
 				DoExpr {setvar[tm_anchor_forced,0]}
@@ -635,15 +637,11 @@ STATE: {ENCOUNTER} ~~ {
 		DO:	DoAll
 				SetOpt {EnableLooting} {True}
 				DoExpr {setvar[tm_aun_loot_active,1]}
+				DoExpr {setvar[mh_aun_seen,1]}
 	IF:	Expr {getvar[tm_aun_loot_active]==1 && listcount[wobjectfindalllandscapebynamerx[`(?i)Corpse of .*Aun Relaria.*`]]==0}
 		DO:	DoAll
 				SetOpt {EnableLooting} {False}
 				DoExpr {setvar[tm_aun_loot_active,0]}
-	IF:	Expr {getpvar[mh_tm_dig_active]==1 && getinventorycountbytemplatetype[1004101]>getvar[tm_doubloon_before]}
-		DO:	DoAll
-				DoExpr {setpvar[mh_tm_stat_success_encounter,getpvar[mh_tm_stat_success_encounter]+1]}
-				DoExpr {echo[`MapHunt: +`+(getinventorycountbytemplatetype[1004101]-getvar[tm_doubloon_before])+` Marae Lassel Doubloons (corpse)`]}
-				SetState {CACHE_FINISH}
 	IF:	ChatMatch {(?i)(Something buried at the dig gives way|smaller cache settles into the loose earth|The last of them falls\. Wave 8 is cleared|The last of the corruption is put down)}
 		DO:	DoAll
 				DoExpr {setpvar[mh_tm_stat_completion,getpvar[mh_tm_stat_completion]+1]}
@@ -654,6 +652,16 @@ STATE: {ENCOUNTER} ~~ {
 				SetOpt {EnableBuffing} {False}
 				SetOpt {EnableLooting} {False}
 				DoExpr {setvar[tm_aun_loot_active,0]}
+				DoExpr {setvar[tm_cache_deadline,getunixtime[]+300]}
+				DoExpr {setvar[mh_corpse_paid,0]}
+				SetState {CACHE_PREP}
+	IF: Expr {getpvar[mh_tm_dig_active]==1 && getvar[mh_aun_seen]==1 && getinventorycountbytemplatetype[1004101]>getvar[tm_doubloon_before]}
+		DO: DoAll
+				Chat {/ub clearmotion}
+				SetOpt {EnableNav} {False}
+				SetOpt {EnableCombat} {False}
+				SetOpt {EnableLooting} {False}
+				DoExpr {setvar[mh_corpse_paid,1]}
 				DoExpr {setvar[tm_cache_deadline,getunixtime[]+300]}
 				SetState {CACHE_PREP}
 	IF:	Expr {getvar[tm_event_deadline]>0 && getunixtime[]>=getvar[tm_event_deadline]}
@@ -677,8 +685,6 @@ STATE: {CACHE_SEARCH} ~~ {
 		DO: DoAll
 				DoExpr {echo[`MapHunt: cache collection timed out; resuming hunting with a map backoff.`]}
 				SetState {MISSION_ERROR}
-	IF: Expr {getpvar[mh_tm_dig_active]==1 && getvar[tm_cache_id]==0 && getvar[tm_cache_pending]==0 && getinventorycountbytemplatetype[1004101]>getvar[tm_doubloon_before]}
-		DO: SetState {CACHE_FINISH}
 	IF: Expr {getvar[tm_cache_id]!=0 && getvar[tm_cache_pending]==0 && getvar[tm_cache_pickups]==0 && getunixtime[]>=getvar[tm_cache_bound_at]+8 && (getvar[tm_cache_probe_id]==0 || getunixtime[]>=getvar[tm_cache_probe_until]) && (wobjectgetid[wobjectgetopencontainer[]]!=getvar[tm_cache_id] || listcount[listfilter[wobjectfindallbycontainer[wobjectgetopencontainer[]],`(wobjectgetintprop[$1,218103808]==1004101 || wobjectgetintprop[$1,218103808]==20630 || wobjectgetobjectclass[$1]==15) && isfalse[listcontains[getvar[mh_rejected_currency],wobjectgetid[$1]]]`]]==0)}
 		DO: SetState {CACHE_RELEASE_EMPTY}
 	IF: Expr {wobjectgetname[wobjectgetopencontainer[]]==`Unearthed Cache` && getvar[tm_cache_id]==0 && getvar[tm_cache_probe_id]!=0 && wobjectgetid[wobjectgetopencontainer[]]==getvar[tm_cache_probe_id] && listcontains[getvar[tm_cache_rejected],wobjectgetid[wobjectgetopencontainer[]]]==0}
@@ -723,6 +729,7 @@ STATE: {CACHE_FINISH} ~~ {
 
 				DoExpr {setpvar[mh_tm_dig_active,0]}
 				DoExpr {setvar[tm_map_id,0]}
+				DoExpr {setvar[mh_corpse_paid,0]}
 				DoExpr {setvar[tm_cache_probe_id,0]}
 				DoExpr {setvar[tm_cache_anchor,0]}
 				DoExpr {setvar[tm_cache_preexisting,listcreate[]]}
@@ -772,7 +779,9 @@ STATE: {CACHE_PREP} ~~ {
 				DoExpr {setpvar[mh_pt_cache_old_pickup,ragetsetting[`LootChestsMacroOff`]]}
 				DoExpr {setpvar[mh_pt_cache_pickup_held,1]}
 				DoExpr {rasetsetting[`LootChestsMacroOff`,0]}
+				Chat {/ub clearmotion}
 				SetOpt {EnableLooting} {False}
+				SetOpt {EnableBuffing} {False}
 				SetOpt {EnableNav} {False}
 				SetOpt {EnableCombat} {False}
 				DoExpr {setvar[tm_cache_id,0]}
@@ -791,7 +800,9 @@ STATE: {CACHE_PREP} ~~ {
 				DoExpr {setvar[tm_cache_retry_at,0]}
 				DoExpr {setvar[tm_walk_generation,0]}
 				DoExpr {setvar[tm_walk_ack,0]}
-				SetState {CACHE_RETURN_CHECK}
+				DoExpr {setvar[mh_status,`Holding position for the Unearthed Cache to spawn`]}
+				DoExpr {setvar[mh_corpse_grace,getunixtime[]+8]}
+				SetState {CACHE_SPAWN_WAIT}
 ~~ }
 
 STATE: {CACHE_PICKUP} ~~ {
@@ -909,6 +920,10 @@ STATE: {CACHE_CHOOSE} ~~ {
 		DO: SetState {MISSION_ERROR}
 	IF: Expr {listcount[getvar[tm_cache_candidates]]>0}
 		DO: SetState {CACHE_TRY_NEXT}
+	IF: Expr {getvar[mh_corpse_paid]==1 && getunixtime[]>=getvar[mh_corpse_grace]}
+		DO: DoAll
+				DoExpr {setpvar[mh_tm_stat_success_encounter,getpvar[mh_tm_stat_success_encounter]+1]}
+				SetState {CACHE_FINISH}
 	IF: Always
 		DO: DoAll
 				DoExpr {setvar[tm_cache_tried,listcreate[]]}
@@ -1140,11 +1155,6 @@ STATE: {DIGSITE_RETURN} ~~ {
 		DO: SetState {MAP_DEATH}
 	IF: Death
 		DO: SetState {MAP_DEATH}
-	IF:	Expr {getpvar[mh_tm_dig_active]==1 && getinventorycountbytemplatetype[1004101]>getvar[tm_doubloon_before]}
-		DO:	DoAll
-				DoExpr {setpvar[mh_tm_stat_success_encounter,getpvar[mh_tm_stat_success_encounter]+1]}
-				DoExpr {echo[`MapHunt: +`+(getinventorycountbytemplatetype[1004101]-getvar[tm_doubloon_before])+` Marae Lassel Doubloons (corpse)`]}
-				SetState {CACHE_FINISH}
 	IF:	ChatMatch {(?i)(Something buried at the dig gives way|smaller cache settles into the loose earth|The last of them falls\. Wave 8 is cleared|The last of the corruption is put down)}
 		DO:	DoAll
 				DoExpr {setpvar[mh_tm_stat_completion,getpvar[mh_tm_stat_completion]+1]}
@@ -1155,6 +1165,16 @@ STATE: {DIGSITE_RETURN} ~~ {
 				SetOpt {EnableBuffing} {False}
 				SetOpt {EnableLooting} {False}
 				DoExpr {setvar[tm_aun_loot_active,0]}
+				DoExpr {setvar[tm_cache_deadline,getunixtime[]+300]}
+				DoExpr {setvar[mh_corpse_paid,0]}
+				SetState {CACHE_PREP}
+	IF: Expr {getpvar[mh_tm_dig_active]==1 && getvar[mh_aun_seen]==1 && getinventorycountbytemplatetype[1004101]>getvar[tm_doubloon_before]}
+		DO: DoAll
+				Chat {/ub clearmotion}
+				SetOpt {EnableNav} {False}
+				SetOpt {EnableCombat} {False}
+				SetOpt {EnableLooting} {False}
+				DoExpr {setvar[mh_corpse_paid,1]}
 				DoExpr {setvar[tm_cache_deadline,getunixtime[]+300]}
 				SetState {CACHE_PREP}
 	IF: Expr {getcharvital_current[1]>0 && getvar[mh_recovery_busy]==0 && getvar[tm_event_deadline]>0 && getunixtime[]>=getvar[tm_event_deadline]}
@@ -1176,11 +1196,6 @@ STATE: {DIGSITE_FORCE_RETURN} ~~ {
 		DO: SetState {MAP_DEATH}
 	IF: Death
 		DO: SetState {MAP_DEATH}
-	IF:	Expr {getpvar[mh_tm_dig_active]==1 && getinventorycountbytemplatetype[1004101]>getvar[tm_doubloon_before]}
-		DO:	DoAll
-				DoExpr {setpvar[mh_tm_stat_success_encounter,getpvar[mh_tm_stat_success_encounter]+1]}
-				DoExpr {echo[`MapHunt: +`+(getinventorycountbytemplatetype[1004101]-getvar[tm_doubloon_before])+` Marae Lassel Doubloons (corpse)`]}
-				SetState {CACHE_FINISH}
 	IF:	ChatMatch {(?i)(Something buried at the dig gives way|smaller cache settles into the loose earth|The last of them falls\. Wave 8 is cleared|The last of the corruption is put down)}
 		DO:	DoAll
 				DoExpr {setpvar[mh_tm_stat_completion,getpvar[mh_tm_stat_completion]+1]}
@@ -1191,6 +1206,16 @@ STATE: {DIGSITE_FORCE_RETURN} ~~ {
 				SetOpt {EnableBuffing} {False}
 				SetOpt {EnableLooting} {False}
 				DoExpr {setvar[tm_aun_loot_active,0]}
+				DoExpr {setvar[tm_cache_deadline,getunixtime[]+300]}
+				DoExpr {setvar[mh_corpse_paid,0]}
+				SetState {CACHE_PREP}
+	IF: Expr {getpvar[mh_tm_dig_active]==1 && getvar[mh_aun_seen]==1 && getinventorycountbytemplatetype[1004101]>getvar[tm_doubloon_before]}
+		DO: DoAll
+				Chat {/ub clearmotion}
+				SetOpt {EnableNav} {False}
+				SetOpt {EnableCombat} {False}
+				SetOpt {EnableLooting} {False}
+				DoExpr {setvar[mh_corpse_paid,1]}
 				DoExpr {setvar[tm_cache_deadline,getunixtime[]+300]}
 				SetState {CACHE_PREP}
 	IF: Expr {getcharvital_current[1]>0 && getvar[mh_recovery_busy]==0 && getvar[tm_event_deadline]>0 && getunixtime[]>=getvar[tm_event_deadline]}
@@ -1208,11 +1233,6 @@ STATE: {DIGSITE_RETURN_WAIT} ~~ {
 		DO: SetState {MAP_DEATH}
 	IF: Death
 		DO: SetState {MAP_DEATH}
-	IF:	Expr {getpvar[mh_tm_dig_active]==1 && getinventorycountbytemplatetype[1004101]>getvar[tm_doubloon_before]}
-		DO:	DoAll
-				DoExpr {setpvar[mh_tm_stat_success_encounter,getpvar[mh_tm_stat_success_encounter]+1]}
-				DoExpr {echo[`MapHunt: +`+(getinventorycountbytemplatetype[1004101]-getvar[tm_doubloon_before])+` Marae Lassel Doubloons (corpse)`]}
-				SetState {CACHE_FINISH}
 	IF:	ChatMatch {(?i)(Something buried at the dig gives way|smaller cache settles into the loose earth|The last of them falls\. Wave 8 is cleared|The last of the corruption is put down)}
 		DO:	DoAll
 				DoExpr {setpvar[mh_tm_stat_completion,getpvar[mh_tm_stat_completion]+1]}
@@ -1223,6 +1243,16 @@ STATE: {DIGSITE_RETURN_WAIT} ~~ {
 				SetOpt {EnableBuffing} {False}
 				SetOpt {EnableLooting} {False}
 				DoExpr {setvar[tm_aun_loot_active,0]}
+				DoExpr {setvar[tm_cache_deadline,getunixtime[]+300]}
+				DoExpr {setvar[mh_corpse_paid,0]}
+				SetState {CACHE_PREP}
+	IF: Expr {getpvar[mh_tm_dig_active]==1 && getvar[mh_aun_seen]==1 && getinventorycountbytemplatetype[1004101]>getvar[tm_doubloon_before]}
+		DO: DoAll
+				Chat {/ub clearmotion}
+				SetOpt {EnableNav} {False}
+				SetOpt {EnableCombat} {False}
+				SetOpt {EnableLooting} {False}
+				DoExpr {setvar[mh_corpse_paid,1]}
 				DoExpr {setvar[tm_cache_deadline,getunixtime[]+300]}
 				SetState {CACHE_PREP}
 	IF: Expr {getcharvital_current[1]>0 && getvar[mh_recovery_busy]==0 && getvar[tm_event_deadline]>0 && getunixtime[]>=getvar[tm_event_deadline]}
@@ -1248,11 +1278,6 @@ STATE: {DIGSITE_RETURN_COMBAT} ~~ {
 		DO: SetState {MAP_DEATH}
 	IF: Death
 		DO: SetState {MAP_DEATH}
-	IF:	Expr {getpvar[mh_tm_dig_active]==1 && getinventorycountbytemplatetype[1004101]>getvar[tm_doubloon_before]}
-		DO:	DoAll
-				DoExpr {setpvar[mh_tm_stat_success_encounter,getpvar[mh_tm_stat_success_encounter]+1]}
-				DoExpr {echo[`MapHunt: +`+(getinventorycountbytemplatetype[1004101]-getvar[tm_doubloon_before])+` Marae Lassel Doubloons (corpse)`]}
-				SetState {CACHE_FINISH}
 	IF:	ChatMatch {(?i)(Something buried at the dig gives way|smaller cache settles into the loose earth|The last of them falls\. Wave 8 is cleared|The last of the corruption is put down)}
 		DO:	DoAll
 				DoExpr {setpvar[mh_tm_stat_completion,getpvar[mh_tm_stat_completion]+1]}
@@ -1263,6 +1288,16 @@ STATE: {DIGSITE_RETURN_COMBAT} ~~ {
 				SetOpt {EnableBuffing} {False}
 				SetOpt {EnableLooting} {False}
 				DoExpr {setvar[tm_aun_loot_active,0]}
+				DoExpr {setvar[tm_cache_deadline,getunixtime[]+300]}
+				DoExpr {setvar[mh_corpse_paid,0]}
+				SetState {CACHE_PREP}
+	IF: Expr {getpvar[mh_tm_dig_active]==1 && getvar[mh_aun_seen]==1 && getinventorycountbytemplatetype[1004101]>getvar[tm_doubloon_before]}
+		DO: DoAll
+				Chat {/ub clearmotion}
+				SetOpt {EnableNav} {False}
+				SetOpt {EnableCombat} {False}
+				SetOpt {EnableLooting} {False}
+				DoExpr {setvar[mh_corpse_paid,1]}
 				DoExpr {setvar[tm_cache_deadline,getunixtime[]+300]}
 				SetState {CACHE_PREP}
 	IF: Expr {getcharvital_current[1]>0 && getvar[mh_recovery_busy]==0 && getvar[tm_event_deadline]>0 && getunixtime[]>=getvar[tm_event_deadline]}
@@ -1283,11 +1318,6 @@ STATE: {DIGSITE_RETURN_RETRY} ~~ {
 		DO: SetState {MAP_DEATH}
 	IF: Death
 		DO: SetState {MAP_DEATH}
-	IF:	Expr {getpvar[mh_tm_dig_active]==1 && getinventorycountbytemplatetype[1004101]>getvar[tm_doubloon_before]}
-		DO:	DoAll
-				DoExpr {setpvar[mh_tm_stat_success_encounter,getpvar[mh_tm_stat_success_encounter]+1]}
-				DoExpr {echo[`MapHunt: +`+(getinventorycountbytemplatetype[1004101]-getvar[tm_doubloon_before])+` Marae Lassel Doubloons (corpse)`]}
-				SetState {CACHE_FINISH}
 	IF:	ChatMatch {(?i)(Something buried at the dig gives way|smaller cache settles into the loose earth|The last of them falls\. Wave 8 is cleared|The last of the corruption is put down)}
 		DO:	DoAll
 				DoExpr {setpvar[mh_tm_stat_completion,getpvar[mh_tm_stat_completion]+1]}
@@ -1298,6 +1328,16 @@ STATE: {DIGSITE_RETURN_RETRY} ~~ {
 				SetOpt {EnableBuffing} {False}
 				SetOpt {EnableLooting} {False}
 				DoExpr {setvar[tm_aun_loot_active,0]}
+				DoExpr {setvar[tm_cache_deadline,getunixtime[]+300]}
+				DoExpr {setvar[mh_corpse_paid,0]}
+				SetState {CACHE_PREP}
+	IF: Expr {getpvar[mh_tm_dig_active]==1 && getvar[mh_aun_seen]==1 && getinventorycountbytemplatetype[1004101]>getvar[tm_doubloon_before]}
+		DO: DoAll
+				Chat {/ub clearmotion}
+				SetOpt {EnableNav} {False}
+				SetOpt {EnableCombat} {False}
+				SetOpt {EnableLooting} {False}
+				DoExpr {setvar[mh_corpse_paid,1]}
 				DoExpr {setvar[tm_cache_deadline,getunixtime[]+300]}
 				SetState {CACHE_PREP}
 	IF: Expr {getcharvital_current[1]>0 && getvar[mh_recovery_busy]==0 && getvar[tm_event_deadline]>0 && getunixtime[]>=getvar[tm_event_deadline]}
@@ -1311,11 +1351,6 @@ STATE: {DIGSITE_RETURN_DONE} ~~ {
 		DO: SetState {MAP_DEATH}
 	IF: Death
 		DO: SetState {MAP_DEATH}
-	IF:	Expr {getpvar[mh_tm_dig_active]==1 && getinventorycountbytemplatetype[1004101]>getvar[tm_doubloon_before]}
-		DO:	DoAll
-				DoExpr {setpvar[mh_tm_stat_success_encounter,getpvar[mh_tm_stat_success_encounter]+1]}
-				DoExpr {echo[`MapHunt: +`+(getinventorycountbytemplatetype[1004101]-getvar[tm_doubloon_before])+` Marae Lassel Doubloons (corpse)`]}
-				SetState {CACHE_FINISH}
 	IF:	ChatMatch {(?i)(Something buried at the dig gives way|smaller cache settles into the loose earth|The last of them falls\. Wave 8 is cleared|The last of the corruption is put down)}
 		DO:	DoAll
 				DoExpr {setpvar[mh_tm_stat_completion,getpvar[mh_tm_stat_completion]+1]}
@@ -1326,6 +1361,16 @@ STATE: {DIGSITE_RETURN_DONE} ~~ {
 				SetOpt {EnableBuffing} {False}
 				SetOpt {EnableLooting} {False}
 				DoExpr {setvar[tm_aun_loot_active,0]}
+				DoExpr {setvar[tm_cache_deadline,getunixtime[]+300]}
+				DoExpr {setvar[mh_corpse_paid,0]}
+				SetState {CACHE_PREP}
+	IF: Expr {getpvar[mh_tm_dig_active]==1 && getvar[mh_aun_seen]==1 && getinventorycountbytemplatetype[1004101]>getvar[tm_doubloon_before]}
+		DO: DoAll
+				Chat {/ub clearmotion}
+				SetOpt {EnableNav} {False}
+				SetOpt {EnableCombat} {False}
+				SetOpt {EnableLooting} {False}
+				DoExpr {setvar[mh_corpse_paid,1]}
 				DoExpr {setvar[tm_cache_deadline,getunixtime[]+300]}
 				SetState {CACHE_PREP}
 	IF: Expr {getcharvital_current[1]>0 && getvar[mh_recovery_busy]==0 && getvar[tm_event_deadline]>0 && getunixtime[]>=getvar[tm_event_deadline]}
@@ -1813,5 +1858,14 @@ STATE: {MAP_STEP_RESUME} ~~ {
 		DO: DoAll
 				DoExpr {setvar[mh_clear_tried,0]}
 				SetState {MAP_RESUME}
+~~ }
+
+STATE: {CACHE_SPAWN_WAIT} ~~ {
+	IF: Death
+		DO: SetState {MAP_DEATH}
+	IF: Expr {getunixtime[]>=getvar[tm_cache_deadline]}
+		DO: SetState {MISSION_ERROR}
+	IF: SecsInStateGE 2
+		DO: SetState {CACHE_RETURN_CHECK}
 ~~ }
 

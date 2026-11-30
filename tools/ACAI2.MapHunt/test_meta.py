@@ -115,6 +115,20 @@ w=World([item(10)],opened=0);w.caches={1:{'openable':True,'distance':24}};s=Sim(
 w.caches[1]['distance']=2.9;s.until('CACHE_CONFIRM');check(w.used==[1],'stops short and uses selected cache once inside native interaction range')
 w=World();w.open=0;w.chat="You've earned 850,000,000 experience.";s=Sim(w,'ENCOUNTER');s.tick();check(s.state=='ENCOUNTER','ordinary XP and mob kills cannot trigger cache search')
 w.chat='Something buried at the dig gives way, and a cache settles into the loose earth. It answers only to you.';s.tick();check(s.state=='CACHE_PREP','actual reward completion triggers cache collection')
+if app and any(r['State']=='CACHE_SPAWN_WAIT' for r in ns['rules']):
+ cue='Something buried at the dig gives way, and a cache settles into the loose earth. It answers only to you.'
+ w=World([item(10)],opened=0);w.caches={};w.targets=1
+ w.options.update(EnableCombat=1,EnableLooting=1,EnableNav=1)
+ w.v.update(mh_aun_seen=1,tm_cache_anchor='anchor',tm_event_deadline=1800)
+ w.inv[1004101]=2;w.chat=cue;s=Sim(w,'DIGSITE_RETURN_WAIT');s.tick()
+ check(s.state=='CACHE_PREP' and w.options['EnableCombat']==0 and w.options['EnableNav']==0,'completion beats a simultaneous corpse payout and stops the nearby-mob chase')
+ s.tick();w.chat='';s.tick(0.5)
+ check(s.state=='CACHE_SPAWN_WAIT' and not w.used and w.options['EnableLooting']==0,'holds through the observed half-second cache spawn delay')
+ w.caches[1]={'openable':True};s.until('CACHE_CONFIRM',60)
+ check(w.used==[1] and '/ra hunt start' not in w.messages,'late cache gets opened by ID before native Hunt can restart')
+ w=World(opened=0);w.caches={};w.v.update(mh_aun_seen=1,tm_cache_anchor='anchor',tm_event_deadline=1800)
+ w.inv[1004101]=2;s=Sim(w,'ENCOUNTER');s.until('CACHE_FINISH',30)
+ check(w.p['mh_tm_stat_success_encounter']==1,'confirmed corpse-only reward still finishes after a bounded cache check')
 w=World();w.v.update(tm_cache_anchor='anchor',tm_event_deadline=1800,tm_aun_loot_active=0);w.digDistance=55;w.targets=3;s=Sim(w,'ENCOUNTER');s.until('DIGSITE_RETURN_WAIT');check(w.options['EnableCombat']==0 and w.v['tm_walk_target']=='anchor','55-yard boundary yields combat and returns to the actual digsite')
 w=World();w.busy=True;s=Sim(w,'MAP_DEATH');s.tick();s.tick(60);check(s.state=='DEATH_WAIT' and '/ls' not in w.messages,'native corpse recovery keeps movement ownership and never issues a hardcoded recall')
 w.busy=False

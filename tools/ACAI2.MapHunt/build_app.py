@@ -226,6 +226,57 @@ states['CACHE_CONFIRM'] = states['CACHE_CONFIRM'].replace(reject, reject +
 
 # Do not let generic AF observations confirm a move until the pump has checked
 # the original item and the inventory delta against its durable checkpoint.
+# Completion can arrive on the same tick as a corpse payout or while a
+# digsite return is already under way. Always handle the cache cue first.
+for name, body in states.items():
+    if name != 'ENCOUNTER' and not name.startswith('DIGSITE_'):
+        continue
+    rules = re.split(r'(?=^\tIF:)',body,flags=re.M)
+    reward = next((rule for rule in rules if 'Marae Lassel Doubloons (corpse)' in rule),None)
+    completion = next((rule for rule in rules if 'Something buried at the dig gives way' in rule),None)
+    if reward is None or completion is None:
+        continue
+    completion_rule = completion.replace(goto('CACHE_PREP'),
+        setvar('mh_corpse_paid',0)+'\n\t\t\t\t'+goto('CACHE_PREP'))
+    corpse_rule = actions(
+        clear, nav_off, 'SetOpt {EnableCombat} {False}', 'SetOpt {EnableLooting} {False}',
+        setvar('mh_corpse_paid',1), setvar('tm_cache_deadline','getunixtime[]+300'), goto('CACHE_PREP'),
+        condition='Expr {getpvar[mh_tm_dig_active]==1 && getvar[mh_aun_seen]==1 && getinventorycountbytemplatetype[1004101]>getvar[tm_doubloon_before]}',
+    )
+    rules[rules.index(reward)] = completion_rule + corpse_rule
+    rules.remove(completion)
+    states[name] = ''.join(rules)
+
+states['CACHE_PREP'] = states['CACHE_PREP'].replace(
+    '\t\t\t\tSetOpt {EnableLooting} {False}',
+    '\t\t\t\t'+clear+'\n\t\t\t\tSetOpt {EnableLooting} {False}\n\t\t\t\tSetOpt {EnableBuffing} {False}',
+).replace(goto('CACHE_RETURN_CHECK'), '\n\t\t\t\t'.join((
+    setvar('mh_status','`Holding position for the Unearthed Cache to spawn`'),
+    setvar('mh_corpse_grace','getunixtime[]+8'), goto('CACHE_SPAWN_WAIT'),
+)))
+states['CACHE_SPAWN_WAIT'] = death + when(
+    'getunixtime[]>=getvar[tm_cache_deadline]', 'MISSION_ERROR',
+) + rule('SecsInStateGE 2', goto('CACHE_RETURN_CHECK'))
+
+# Inventory growth by itself cannot skip a delayed cache. A confirmed reward
+# corpse may finish after its grace period if a local scan found no cache.
+states['CACHE_SEARCH'] = re.sub(
+    r'^\tIF: Expr \{getpvar\[mh_tm_dig_active\]==1 && getvar\[tm_cache_id\]==0[^\n]+\n\t\tDO: SetState \{CACHE_FINISH\}\n',
+    '', states['CACHE_SEARCH'],flags=re.M,
+)
+states['CACHE_CHOOSE'] = states['CACHE_CHOOSE'].replace(
+    '\tIF: Always', actions(
+        expr('setpvar[mh_tm_stat_success_encounter,getpvar[mh_tm_stat_success_encounter]+1]'),
+        goto('CACHE_FINISH'), condition='Expr {getvar[mh_corpse_paid]==1 && getunixtime[]>=getvar[mh_corpse_grace]}',
+    )+'\tIF: Always', 1,
+)
+states['ENCOUNTER'] = states['ENCOUNTER'].replace(setvar('tm_aun_loot_active',1),
+    setvar('tm_aun_loot_active',1)+'\n\t\t\t\t'+setvar('mh_aun_seen',1))
+states['ENCOUNTER_INIT'] = states['ENCOUNTER_INIT'].replace(setvar('mh_scan',0),
+    '\n\t\t\t\t'.join((setvar('mh_scan',0),setvar('mh_corpse_paid',0),setvar('mh_aun_seen',0))))
+states['CACHE_FINISH'] = states['CACHE_FINISH'].replace(setvar('tm_map_id',0),
+    setvar('tm_map_id',0)+'\n\t\t\t\t'+setvar('mh_corpse_paid',0))
+
 reachable = set()
 pending = ['Default']
 while pending:

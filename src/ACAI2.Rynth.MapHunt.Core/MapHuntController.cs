@@ -225,6 +225,7 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
         _ when state.StartsWith("HUNT_",StringComparison.Ordinal)=>"Switching modes",
         "MAP_BATCH" or "MAP_SCAN_NEXT" or "MAP_SCAN_DELAY" or "MAP_SCAN_RANK"=>"Batching maps",
         "ENCOUNTER" or "ENCOUNTER_INIT"=>"Fighting dig event","MAP_DEATH" or "DEATH_WAIT" or "DEATH_READY"=>"Recovering after death",
+        "CACHE_SPAWN_WAIT"=>"Waiting for cache to spawn",
         _ when state.StartsWith("CACHE_",StringComparison.Ordinal)=>"Collecting treasure",
         _ when state.StartsWith("DIGSITE_",StringComparison.Ordinal)=>"Returning to digsite",
         _ when state.StartsWith("RECOVERY_",StringComparison.Ordinal)=>"Recovering map attempt",
