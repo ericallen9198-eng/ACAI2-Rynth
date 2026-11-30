@@ -296,6 +296,123 @@ states['CACHE_CONFIRM'] = states['CACHE_CONFIRM'].replace(
     confirmed, expr('if[getvar[tm_cache_pending_template]==1004101,setvar[mh_reward_at,'+clock+']]')+'\n\t\t\t\t'+confirmed,
 )
 
+# Cache identity is scoped to the map use that kicked off the dig. A side
+# reward can borrow the pickup workflow without advancing the selected map.
+live_caches = 'wobjectfindalllandscapebynamerx[`^Unearthed Cache$`]'
+live_ids = f'listmap[{live_caches},`wobjectgetid[$1]`]'
+map_use = expr('actiontryuseitem[wobjectfindbyid[getvar[tm_map_id]]]')
+states['MAP_USE'] = states['MAP_USE'].replace(map_use, '\n\t\t\t\t'.join((
+    expr('if[getpvar[mh_tm_dig_active]==0,setpvar[mh_cache_before_dig,'+live_ids+']]'),
+    map_use,
+)))
+states['Default'] = states['Default'].replace(setvar('mh_reward_at',-1),
+    setvar('mh_reward_at',-1)+'\n\t\t\t\t'+setvar('mh_side_cache',0))
+states['MAP_BATCH'] = states['MAP_BATCH'].replace(setvar('tm_cache_anchor',0),
+    '\n\t\t\t\t'.join((
+        setvar('tm_cache_anchor',0), setvar('mh_side_cache',0),
+        expr('setpvar[mh_cache_before_dig,listcreate[]]'),
+    )))
+side_cue = r'ChatMatch {(?i)^Something buried at the dig gives way, and a cache settles into the loose earth\. It answers only to you\.}'
+for name in ('DIRECT_WAIT','MAP_MESH_WAIT','MAP_CLEAR','CLUE_STEP','MAP_RESUME'):
+    states[name] = states[name].replace(death, death+rule(
+        'All\n\t\t\t'+side_cue+'\n\t\t\tExpr {getpvar[mh_tm_dig_active]==0 && getvar[tm_map_id]!=0 && getvar[mh_scan]==0 && getunixtime[]>=getvar[mh_side_retry_at]}',
+        goto('SIDE_CACHE_START'),
+    ),1)
+states['SIDE_CACHE_START'] = death + actions(
+    clear, nav_off, 'SetOpt {EnableCombat} {False}', 'SetOpt {EnableLooting} {False}',
+    *range_restore, setvar('mh_side_cache',1), setvar('mh_corpse_paid',0), setvar('mh_reward_at',-1),
+    setvar('tm_cache_deadline','getunixtime[]+12'), goto('CACHE_PREP'),
+)
+pickup_restore = (
+    expr('if[getpvar[mh_pt_cache_pickup_held]==1,rasetsetting[`LootChestsMacroOff`,getpvar[mh_pt_cache_old_pickup]]]'),
+    expr('setpvar[mh_pt_cache_pickup_held,0]'),
+)
+states['SIDE_CACHE_DONE'] = death + when('getpvar[mh_mm_pickup_unresolved]==1','INVENTORY_REVIEW') + actions(
+    clear, nav_off, *pickup_restore, setvar('mh_side_cache',0), setvar('mh_side_retry_at','getunixtime[]+10'),
+    setvar('tm_cache_anchor',0), setvar('tm_cache_id',0), setvar('tm_cache_probe_id',0),
+    setvar('mh_reward_at',-1), setvar('mh_status','`Resuming the same map after the nearby cache check`'),
+    goto('MAP_RESUME'), condition='Expr {getvar[mh_reward_at]<0 || '+reward_settled+'}',
+)
+states['MAP_DEATH'] = states['MAP_DEATH'].replace(goto('DEATH_WAIT'),
+    setvar('mh_side_cache',0)+'\n\t\t\t\t'+goto('DEATH_WAIT'))
+# The app can enter DEATH_WAIT on the pump without executing MAP_DEATH.
+states['DEATH_READY'] = states['DEATH_READY'].replace(goto('HUNT_START'),
+    setvar('mh_side_cache',0)+'\n\t\t\t\t'+goto('HUNT_START'))
+
+position = 'wobjectgetphysicscoordinates[$1]'
+near = f'coordinatedistanceflat[getplayercoordinates[],{position}]'
+from_dig = f'coordinatedistanceflat[getvar[tm_cache_anchor],{position}]'
+eligible = (
+    'isfalse[listcontains[getpvar[mh_cache_before_dig],wobjectgetid[$1]]] && '
+    'isfalse[listcontains[getvar[tm_cache_tried],wobjectgetid[$1]]] && '
+    'isfalse[listcontains[getvar[tm_cache_rejected],wobjectgetid[$1]]] && '
+    f'iif[getvar[mh_side_cache]==1,strlen[{position}]>0 && {near}<=3,strlen[{position}]==0 || {from_dig}<=55]'
+)
+distance = lambda arg: f'iif[strlen[wobjectgetphysicscoordinates[{arg}]]>0,coordinatedistanceflat[getplayercoordinates[],wobjectgetphysicscoordinates[{arg}]],1000]'
+nearest = f'iif[{distance("$1")}<{distance("$2")},-1,iif[{distance("$1")}>{distance("$2")},1,0]]'
+filtered = f'listfilter[{live_caches},`{eligible}`]'
+states['CACHE_SCAN'] = re.sub(
+    r'^\s*DoExpr \{setvar\[tm_cache_candidates,.*$',
+    '\n\t\t\t\t'+setvar('tm_cache_candidates',f'listsort[{filtered},`{nearest}`]'),
+    states['CACHE_SCAN'], flags=re.M,
+)
+states['CACHE_PREP'] = states['CACHE_PREP'].replace(goto('CACHE_SPAWN_WAIT'),
+    setvar('mh_cache_return_checked',0)+'\n\t\t\t\t'+goto('CACHE_SPAWN_WAIT'))
+states['CACHE_SPAWN_WAIT'] = states['CACHE_SPAWN_WAIT'].replace(goto('CACHE_RETURN_CHECK'),goto('CACHE_SCAN'))
+after_candidates = rule('Expr {listcount[getvar[tm_cache_candidates]]>0}',goto('CACHE_TRY_NEXT'))
+states['CACHE_CHOOSE'] = states['CACHE_CHOOSE'].replace(after_candidates,after_candidates+when(
+    'getvar[mh_side_cache]==0 && getvar[mh_cache_return_checked]==0 && getvar[tm_cache_anchor]!=0 && '
+    'strlen[getvar[tm_cache_anchor]]>0 && coordinatedistanceflat[getplayercoordinates[],getvar[tm_cache_anchor]]>3',
+    'CACHE_RETURN',
+)+actions(
+    setvar('tm_cache_retry_at','getunixtime[]+1'),goto('CACHE_SEARCH'),condition='Expr {getvar[mh_side_cache]==1}',
+))
+states['CACHE_RETURN'] = states['CACHE_RETURN'].replace(
+    setvar('tm_walk_target','getvar[tm_cache_anchor]'),
+    setvar('mh_cache_return_checked',1)+'\n\t\t\t\t'+setvar('tm_walk_target','getvar[tm_cache_anchor]'),
+)
+# Side attempts never walk. Recheck range before opening and let a refused or
+# vanished candidate expire quickly. An acknowledged item move keeps its normal
+# settling window, and an unconfirmed move is still routed to inventory review.
+gone = f'isfalse[listcontains[{live_ids},getvar[tm_cache_probe_id]]]'
+states['CACHE_OPEN_SELECTED'] = states['CACHE_OPEN_SELECTED'].replace(
+    '\tIF: Always',when('getvar[mh_side_cache]==1 && ('+gone+' || '
+    'strlen[wobjectgetphysicscoordinates[wobjectfindbyid[getvar[tm_cache_probe_id]]]]==0 || '
+    'coordinatedistanceflat[getplayercoordinates[],wobjectgetphysicscoordinates[wobjectfindbyid[getvar[tm_cache_probe_id]]]]>3)',
+    'CACHE_SKIP_SELECTED')+'\tIF: Always',1,
+).replace('getunixtime[]+8','getunixtime[]+iif[getvar[mh_side_cache]==1,3,8]')
+states['CACHE_APPROACH_CHECK'] = states['CACHE_APPROACH_CHECK'].replace(
+    'IF: Expr {strlen', 'IF: Expr {getvar[mh_side_cache]==0 && strlen',1)
+states['CACHE_SEARCH'] = states['CACHE_SEARCH'].replace(
+    'getvar[tm_cache_probe_id]!=0 && getunixtime[]>=getvar[tm_cache_probe_until]',
+    f'getvar[tm_cache_probe_id]!=0 && (getunixtime[]>=getvar[tm_cache_probe_until] || (getvar[mh_side_cache]==1 && {gone}))',1,
+)
+states['CACHE_FINISH'] = states['CACHE_FINISH'].replace(
+    '\tIF: Expr {getvar[mh_reward_at]<0', when('getvar[mh_side_cache]==1 && (getvar[mh_reward_at]<0 || '+reward_settled+')',
+    'SIDE_CACHE_DONE')+'\tIF: Expr {getvar[mh_side_cache]==0 && (getvar[mh_reward_at]<0',1,
+).replace(reward_settled+'}\n\t\tDO:\tDoAll',reward_settled+')}\n\t\tDO:\tDoAll',1)
+for name, body in states.items():
+    if name.startswith('CACHE_') and name not in ('CACHE_CONFIRM','CACHE_FINISH','CACHE_PREP'):
+        states[name] = body.replace(death,death+when(
+            'getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]',
+            'SIDE_CACHE_DONE',
+        ),1)
+# The side exit honors any remaining doubloon settle interval without
+# issuing another pickup or treating the side as a failed map.
+for name, body in states.items():
+    if name.startswith('CACHE_') and name not in ('CACHE_CONFIRM','CACHE_FINISH','CACHE_PREP'):
+        states[name] = body.replace(
+            'Expr {getunixtime[]>=getvar[tm_cache_deadline]}',
+            'Expr {getvar[mh_side_cache]==0 && getunixtime[]>=getvar[tm_cache_deadline]}',
+        )
+states['CACHE_SEARCH'] = states['CACHE_SEARCH'].replace(
+    death,death+when('getvar[mh_side_cache]==1 && getvar[tm_cache_id]!=0 && '
+        f'isfalse[listcontains[{live_ids},getvar[tm_cache_id]]]', 'SIDE_CACHE_DONE'),1,
+).replace(
+    '&& getunixtime[]>=getvar[tm_cache_pickup_retry_at]}',
+    '&& getunixtime[]>=getvar[tm_cache_pickup_retry_at] && (getvar[mh_side_cache]==0 || getunixtime[]<getvar[tm_cache_deadline])}',1,
+)
+
 reachable = set()
 pending = ['Default']
 while pending:

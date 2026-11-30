@@ -38,6 +38,7 @@ STATE: {Default} ~~ {
 				DoExpr {if[testvar[mh_reward_clock]==0,setvar[mh_reward_clock,stopwatchcreate[]]]}
 				DoExpr {stopwatchstart[getvar[mh_reward_clock]]}
 				DoExpr {setvar[mh_reward_at,-1]}
+				DoExpr {setvar[mh_side_cache,0]}
 				SetState {HUNT_START}
 
 ~~ }
@@ -58,6 +59,7 @@ STATE: {MAP_DEATH} ~~ {
 				SetOpt {EnableBuffing} {True}
 				SetOpt {EnableLooting} {True}
 				DoExpr {setvar[mh_status,`Waiting for respawn and native corpse recovery`]}
+				DoExpr {setvar[mh_side_cache,0]}
 				SetState {DEATH_WAIT}
 
 ~~ }
@@ -77,6 +79,10 @@ STATE: {MAP_RETURN} ~~ {
 STATE: {MAP_RESUME} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: All
+			ChatMatch {(?i)^Something buried at the dig gives way, and a cache settles into the loose earth\. It answers only to you\.}
+			Expr {getpvar[mh_tm_dig_active]==0 && getvar[tm_map_id]!=0 && getvar[mh_scan]==0 && getunixtime[]>=getvar[mh_side_retry_at]}
+		DO: SetState {SIDE_CACHE_START}
 	IF:	Death
 		DO:	SetState {MAP_DEATH}
 	IF: Expr {getcharvital_current[1]*100<=getcharvital_buffedmax[1]*75 && getvar[mh_clear_tried]==0}
@@ -106,6 +112,7 @@ STATE: {MAP_USE} ~~ {
 	IF:	Always
 		DO:	DoAll
 				Chat {/ub clearmotion}
+				DoExpr {if[getpvar[mh_tm_dig_active]==0,setpvar[mh_cache_before_dig,listmap[wobjectfindalllandscapebynamerx[`^Unearthed Cache$`],`wobjectgetid[$1]`]]]}
 				DoExpr {actiontryuseitem[wobjectfindbyid[getvar[tm_map_id]]]}
 				SetState {MAP_CLUE}
 ~~ }
@@ -685,9 +692,13 @@ STATE: {ENCOUNTER} ~~ {
 STATE: {CACHE_SEARCH} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==1 && getvar[tm_cache_id]!=0 && isfalse[listcontains[listmap[wobjectfindalllandscapebynamerx[`^Unearthed Cache$`],`wobjectgetid[$1]`],getvar[tm_cache_id]]]}
+		DO: SetState {SIDE_CACHE_DONE}
+	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
+		DO: SetState {SIDE_CACHE_DONE}
 	IF: Death
 		DO: SetState {MAP_DEATH}
-	IF: Expr {getunixtime[]>=getvar[tm_cache_deadline]}
+	IF: Expr {getvar[mh_side_cache]==0 && getunixtime[]>=getvar[tm_cache_deadline]}
 		DO: DoAll
 				DoExpr {echo[`MapHunt: cache collection timed out; resuming hunting with a map backoff.`]}
 				SetState {MISSION_ERROR}
@@ -699,7 +710,7 @@ STATE: {CACHE_SEARCH} ~~ {
 				DoExpr {setvar[tm_cache_bound_at,getunixtime[]]}
 				DoExpr {setvar[tm_cache_probe_id,0]}
 				SetState {CACHE_SEARCH}
-	IF: Expr {wobjectgetname[wobjectgetopencontainer[]]==`Unearthed Cache` && getvar[tm_cache_id]!=0 && wobjectgetid[wobjectgetopencontainer[]]==getvar[tm_cache_id] && listcount[listfilter[wobjectfindallbycontainer[wobjectgetopencontainer[]], `(wobjectgetintprop[$1,218103808]==1004101 || wobjectgetintprop[$1,218103808]==20630 || wobjectgetobjectclass[$1]==15) && isfalse[listcontains[getvar[mh_rejected_currency],wobjectgetid[$1]]]`]]>0 && getunixtime[]>=getvar[tm_cache_pickup_retry_at]}
+	IF: Expr {wobjectgetname[wobjectgetopencontainer[]]==`Unearthed Cache` && getvar[tm_cache_id]!=0 && wobjectgetid[wobjectgetopencontainer[]]==getvar[tm_cache_id] && listcount[listfilter[wobjectfindallbycontainer[wobjectgetopencontainer[]], `(wobjectgetintprop[$1,218103808]==1004101 || wobjectgetintprop[$1,218103808]==20630 || wobjectgetobjectclass[$1]==15) && isfalse[listcontains[getvar[mh_rejected_currency],wobjectgetid[$1]]]`]]>0 && getunixtime[]>=getvar[tm_cache_pickup_retry_at] && (getvar[mh_side_cache]==0 || getunixtime[]<getvar[tm_cache_deadline])}
 		DO: DoAll
 				DoExpr {setvar[mh_eligible_currency,listfilter[wobjectfindallbycontainer[wobjectgetopencontainer[]], `(wobjectgetintprop[$1,218103808]==1004101 || wobjectgetintprop[$1,218103808]==20630 || wobjectgetobjectclass[$1]==15) && isfalse[listcontains[getvar[mh_rejected_currency],wobjectgetid[$1]]]`]]}
 				DoExpr {setvar[mh_doubloon_currency,listfilter[getvar[mh_eligible_currency], `wobjectgetintprop[$1,218103808]==1004101`]]}
@@ -711,7 +722,7 @@ STATE: {CACHE_SEARCH} ~~ {
 	IF: Expr {wobjectgetname[wobjectgetopencontainer[]]==`Unearthed Cache` && getvar[tm_cache_id]!=0 && wobjectgetid[wobjectgetopencontainer[]]==getvar[tm_cache_id] && listcount[listfilter[wobjectfindallbycontainer[wobjectgetopencontainer[]], `(wobjectgetintprop[$1,218103808]==1004101 || wobjectgetintprop[$1,218103808]==20630 || wobjectgetobjectclass[$1]==15) && isfalse[listcontains[getvar[mh_rejected_currency],wobjectgetid[$1]]]`]]==0 && getvar[tm_cache_pickups]>0}
 		DO: DoAll
 				SetState {CACHE_SETTLE}
-	IF: Expr {getvar[tm_cache_probe_id]!=0 && getunixtime[]>=getvar[tm_cache_probe_until]}
+	IF: Expr {getvar[tm_cache_probe_id]!=0 && (getunixtime[]>=getvar[tm_cache_probe_until] || (getvar[mh_side_cache]==1 && isfalse[listcontains[listmap[wobjectfindalllandscapebynamerx[`^Unearthed Cache$`],`wobjectgetid[$1]`],getvar[tm_cache_probe_id]]]))}
 		DO: DoAll
 				DoExpr {setvar[tm_cache_probe_id,0]}
 				SetState {CACHE_SEARCH}
@@ -728,7 +739,9 @@ STATE: {CACHE_FINISH} ~~ {
 		DO: SetState {MAP_DEATH}
 	IF:	Death
 		DO:	SetState {MAP_DEATH}
-	IF: Expr {getvar[mh_reward_at]<0 || stopwatchelapsedseconds[getvar[mh_reward_clock]]>=getvar[mh_reward_at]+5}
+	IF: Expr {getvar[mh_side_cache]==1 && (getvar[mh_reward_at]<0 || stopwatchelapsedseconds[getvar[mh_reward_clock]]>=getvar[mh_reward_at]+5)}
+		DO: SetState {SIDE_CACHE_DONE}
+	IF: Expr {getvar[mh_side_cache]==0 && (getvar[mh_reward_at]<0 || stopwatchelapsedseconds[getvar[mh_reward_clock]]>=getvar[mh_reward_at]+5)}
 		DO:	DoAll
 				DoExpr {if[getpvar[mh_pt_cache_pickup_held]==1,rasetsetting[`LootChestsMacroOff`,getpvar[mh_pt_cache_old_pickup]]]}
 				DoExpr {setpvar[mh_pt_cache_pickup_held,0]}
@@ -808,12 +821,15 @@ STATE: {CACHE_PREP} ~~ {
 				DoExpr {setvar[tm_walk_generation,0]}
 				DoExpr {setvar[tm_walk_ack,0]}
 				DoExpr {setvar[mh_status,`Holding position for the Unearthed Cache to spawn`]}
+				DoExpr {setvar[mh_cache_return_checked,0]}
 				SetState {CACHE_SPAWN_WAIT}
 ~~ }
 
 STATE: {CACHE_PICKUP} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
+		DO: SetState {SIDE_CACHE_DONE}
 	IF: Death
 		DO: SetState {MAP_DEATH}
 	IF: Expr {getvar[tm_cache_pending_template]<=0 || getvar[tm_cache_pending]<=0}
@@ -867,6 +883,8 @@ STATE: {CACHE_CONFIRM} ~~ {
 STATE: {CACHE_SETTLE} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
+		DO: SetState {SIDE_CACHE_DONE}
 	IF: Death
 		DO: SetState {MAP_DEATH}
 	IF: Expr {(wobjectgetname[wobjectgetopencontainer[]]==`Unearthed Cache` && getvar[tm_cache_id]!=0 && wobjectgetid[wobjectgetopencontainer[]]==getvar[tm_cache_id])==0 || listcount[listfilter[wobjectfindallbycontainer[wobjectgetopencontainer[]], `(wobjectgetintprop[$1,218103808]==1004101 || wobjectgetintprop[$1,218103808]==20630 || wobjectgetobjectclass[$1]==15) && isfalse[listcontains[getvar[mh_rejected_currency],wobjectgetid[$1]]]`]]>0}
@@ -891,9 +909,11 @@ STATE: {MISSION_ERROR} ~~ {
 STATE: {CACHE_RELEASE_EMPTY} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
+		DO: SetState {SIDE_CACHE_DONE}
 	IF: Death
 		DO: SetState {MAP_DEATH}
-	IF: Expr {getunixtime[]>=getvar[tm_cache_deadline]}
+	IF: Expr {getvar[mh_side_cache]==0 && getunixtime[]>=getvar[tm_cache_deadline]}
 		DO: SetState {MISSION_ERROR}
 	IF: Always
 		DO: DoAll
@@ -908,25 +928,36 @@ STATE: {CACHE_RELEASE_EMPTY} ~~ {
 STATE: {CACHE_SCAN} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
+		DO: SetState {SIDE_CACHE_DONE}
 	IF: Death
 		DO: SetState {MAP_DEATH}
-	IF: Expr {getunixtime[]>=getvar[tm_cache_deadline]}
+	IF: Expr {getvar[mh_side_cache]==0 && getunixtime[]>=getvar[tm_cache_deadline]}
 		DO: SetState {MISSION_ERROR}
 	IF: Always
 		DO: DoAll
-				DoExpr {setvar[tm_cache_candidates,listfilter[wobjectfindalllandscapebynamerx[`^Unearthed Cache$`],`listcontains[getvar[tm_cache_tried],wobjectgetid[$1]]==0 && listcontains[getvar[tm_cache_rejected],wobjectgetid[$1]]==0`]]}
+
+				DoExpr {setvar[tm_cache_candidates,listsort[listfilter[wobjectfindalllandscapebynamerx[`^Unearthed Cache$`],`isfalse[listcontains[getpvar[mh_cache_before_dig],wobjectgetid[$1]]] && isfalse[listcontains[getvar[tm_cache_tried],wobjectgetid[$1]]] && isfalse[listcontains[getvar[tm_cache_rejected],wobjectgetid[$1]]] && iif[getvar[mh_side_cache]==1,strlen[wobjectgetphysicscoordinates[$1]]>0 && coordinatedistanceflat[getplayercoordinates[],wobjectgetphysicscoordinates[$1]]<=3,strlen[wobjectgetphysicscoordinates[$1]]==0 || coordinatedistanceflat[getvar[tm_cache_anchor],wobjectgetphysicscoordinates[$1]]<=55]`],`iif[iif[strlen[wobjectgetphysicscoordinates[$1]]>0,coordinatedistanceflat[getplayercoordinates[],wobjectgetphysicscoordinates[$1]],1000]<iif[strlen[wobjectgetphysicscoordinates[$2]]>0,coordinatedistanceflat[getplayercoordinates[],wobjectgetphysicscoordinates[$2]],1000],-1,iif[iif[strlen[wobjectgetphysicscoordinates[$1]]>0,coordinatedistanceflat[getplayercoordinates[],wobjectgetphysicscoordinates[$1]],1000]>iif[strlen[wobjectgetphysicscoordinates[$2]]>0,coordinatedistanceflat[getplayercoordinates[],wobjectgetphysicscoordinates[$2]],1000],1,0]]`]]}
 				SetState {CACHE_CHOOSE}
 ~~ }
 
 STATE: {CACHE_CHOOSE} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
+		DO: SetState {SIDE_CACHE_DONE}
 	IF: Death
 		DO: SetState {MAP_DEATH}
-	IF: Expr {getunixtime[]>=getvar[tm_cache_deadline]}
+	IF: Expr {getvar[mh_side_cache]==0 && getunixtime[]>=getvar[tm_cache_deadline]}
 		DO: SetState {MISSION_ERROR}
 	IF: Expr {listcount[getvar[tm_cache_candidates]]>0}
 		DO: SetState {CACHE_TRY_NEXT}
+	IF: Expr {getvar[mh_side_cache]==0 && getvar[mh_cache_return_checked]==0 && getvar[tm_cache_anchor]!=0 && strlen[getvar[tm_cache_anchor]]>0 && coordinatedistanceflat[getplayercoordinates[],getvar[tm_cache_anchor]]>3}
+		DO: SetState {CACHE_RETURN}
+	IF: Expr {getvar[mh_side_cache]==1}
+		DO: DoAll
+				DoExpr {setvar[tm_cache_retry_at,getunixtime[]+1]}
+				SetState {CACHE_SEARCH}
 	IF: Expr {getvar[mh_corpse_paid]==1 && stopwatchelapsedseconds[getvar[mh_reward_clock]]>=getvar[mh_reward_at]+5}
 		DO: DoAll
 				DoExpr {setpvar[mh_tm_stat_success_encounter,getpvar[mh_tm_stat_success_encounter]+1]}
@@ -947,9 +978,11 @@ STATE: {CACHE_CHOOSE} ~~ {
 STATE: {CACHE_TRY_NEXT} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
+		DO: SetState {SIDE_CACHE_DONE}
 	IF: Death
 		DO: SetState {MAP_DEATH}
-	IF: Expr {getunixtime[]>=getvar[tm_cache_deadline]}
+	IF: Expr {getvar[mh_side_cache]==0 && getunixtime[]>=getvar[tm_cache_deadline]}
 		DO: SetState {MISSION_ERROR}
 	IF: Always
 		DO: DoAll
@@ -961,35 +994,26 @@ STATE: {CACHE_TRY_NEXT} ~~ {
 STATE: {CACHE_REOPEN_BOUND} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
+		DO: SetState {SIDE_CACHE_DONE}
 	IF: Always
 		DO: DoAll
 				DoExpr {setvar[tm_cache_probe_id,getvar[tm_cache_id]]}
 				SetState {CACHE_APPROACH_CHECK}
 ~~ }
 
-STATE: {CACHE_RETURN_CHECK} ~~ {
-	IF: Death
-		DO: SetState {MAP_DEATH}
-	IF: Death
-		DO: SetState {MAP_DEATH}
-	IF: Expr {getunixtime[]>=getvar[tm_cache_deadline]}
-		DO: SetState {MISSION_ERROR}
-	IF: Expr {getvar[tm_cache_anchor]!=0 && strlen[getvar[tm_cache_anchor]]>0 && coordinatedistanceflat[getplayercoordinates[],getvar[tm_cache_anchor]]>3}
-		DO: SetState {CACHE_RETURN}
-	IF: Always
-		DO: DoAll
-				SetState {CACHE_SEARCH}
-~~ }
-
 STATE: {CACHE_RETURN} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
+		DO: SetState {SIDE_CACHE_DONE}
 	IF: Death
 		DO: SetState {MAP_DEATH}
-	IF: Expr {getunixtime[]>=getvar[tm_cache_deadline]}
+	IF: Expr {getvar[mh_side_cache]==0 && getunixtime[]>=getvar[tm_cache_deadline]}
 		DO: SetState {MISSION_ERROR}
 	IF: Always
 		DO: DoAll
+				DoExpr {setvar[mh_cache_return_checked,1]}
 				DoExpr {setvar[tm_walk_target,getvar[tm_cache_anchor]]}
 				DoExpr {setvar[tm_walk_generation,getvar[tm_walk_generation]+1]}
 				DoExpr {setvar[mh_walk_token,getvar[mh_walk_token]+1]}
@@ -1001,9 +1025,11 @@ STATE: {CACHE_RETURN} ~~ {
 STATE: {CACHE_RETURN_WAIT} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
+		DO: SetState {SIDE_CACHE_DONE}
 	IF: Death
 		DO: SetState {MAP_DEATH}
-	IF: Expr {getunixtime[]>=getvar[tm_cache_deadline]}
+	IF: Expr {getvar[mh_side_cache]==0 && getunixtime[]>=getvar[tm_cache_deadline]}
 		DO: SetState {MISSION_ERROR}
 	IF: Expr {getvar[tm_walk_ack]==1 && strlen[getplayercoordinates[]]>0 && coordinatedistanceflat[getplayercoordinates[],getvar[tm_walk_target]]<=2}
 		DO: DoAll
@@ -1022,11 +1048,13 @@ STATE: {CACHE_RETURN_WAIT} ~~ {
 STATE: {CACHE_APPROACH_CHECK} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
+		DO: SetState {SIDE_CACHE_DONE}
 	IF: Death
 		DO: SetState {MAP_DEATH}
-	IF: Expr {getunixtime[]>=getvar[tm_cache_deadline]}
+	IF: Expr {getvar[mh_side_cache]==0 && getunixtime[]>=getvar[tm_cache_deadline]}
 		DO: SetState {MISSION_ERROR}
-	IF: Expr {strlen[wobjectgetphysicscoordinates[wobjectfindbyid[getvar[tm_cache_probe_id]]]]>0 && coordinatedistanceflat[getplayercoordinates[],wobjectgetphysicscoordinates[wobjectfindbyid[getvar[tm_cache_probe_id]]]]>3}
+	IF: Expr {getvar[mh_side_cache]==0 && strlen[wobjectgetphysicscoordinates[wobjectfindbyid[getvar[tm_cache_probe_id]]]]>0 && coordinatedistanceflat[getplayercoordinates[],wobjectgetphysicscoordinates[wobjectfindbyid[getvar[tm_cache_probe_id]]]]>3}
 		DO: SetState {CACHE_APPROACH}
 	IF: Always
 		DO: DoAll
@@ -1036,9 +1064,11 @@ STATE: {CACHE_APPROACH_CHECK} ~~ {
 STATE: {CACHE_APPROACH} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
+		DO: SetState {SIDE_CACHE_DONE}
 	IF: Death
 		DO: SetState {MAP_DEATH}
-	IF: Expr {getunixtime[]>=getvar[tm_cache_deadline]}
+	IF: Expr {getvar[mh_side_cache]==0 && getunixtime[]>=getvar[tm_cache_deadline]}
 		DO: SetState {MISSION_ERROR}
 	IF: Always
 		DO: DoAll
@@ -1053,9 +1083,11 @@ STATE: {CACHE_APPROACH} ~~ {
 STATE: {CACHE_APPROACH_WAIT} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
+		DO: SetState {SIDE_CACHE_DONE}
 	IF: Death
 		DO: SetState {MAP_DEATH}
-	IF: Expr {getunixtime[]>=getvar[tm_cache_deadline]}
+	IF: Expr {getvar[mh_side_cache]==0 && getunixtime[]>=getvar[tm_cache_deadline]}
 		DO: SetState {MISSION_ERROR}
 	IF: Expr {getvar[tm_cache_probe_id]!=0 && wobjectgetid[wobjectgetopencontainer[]]==getvar[tm_cache_probe_id]}
 		DO: DoAll
@@ -1086,9 +1118,11 @@ STATE: {CACHE_APPROACH_WAIT} ~~ {
 STATE: {CACHE_SKIP_SELECTED} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
+		DO: SetState {SIDE_CACHE_DONE}
 	IF: Death
 		DO: SetState {MAP_DEATH}
-	IF: Expr {getunixtime[]>=getvar[tm_cache_deadline]}
+	IF: Expr {getvar[mh_side_cache]==0 && getunixtime[]>=getvar[tm_cache_deadline]}
 		DO: SetState {MISSION_ERROR}
 	IF: Always
 		DO: DoAll
@@ -1101,15 +1135,19 @@ STATE: {CACHE_SKIP_SELECTED} ~~ {
 STATE: {CACHE_OPEN_SELECTED} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
+		DO: SetState {SIDE_CACHE_DONE}
 	IF: Death
 		DO: SetState {MAP_DEATH}
-	IF: Expr {getunixtime[]>=getvar[tm_cache_deadline]}
+	IF: Expr {getvar[mh_side_cache]==0 && getunixtime[]>=getvar[tm_cache_deadline]}
 		DO: SetState {MISSION_ERROR}
+	IF: Expr {getvar[mh_side_cache]==1 && (isfalse[listcontains[listmap[wobjectfindalllandscapebynamerx[`^Unearthed Cache$`],`wobjectgetid[$1]`],getvar[tm_cache_probe_id]]] || strlen[wobjectgetphysicscoordinates[wobjectfindbyid[getvar[tm_cache_probe_id]]]]==0 || coordinatedistanceflat[getplayercoordinates[],wobjectgetphysicscoordinates[wobjectfindbyid[getvar[tm_cache_probe_id]]]]>3)}
+		DO: SetState {CACHE_SKIP_SELECTED}
 	IF: Always
 		DO: DoAll
 				SetOpt {EnableNav} {False}
 				Chat {/ub clearmotion}
-				DoExpr {setvar[tm_cache_probe_until,getunixtime[]+8]}
+				DoExpr {setvar[tm_cache_probe_until,getunixtime[]+iif[getvar[mh_side_cache]==1,3,8]]}
 				DoExpr {setvar[mh_status,`Waiting for the selected cache to open`]}
 				DoExpr {actiontryuseitem[wobjectfindbyid[getvar[tm_cache_probe_id]]]}
 				SetState {CACHE_SEARCH}
@@ -1141,6 +1179,10 @@ STATE: {MAP_MESH_PREP} ~~ {
 STATE: {MAP_MESH_WAIT} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: All
+			ChatMatch {(?i)^Something buried at the dig gives way, and a cache settles into the loose earth\. It answers only to you\.}
+			Expr {getpvar[mh_tm_dig_active]==0 && getvar[tm_map_id]!=0 && getvar[mh_scan]==0 && getunixtime[]>=getvar[mh_side_retry_at]}
+		DO: SetState {SIDE_CACHE_START}
 	IF: Expr {getvar[mh_clear_tried]==0 && listcount[listfilter[wobjectfindallbyobjectclass[5],coordinatedistanceflat[getplayercoordinates[],wobjectgetphysicscoordinates[$1]]<=30]]>=3}
 		DO: SetState {MAP_COMBAT_RESUME}
 	IF: Death
@@ -1482,6 +1524,10 @@ STATE: {HUNT} ~~ {
 STATE: {CLUE_STEP} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: All
+			ChatMatch {(?i)^Something buried at the dig gives way, and a cache settles into the loose earth\. It answers only to you\.}
+			Expr {getpvar[mh_tm_dig_active]==0 && getvar[tm_map_id]!=0 && getvar[mh_scan]==0 && getunixtime[]>=getvar[mh_side_retry_at]}
+		DO: SetState {SIDE_CACHE_START}
 	IF: Expr {getvar[mh_clear_tried]==0 && listcount[listfilter[wobjectfindallbyobjectclass[5],coordinatedistanceflat[getplayercoordinates[],wobjectgetphysicscoordinates[$1]]<=30]]>=3}
 		DO: SetState {MAP_COMBAT_RESUME}
 	IF: Expr {getpvar[meshnav]==1}
@@ -1515,6 +1561,10 @@ STATE: {DIRECT_PREP} ~~ {
 STATE: {DIRECT_WAIT} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: All
+			ChatMatch {(?i)^Something buried at the dig gives way, and a cache settles into the loose earth\. It answers only to you\.}
+			Expr {getpvar[mh_tm_dig_active]==0 && getvar[tm_map_id]!=0 && getvar[mh_scan]==0 && getunixtime[]>=getvar[mh_side_retry_at]}
+		DO: SetState {SIDE_CACHE_START}
 	IF: Expr {getvar[mh_clear_tried]==0 && listcount[listfilter[wobjectfindallbyobjectclass[5],coordinatedistanceflat[getplayercoordinates[],wobjectgetphysicscoordinates[$1]]<=30]]>=3}
 		DO: SetState {MAP_COMBAT_RESUME}
 	IF: Expr {getcharvital_current[1]*100<=getcharvital_buffedmax[1]*75 && getvar[mh_clear_tried]==0}
@@ -1559,6 +1609,7 @@ STATE: {DEATH_READY} ~~ {
 				DoExpr {setvar[tm_resume_needed,0]}
 				DoExpr {setpvar[mh_tm_dig_active,0]}
 				DoExpr {setvar[tm_map_gate_until,getunixtime[]+30]}
+				DoExpr {setvar[mh_side_cache,0]}
 				SetState {HUNT_START}
 
 ~~ }
@@ -1653,6 +1704,8 @@ STATE: {MAP_BATCH} ~~ {
 				SetOpt {EnableNav} {False}
 				DoExpr {setvar[tm_map_id,0]}
 				DoExpr {setvar[tm_cache_anchor,0]}
+				DoExpr {setvar[mh_side_cache,0]}
+				DoExpr {setpvar[mh_cache_before_dig,listcreate[]]}
 				DoExpr {setvar[tm_mesh_failures,0]}
 				DoExpr {setvar[mh_detour,0]}
 				DoExpr {setvar[mh_clear_tried,0]}
@@ -1798,6 +1851,10 @@ STATE: {MAP_SCAN_DELAY} ~~ {
 STATE: {MAP_CLEAR} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: All
+			ChatMatch {(?i)^Something buried at the dig gives way, and a cache settles into the loose earth\. It answers only to you\.}
+			Expr {getpvar[mh_tm_dig_active]==0 && getvar[tm_map_id]!=0 && getvar[mh_scan]==0 && getunixtime[]>=getvar[mh_side_retry_at]}
+		DO: SetState {SIDE_CACHE_START}
 	IF: Expr {coordinatedistanceflat[getplayercoordinates[],getvar[mh_clear_anchor]]>=27}
 		DO: SetState {MAP_CLEAR_DONE}
 	IF: Expr {getunixtime[]>=getvar[mh_clear_deadline]}
@@ -1886,9 +1943,50 @@ STATE: {MAP_STEP_RESUME} ~~ {
 STATE: {CACHE_SPAWN_WAIT} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
-	IF: Expr {getunixtime[]>=getvar[tm_cache_deadline]}
+	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
+		DO: SetState {SIDE_CACHE_DONE}
+	IF: Expr {getvar[mh_side_cache]==0 && getunixtime[]>=getvar[tm_cache_deadline]}
 		DO: SetState {MISSION_ERROR}
 	IF: SecsInStateGE 2
-		DO: SetState {CACHE_RETURN_CHECK}
+		DO: SetState {CACHE_SCAN}
+~~ }
+
+STATE: {SIDE_CACHE_START} ~~ {
+	IF: Death
+		DO: SetState {MAP_DEATH}
+	IF: Always
+		DO: DoAll
+				Chat {/ub clearmotion}
+				SetOpt {EnableNav} {False}
+				SetOpt {EnableCombat} {False}
+				SetOpt {EnableLooting} {False}
+				DoExpr {if[getpvar[mh_clear_held]==1,rasetsetting[MonsterRange,getpvar[mh_clear_old_range]]]}
+				DoExpr {setpvar[mh_clear_held,0]}
+				DoExpr {setvar[mh_side_cache,1]}
+				DoExpr {setvar[mh_corpse_paid,0]}
+				DoExpr {setvar[mh_reward_at,-1]}
+				DoExpr {setvar[tm_cache_deadline,getunixtime[]+12]}
+				SetState {CACHE_PREP}
+~~ }
+
+STATE: {SIDE_CACHE_DONE} ~~ {
+	IF: Death
+		DO: SetState {MAP_DEATH}
+	IF: Expr {getpvar[mh_mm_pickup_unresolved]==1}
+		DO: SetState {INVENTORY_REVIEW}
+	IF: Expr {getvar[mh_reward_at]<0 || stopwatchelapsedseconds[getvar[mh_reward_clock]]>=getvar[mh_reward_at]+5}
+		DO: DoAll
+				Chat {/ub clearmotion}
+				SetOpt {EnableNav} {False}
+				DoExpr {if[getpvar[mh_pt_cache_pickup_held]==1,rasetsetting[`LootChestsMacroOff`,getpvar[mh_pt_cache_old_pickup]]]}
+				DoExpr {setpvar[mh_pt_cache_pickup_held,0]}
+				DoExpr {setvar[mh_side_cache,0]}
+				DoExpr {setvar[mh_side_retry_at,getunixtime[]+10]}
+				DoExpr {setvar[tm_cache_anchor,0]}
+				DoExpr {setvar[tm_cache_id,0]}
+				DoExpr {setvar[tm_cache_probe_id,0]}
+				DoExpr {setvar[mh_reward_at,-1]}
+				DoExpr {setvar[mh_status,`Resuming the same map after the nearby cache check`]}
+				SetState {MAP_RESUME}
 ~~ }
 

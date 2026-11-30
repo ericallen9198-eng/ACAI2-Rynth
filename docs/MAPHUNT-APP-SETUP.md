@@ -7,7 +7,7 @@ Combat plugin is required. Any DreamWeave character can use it.
 
 ## Fresh installation
 
-1. Have RynthCore with RynthAi and RynthNav enabled. MapHunt v0.3.4 targets the
+1. Have RynthCore with RynthAi and RynthNav enabled. MapHunt v0.3.5 targets the
    stock **2026.11.29.1** release. Keep the RynthAi DLL installed by the launcher.
 2. Close all AC windows. Download the **MapHunt App Windows ZIP** and right-click
    it in Downloads, choose **Extract All**, then Extract.
@@ -63,6 +63,15 @@ Player routes and loot profiles stay in place.
   values are imported. No growing chat history is recorded.
 
 ## Expected behavior and recovery
+
+During map travel, the personal cache reward message can briefly pause the route
+to try a fresh cache already within three yards. Locked or vanished side caches
+are skipped and MapHunt rereads the same map. A dispatched currency move whose
+outcome is uncertain still requires inventory review.
+
+For the map's own event, MapHunt checks new caches closest to the character
+before returning to the digsite. Cache IDs already visible before the dig are
+excluded from that event's reward selection.
 
 The existing tested meta handles map IDs/clues, dig confirmation, the absolute
 30-minute encounter budget, returning between fights, and the 55-yard outer digsite

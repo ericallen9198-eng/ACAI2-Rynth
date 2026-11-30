@@ -1,5 +1,6 @@
 """Execute genuine-parser output against fake game observations, never live actions."""
 import sys,re
+from functools import cmp_to_key
 from pathlib import Path
 lib=Path(__file__).resolve().parents[1]/'ACAI2.MaraeMission/test_mission.py'
 ns={'__file__':str(lib),'sys':sys};exec(compile(lib.read_text().split('for zone,cell in ')[0],str(lib),'exec'),ns)
@@ -41,6 +42,10 @@ class World(LegacyWorld):
    if t[1] in ('stopwatchcreate','stopwatchstart'):return 'clock'
    if t[1]=='stopwatchelapsedseconds':return self.now
    if t[1]=='isfalse':return not ns['ns']['yes'](self.ev(t[2][0],scope))
+   if t[1] in ('listsort','listmap'):
+    values,test=t[2];sequence=self.ev(values,scope);template=self.ev(test,scope)
+    if t[1]=='listmap':return [self.eval(template,{'$1':value}) for value in sequence]
+    return sorted(sequence,key=cmp_to_key(lambda a,b:self.eval(template,{'$1':a,'$2':b})))
    if t[1]=='listfilter':
     values,test=t[2]
     if test[0]!='lit':
@@ -143,6 +148,37 @@ if app and any('mh_reward_clock' in str(r) for r in ns['rules']):
  check(s.state!='MAP_RETURN','cache doubloons cannot hand off before five seconds')
  s.until('MAP_RETURN',20);check(w.now>=paid+5,'cache handoff settles five seconds after doubloons')
 w=World();w.v.update(tm_cache_anchor='anchor',tm_event_deadline=1800,tm_aun_loot_active=0);w.digDistance=55;w.targets=3;s=Sim(w,'ENCOUNTER');s.until('DIGSITE_RETURN_WAIT');check(w.options['EnableCombat']==0 and w.v['tm_walk_target']=='anchor','55-yard boundary yields combat and returns to the actual digsite')
+if app and any(r['State']=='SIDE_CACHE_START' for r in ns['rules']):
+ cue='Something buried at the dig gives way, and a cache settles into the loose earth. It answers only to you.'
+ w=World([item(10,container=2)],opened=0);w.maps=[50];w.v['tm_map_id']=50;w.p['mh_tm_dig_active']=0
+ w.caches={1:{'distance':0.5,'openable':True}}
+ s=Sim(w,'MAP_USE');s.tick()
+ check(w.p['mh_cache_before_dig']==[1],'the use that can start a dig snapshots older cache IDs')
+ w.caches[2]={'distance':1,'openable':True};w.p['mh_tm_dig_active']=1
+ w.v.update(tm_cache_anchor='anchor',tm_event_deadline=1800);w.digDistance=20
+ w.chat=cue;s=Sim(w,'ENCOUNTER');s.tick();w.chat='';s.until('CACHE_CONFIRM',60)
+ check(w.used==[50,2] and w.v['mh_walk_token']==0,'the actual dig cache at the player wins over an earlier cache and an anchor return')
+ w.ack(10);s.until('MAP_RETURN',30)
+ check(w.used==[50,2],'only the current event cache counts toward completing the map')
+ w=World([item(10,container=3)],opened=0);w.caches={1:{'distance':2,'openable':True},2:{'distance':24,'openable':True},3:{'distance':1,'openable':True}}
+ w.v['tm_map_id']=50;w.p.update(mh_tm_dig_active=0,mh_cache_before_dig=[1]);w.chat=cue
+ s=Sim(w,'DIRECT_WAIT');s.tick();w.chat='';s.until('CACHE_CONFIRM',60)
+ check(w.used==[3] and w.v['mh_walk_token']==0,'side reward uses only a fresh cache already in reach')
+ w.ack(10);s.until('MAP_RESUME',30)
+ check(w.v['tm_map_id']==50 and w.v['mh_side_cache']==0,'side pickup resumes the same map without completing it')
+ for despawn in (False,True):
+  w=World(opened=0);w.caches={1:{'distance':1,'openable':False}}
+  w.v['tm_map_id']=50;w.p['mh_tm_dig_active']=0;w.chat=cue
+  s=Sim(w,'DIRECT_WAIT');s.tick();w.chat=''
+  while not w.used:s.tick()
+  if despawn:w.caches.clear()
+  s.until('MAP_RESUME',20)
+  check(w.used==[1] and w.v['tm_map_id']==50 and not w.moves,'a locked or vanished side cache returns to the same map')
+ w=World([item(10)],opened=0);w.caches={1:{'distance':1,'openable':True}}
+ w.v['tm_map_id']=50;w.p['mh_tm_dig_active']=0;w.chat=cue
+ s=Sim(w,'DIRECT_WAIT');s.tick();w.chat='';s.until('CACHE_CONFIRM',60)
+ w.caches.clear();w.open=0;s.tick(21);s.until('HOLD',10)
+ check(len(w.moves)==1 and w.p['mh_mm_pickup_unresolved']==1,'despawn after currency dispatch retains inventory review')
 w=World();w.busy=True;s=Sim(w,'MAP_DEATH');s.tick();s.tick(60);check(s.state=='DEATH_WAIT' and '/ls' not in w.messages,'native corpse recovery keeps movement ownership and never issues a hardcoded recall')
 w.busy=False
 if app:
