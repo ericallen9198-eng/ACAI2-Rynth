@@ -26,7 +26,7 @@ class Sim(LegacySim):
   return result
 class World(LegacyWorld):
  def __init__(self,items=(),opened=1):
-  super().__init__(items=items);self.open=opened;self.v.update(tm_walk_generation=0,mh_walk_token=0,tm_resume_needed=0,tm_map_gate_until=0,tm_map_id=0,tm_cache_pending=0,tm_cache_pickup_retry_at=0)
+  super().__init__(items=items);self.open=opened;self.v.update(tm_walk_generation=0,mh_walk_token=0,tm_resume_needed=0,tm_map_gate_until=0,tm_map_id=0,tm_cache_pending=0,tm_cache_pickup_retry_at=0,mh_reward_at=-1)
   self.p={'mh_tm_dig_active':1,'maphunt_close':30,'maphunt_far':130,'meshnav':0}
  def ev(self,t,scope):
   if t[0]=='call':
@@ -37,6 +37,9 @@ class World(LegacyWorld):
    if t[1]=='wobjectfindallbycontainer' and self.ev(t[2][0],scope)==999:return getattr(self,'maps',[])
    if t[1]=='wobjectgetplayer':return 999
    if t[1]=='wobjectfindallinventorybyobjectclass':return []
+   if t[1]=='testvar':return self.ev(t[2][0],scope) in self.v
+   if t[1] in ('stopwatchcreate','stopwatchstart'):return 'clock'
+   if t[1]=='stopwatchelapsedseconds':return self.now
    if t[1]=='isfalse':return not ns['ns']['yes'](self.ev(t[2][0],scope))
    if t[1]=='listfilter':
     values,test=t[2]
@@ -127,8 +130,18 @@ if app and any(r['State']=='CACHE_SPAWN_WAIT' for r in ns['rules']):
  w.caches[1]={'openable':True};s.until('CACHE_CONFIRM',60)
  check(w.used==[1] and '/ra hunt start' not in w.messages,'late cache gets opened by ID before native Hunt can restart')
  w=World(opened=0);w.caches={};w.v.update(mh_aun_seen=1,tm_cache_anchor='anchor',tm_event_deadline=1800)
- w.inv[1004101]=2;s=Sim(w,'ENCOUNTER');s.until('CACHE_FINISH',30)
+ w.inv[1004101]=2;s=Sim(w,'ENCOUNTER');s.tick();paid=w.v['mh_reward_at']
+ while w.now<paid+4:s.tick()
+ check(s.state!='MAP_RETURN' and '/ra hunt start' not in w.messages,'corpse payout cannot hand off before five seconds')
+ s.until('CACHE_FINISH',30)
+ check(w.now>=paid+5,'corpse payout uses a five-second reward hold')
  check(w.p['mh_tm_stat_success_encounter']==1,'confirmed corpse-only reward still finishes after a bounded cache check')
+if app and any('mh_reward_clock' in str(r) for r in ns['rules']):
+ w=World([item(10)]);s=Sim(w,'CACHE_PREP');s.until('CACHE_CONFIRM')
+ w.ack(10);s.tick();paid=w.v['mh_reward_at']
+ while w.now<paid+4:s.tick()
+ check(s.state!='MAP_RETURN','cache doubloons cannot hand off before five seconds')
+ s.until('MAP_RETURN',20);check(w.now>=paid+5,'cache handoff settles five seconds after doubloons')
 w=World();w.v.update(tm_cache_anchor='anchor',tm_event_deadline=1800,tm_aun_loot_active=0);w.digDistance=55;w.targets=3;s=Sim(w,'ENCOUNTER');s.until('DIGSITE_RETURN_WAIT');check(w.options['EnableCombat']==0 and w.v['tm_walk_target']=='anchor','55-yard boundary yields combat and returns to the actual digsite')
 w=World();w.busy=True;s=Sim(w,'MAP_DEATH');s.tick();s.tick(60);check(s.state=='DEATH_WAIT' and '/ls' not in w.messages,'native corpse recovery keeps movement ownership and never issues a hardcoded recall')
 w.busy=False

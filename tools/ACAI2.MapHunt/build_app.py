@@ -226,6 +226,15 @@ states['CACHE_CONFIRM'] = states['CACHE_CONFIRM'].replace(reject, reject +
 
 # Do not let generic AF observations confirm a move until the pump has checked
 # the original item and the inventory delta against its durable checkpoint.
+clock = 'stopwatchelapsedseconds[getvar[mh_reward_clock]]'
+start_clock = (
+    expr('if[testvar[mh_reward_clock]==0,setvar[mh_reward_clock,stopwatchcreate[]]]'),
+    expr('stopwatchstart[getvar[mh_reward_clock]]'),
+)
+stamp_reward = setvar('mh_reward_at',clock)
+reward_settled = clock+'>=getvar[mh_reward_at]+5'
+states['Default'] = states['Default'].replace(goto('HUNT_START'),
+    '\n\t\t\t\t'.join((*start_clock, setvar('mh_reward_at',-1), goto('HUNT_START'))))
 # Completion can arrive on the same tick as a corpse payout or while a
 # digsite return is already under way. Always handle the cache cue first.
 for name, body in states.items():
@@ -237,10 +246,13 @@ for name, body in states.items():
     if reward is None or completion is None:
         continue
     completion_rule = completion.replace(goto('CACHE_PREP'),
-        setvar('mh_corpse_paid',0)+'\n\t\t\t\t'+goto('CACHE_PREP'))
+        '\n\t\t\t\t'.join((
+            expr('if[getvar[mh_aun_seen]==1 && getinventorycountbytemplatetype[1004101]>getvar[tm_doubloon_before],setvar[mh_reward_at,'+clock+']]'),
+            setvar('mh_corpse_paid',0), goto('CACHE_PREP'),
+        )))
     corpse_rule = actions(
         clear, nav_off, 'SetOpt {EnableCombat} {False}', 'SetOpt {EnableLooting} {False}',
-        setvar('mh_corpse_paid',1), setvar('tm_cache_deadline','getunixtime[]+300'), goto('CACHE_PREP'),
+        setvar('mh_corpse_paid',1), stamp_reward, setvar('tm_cache_deadline','getunixtime[]+300'), goto('CACHE_PREP'),
         condition='Expr {getpvar[mh_tm_dig_active]==1 && getvar[mh_aun_seen]==1 && getinventorycountbytemplatetype[1004101]>getvar[tm_doubloon_before]}',
     )
     rules[rules.index(reward)] = completion_rule + corpse_rule
@@ -252,7 +264,7 @@ states['CACHE_PREP'] = states['CACHE_PREP'].replace(
     '\t\t\t\t'+clear+'\n\t\t\t\tSetOpt {EnableLooting} {False}\n\t\t\t\tSetOpt {EnableBuffing} {False}',
 ).replace(goto('CACHE_RETURN_CHECK'), '\n\t\t\t\t'.join((
     setvar('mh_status','`Holding position for the Unearthed Cache to spawn`'),
-    setvar('mh_corpse_grace','getunixtime[]+8'), goto('CACHE_SPAWN_WAIT'),
+    goto('CACHE_SPAWN_WAIT'),
 )))
 states['CACHE_SPAWN_WAIT'] = death + when(
     'getunixtime[]>=getvar[tm_cache_deadline]', 'MISSION_ERROR',
@@ -267,15 +279,22 @@ states['CACHE_SEARCH'] = re.sub(
 states['CACHE_CHOOSE'] = states['CACHE_CHOOSE'].replace(
     '\tIF: Always', actions(
         expr('setpvar[mh_tm_stat_success_encounter,getpvar[mh_tm_stat_success_encounter]+1]'),
-        goto('CACHE_FINISH'), condition='Expr {getvar[mh_corpse_paid]==1 && getunixtime[]>=getvar[mh_corpse_grace]}',
+        goto('CACHE_FINISH'), condition='Expr {getvar[mh_corpse_paid]==1 && '+reward_settled+'}',
+    )+actions(setvar('tm_cache_retry_at','getunixtime[]+1'), goto('CACHE_SEARCH'),
+        condition='Expr {getvar[mh_corpse_paid]==1}',
     )+'\tIF: Always', 1,
 )
 states['ENCOUNTER'] = states['ENCOUNTER'].replace(setvar('tm_aun_loot_active',1),
     setvar('tm_aun_loot_active',1)+'\n\t\t\t\t'+setvar('mh_aun_seen',1))
 states['ENCOUNTER_INIT'] = states['ENCOUNTER_INIT'].replace(setvar('mh_scan',0),
-    '\n\t\t\t\t'.join((setvar('mh_scan',0),setvar('mh_corpse_paid',0),setvar('mh_aun_seen',0))))
+    '\n\t\t\t\t'.join((setvar('mh_scan',0),setvar('mh_corpse_paid',0),setvar('mh_aun_seen',0),setvar('mh_reward_at',-1))))
 states['CACHE_FINISH'] = states['CACHE_FINISH'].replace(setvar('tm_map_id',0),
-    setvar('tm_map_id',0)+'\n\t\t\t\t'+setvar('mh_corpse_paid',0))
+    '\n\t\t\t\t'.join((setvar('tm_map_id',0),setvar('mh_corpse_paid',0),setvar('mh_reward_at',-1))),
+).replace('\tIF:\tAlways', '\tIF: Expr {getvar[mh_reward_at]<0 || '+reward_settled+'}')
+confirmed = setvar('tm_cache_pickups','getvar[tm_cache_pickups]+1')
+states['CACHE_CONFIRM'] = states['CACHE_CONFIRM'].replace(
+    confirmed, expr('if[getvar[tm_cache_pending_template]==1004101,setvar[mh_reward_at,'+clock+']]')+'\n\t\t\t\t'+confirmed,
+)
 
 reachable = set()
 pending = ['Default']

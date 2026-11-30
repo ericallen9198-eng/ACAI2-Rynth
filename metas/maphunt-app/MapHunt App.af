@@ -35,6 +35,9 @@ STATE: {Default} ~~ {
 				SetOpt {EnableLooting} {True}
 				DoExpr {setvar[mh_last_heading,0]}
 				DoExpr {if[testpvar[maphunt_threshold]==0,setpvar[maphunt_threshold,3]]}
+				DoExpr {if[testvar[mh_reward_clock]==0,setvar[mh_reward_clock,stopwatchcreate[]]]}
+				DoExpr {stopwatchstart[getvar[mh_reward_clock]]}
+				DoExpr {setvar[mh_reward_at,-1]}
 				SetState {HUNT_START}
 
 ~~ }
@@ -610,6 +613,7 @@ STATE: {ENCOUNTER_INIT} ~~ {
 				DoExpr {setvar[mh_scan,0]}
 				DoExpr {setvar[mh_corpse_paid,0]}
 				DoExpr {setvar[mh_aun_seen,0]}
+				DoExpr {setvar[mh_reward_at,-1]}
 				DoExpr {setvar[tm_cache_anchor,getplayercoordinates[]]}
 				DoExpr {setvar[tm_event_deadline,getunixtime[]+1800]}
 				DoExpr {setvar[tm_anchor_forced,0]}
@@ -653,6 +657,7 @@ STATE: {ENCOUNTER} ~~ {
 				SetOpt {EnableLooting} {False}
 				DoExpr {setvar[tm_aun_loot_active,0]}
 				DoExpr {setvar[tm_cache_deadline,getunixtime[]+300]}
+				DoExpr {if[getvar[mh_aun_seen]==1 && getinventorycountbytemplatetype[1004101]>getvar[tm_doubloon_before],setvar[mh_reward_at,stopwatchelapsedseconds[getvar[mh_reward_clock]]]]}
 				DoExpr {setvar[mh_corpse_paid,0]}
 				SetState {CACHE_PREP}
 	IF: Expr {getpvar[mh_tm_dig_active]==1 && getvar[mh_aun_seen]==1 && getinventorycountbytemplatetype[1004101]>getvar[tm_doubloon_before]}
@@ -662,6 +667,7 @@ STATE: {ENCOUNTER} ~~ {
 				SetOpt {EnableCombat} {False}
 				SetOpt {EnableLooting} {False}
 				DoExpr {setvar[mh_corpse_paid,1]}
+				DoExpr {setvar[mh_reward_at,stopwatchelapsedseconds[getvar[mh_reward_clock]]]}
 				DoExpr {setvar[tm_cache_deadline,getunixtime[]+300]}
 				SetState {CACHE_PREP}
 	IF:	Expr {getvar[tm_event_deadline]>0 && getunixtime[]>=getvar[tm_event_deadline]}
@@ -722,7 +728,7 @@ STATE: {CACHE_FINISH} ~~ {
 		DO: SetState {MAP_DEATH}
 	IF:	Death
 		DO:	SetState {MAP_DEATH}
-	IF:	Always
+	IF: Expr {getvar[mh_reward_at]<0 || stopwatchelapsedseconds[getvar[mh_reward_clock]]>=getvar[mh_reward_at]+5}
 		DO:	DoAll
 				DoExpr {if[getpvar[mh_pt_cache_pickup_held]==1,rasetsetting[`LootChestsMacroOff`,getpvar[mh_pt_cache_old_pickup]]]}
 				DoExpr {setpvar[mh_pt_cache_pickup_held,0]}
@@ -730,6 +736,7 @@ STATE: {CACHE_FINISH} ~~ {
 				DoExpr {setpvar[mh_tm_dig_active,0]}
 				DoExpr {setvar[tm_map_id,0]}
 				DoExpr {setvar[mh_corpse_paid,0]}
+				DoExpr {setvar[mh_reward_at,-1]}
 				DoExpr {setvar[tm_cache_probe_id,0]}
 				DoExpr {setvar[tm_cache_anchor,0]}
 				DoExpr {setvar[tm_cache_preexisting,listcreate[]]}
@@ -801,7 +808,6 @@ STATE: {CACHE_PREP} ~~ {
 				DoExpr {setvar[tm_walk_generation,0]}
 				DoExpr {setvar[tm_walk_ack,0]}
 				DoExpr {setvar[mh_status,`Holding position for the Unearthed Cache to spawn`]}
-				DoExpr {setvar[mh_corpse_grace,getunixtime[]+8]}
 				SetState {CACHE_SPAWN_WAIT}
 ~~ }
 
@@ -834,6 +840,7 @@ STATE: {CACHE_CONFIRM} ~~ {
 		DO: SetState {MAP_DEATH}
 	IF: Expr {getvar[tm_cache_sent]==1 && getinventorycountbytemplatetype[getvar[tm_cache_pending_template]]>getvar[tm_cache_before_count] && (listcount[listfilter[wobjectfindallbycontainer[wobjectgetopencontainer[]], `wobjectgetid[$1]==getvar[tm_cache_pending]`]]==0 || wobjectgetintprop[wobjectfindbyid[getvar[tm_cache_pending]],12]<getvar[tm_cache_pending_amount])}
 		DO: DoAll
+				DoExpr {if[getvar[tm_cache_pending_template]==1004101,setvar[mh_reward_at,stopwatchelapsedseconds[getvar[mh_reward_clock]]]]}
 				DoExpr {setvar[tm_cache_pickups,getvar[tm_cache_pickups]+1]}
 				DoExpr {setvar[tm_cache_stackmode,iif[listcount[listfilter[wobjectfindallbycontainer[wobjectgetopencontainer[]], `wobjectgetid[$1]==getvar[tm_cache_pending]`]]>0,0,1]]}
 				DoExpr {setpvar[mh_mm_pickup_unresolved,0]}
@@ -920,10 +927,14 @@ STATE: {CACHE_CHOOSE} ~~ {
 		DO: SetState {MISSION_ERROR}
 	IF: Expr {listcount[getvar[tm_cache_candidates]]>0}
 		DO: SetState {CACHE_TRY_NEXT}
-	IF: Expr {getvar[mh_corpse_paid]==1 && getunixtime[]>=getvar[mh_corpse_grace]}
+	IF: Expr {getvar[mh_corpse_paid]==1 && stopwatchelapsedseconds[getvar[mh_reward_clock]]>=getvar[mh_reward_at]+5}
 		DO: DoAll
 				DoExpr {setpvar[mh_tm_stat_success_encounter,getpvar[mh_tm_stat_success_encounter]+1]}
 				SetState {CACHE_FINISH}
+	IF: Expr {getvar[mh_corpse_paid]==1}
+		DO: DoAll
+				DoExpr {setvar[tm_cache_retry_at,getunixtime[]+1]}
+				SetState {CACHE_SEARCH}
 	IF: Always
 		DO: DoAll
 				DoExpr {setvar[tm_cache_tried,listcreate[]]}
@@ -1166,6 +1177,7 @@ STATE: {DIGSITE_RETURN} ~~ {
 				SetOpt {EnableLooting} {False}
 				DoExpr {setvar[tm_aun_loot_active,0]}
 				DoExpr {setvar[tm_cache_deadline,getunixtime[]+300]}
+				DoExpr {if[getvar[mh_aun_seen]==1 && getinventorycountbytemplatetype[1004101]>getvar[tm_doubloon_before],setvar[mh_reward_at,stopwatchelapsedseconds[getvar[mh_reward_clock]]]]}
 				DoExpr {setvar[mh_corpse_paid,0]}
 				SetState {CACHE_PREP}
 	IF: Expr {getpvar[mh_tm_dig_active]==1 && getvar[mh_aun_seen]==1 && getinventorycountbytemplatetype[1004101]>getvar[tm_doubloon_before]}
@@ -1175,6 +1187,7 @@ STATE: {DIGSITE_RETURN} ~~ {
 				SetOpt {EnableCombat} {False}
 				SetOpt {EnableLooting} {False}
 				DoExpr {setvar[mh_corpse_paid,1]}
+				DoExpr {setvar[mh_reward_at,stopwatchelapsedseconds[getvar[mh_reward_clock]]]}
 				DoExpr {setvar[tm_cache_deadline,getunixtime[]+300]}
 				SetState {CACHE_PREP}
 	IF: Expr {getcharvital_current[1]>0 && getvar[mh_recovery_busy]==0 && getvar[tm_event_deadline]>0 && getunixtime[]>=getvar[tm_event_deadline]}
@@ -1207,6 +1220,7 @@ STATE: {DIGSITE_FORCE_RETURN} ~~ {
 				SetOpt {EnableLooting} {False}
 				DoExpr {setvar[tm_aun_loot_active,0]}
 				DoExpr {setvar[tm_cache_deadline,getunixtime[]+300]}
+				DoExpr {if[getvar[mh_aun_seen]==1 && getinventorycountbytemplatetype[1004101]>getvar[tm_doubloon_before],setvar[mh_reward_at,stopwatchelapsedseconds[getvar[mh_reward_clock]]]]}
 				DoExpr {setvar[mh_corpse_paid,0]}
 				SetState {CACHE_PREP}
 	IF: Expr {getpvar[mh_tm_dig_active]==1 && getvar[mh_aun_seen]==1 && getinventorycountbytemplatetype[1004101]>getvar[tm_doubloon_before]}
@@ -1216,6 +1230,7 @@ STATE: {DIGSITE_FORCE_RETURN} ~~ {
 				SetOpt {EnableCombat} {False}
 				SetOpt {EnableLooting} {False}
 				DoExpr {setvar[mh_corpse_paid,1]}
+				DoExpr {setvar[mh_reward_at,stopwatchelapsedseconds[getvar[mh_reward_clock]]]}
 				DoExpr {setvar[tm_cache_deadline,getunixtime[]+300]}
 				SetState {CACHE_PREP}
 	IF: Expr {getcharvital_current[1]>0 && getvar[mh_recovery_busy]==0 && getvar[tm_event_deadline]>0 && getunixtime[]>=getvar[tm_event_deadline]}
@@ -1244,6 +1259,7 @@ STATE: {DIGSITE_RETURN_WAIT} ~~ {
 				SetOpt {EnableLooting} {False}
 				DoExpr {setvar[tm_aun_loot_active,0]}
 				DoExpr {setvar[tm_cache_deadline,getunixtime[]+300]}
+				DoExpr {if[getvar[mh_aun_seen]==1 && getinventorycountbytemplatetype[1004101]>getvar[tm_doubloon_before],setvar[mh_reward_at,stopwatchelapsedseconds[getvar[mh_reward_clock]]]]}
 				DoExpr {setvar[mh_corpse_paid,0]}
 				SetState {CACHE_PREP}
 	IF: Expr {getpvar[mh_tm_dig_active]==1 && getvar[mh_aun_seen]==1 && getinventorycountbytemplatetype[1004101]>getvar[tm_doubloon_before]}
@@ -1253,6 +1269,7 @@ STATE: {DIGSITE_RETURN_WAIT} ~~ {
 				SetOpt {EnableCombat} {False}
 				SetOpt {EnableLooting} {False}
 				DoExpr {setvar[mh_corpse_paid,1]}
+				DoExpr {setvar[mh_reward_at,stopwatchelapsedseconds[getvar[mh_reward_clock]]]}
 				DoExpr {setvar[tm_cache_deadline,getunixtime[]+300]}
 				SetState {CACHE_PREP}
 	IF: Expr {getcharvital_current[1]>0 && getvar[mh_recovery_busy]==0 && getvar[tm_event_deadline]>0 && getunixtime[]>=getvar[tm_event_deadline]}
@@ -1289,6 +1306,7 @@ STATE: {DIGSITE_RETURN_COMBAT} ~~ {
 				SetOpt {EnableLooting} {False}
 				DoExpr {setvar[tm_aun_loot_active,0]}
 				DoExpr {setvar[tm_cache_deadline,getunixtime[]+300]}
+				DoExpr {if[getvar[mh_aun_seen]==1 && getinventorycountbytemplatetype[1004101]>getvar[tm_doubloon_before],setvar[mh_reward_at,stopwatchelapsedseconds[getvar[mh_reward_clock]]]]}
 				DoExpr {setvar[mh_corpse_paid,0]}
 				SetState {CACHE_PREP}
 	IF: Expr {getpvar[mh_tm_dig_active]==1 && getvar[mh_aun_seen]==1 && getinventorycountbytemplatetype[1004101]>getvar[tm_doubloon_before]}
@@ -1298,6 +1316,7 @@ STATE: {DIGSITE_RETURN_COMBAT} ~~ {
 				SetOpt {EnableCombat} {False}
 				SetOpt {EnableLooting} {False}
 				DoExpr {setvar[mh_corpse_paid,1]}
+				DoExpr {setvar[mh_reward_at,stopwatchelapsedseconds[getvar[mh_reward_clock]]]}
 				DoExpr {setvar[tm_cache_deadline,getunixtime[]+300]}
 				SetState {CACHE_PREP}
 	IF: Expr {getcharvital_current[1]>0 && getvar[mh_recovery_busy]==0 && getvar[tm_event_deadline]>0 && getunixtime[]>=getvar[tm_event_deadline]}
@@ -1329,6 +1348,7 @@ STATE: {DIGSITE_RETURN_RETRY} ~~ {
 				SetOpt {EnableLooting} {False}
 				DoExpr {setvar[tm_aun_loot_active,0]}
 				DoExpr {setvar[tm_cache_deadline,getunixtime[]+300]}
+				DoExpr {if[getvar[mh_aun_seen]==1 && getinventorycountbytemplatetype[1004101]>getvar[tm_doubloon_before],setvar[mh_reward_at,stopwatchelapsedseconds[getvar[mh_reward_clock]]]]}
 				DoExpr {setvar[mh_corpse_paid,0]}
 				SetState {CACHE_PREP}
 	IF: Expr {getpvar[mh_tm_dig_active]==1 && getvar[mh_aun_seen]==1 && getinventorycountbytemplatetype[1004101]>getvar[tm_doubloon_before]}
@@ -1338,6 +1358,7 @@ STATE: {DIGSITE_RETURN_RETRY} ~~ {
 				SetOpt {EnableCombat} {False}
 				SetOpt {EnableLooting} {False}
 				DoExpr {setvar[mh_corpse_paid,1]}
+				DoExpr {setvar[mh_reward_at,stopwatchelapsedseconds[getvar[mh_reward_clock]]]}
 				DoExpr {setvar[tm_cache_deadline,getunixtime[]+300]}
 				SetState {CACHE_PREP}
 	IF: Expr {getcharvital_current[1]>0 && getvar[mh_recovery_busy]==0 && getvar[tm_event_deadline]>0 && getunixtime[]>=getvar[tm_event_deadline]}
@@ -1362,6 +1383,7 @@ STATE: {DIGSITE_RETURN_DONE} ~~ {
 				SetOpt {EnableLooting} {False}
 				DoExpr {setvar[tm_aun_loot_active,0]}
 				DoExpr {setvar[tm_cache_deadline,getunixtime[]+300]}
+				DoExpr {if[getvar[mh_aun_seen]==1 && getinventorycountbytemplatetype[1004101]>getvar[tm_doubloon_before],setvar[mh_reward_at,stopwatchelapsedseconds[getvar[mh_reward_clock]]]]}
 				DoExpr {setvar[mh_corpse_paid,0]}
 				SetState {CACHE_PREP}
 	IF: Expr {getpvar[mh_tm_dig_active]==1 && getvar[mh_aun_seen]==1 && getinventorycountbytemplatetype[1004101]>getvar[tm_doubloon_before]}
@@ -1371,6 +1393,7 @@ STATE: {DIGSITE_RETURN_DONE} ~~ {
 				SetOpt {EnableCombat} {False}
 				SetOpt {EnableLooting} {False}
 				DoExpr {setvar[mh_corpse_paid,1]}
+				DoExpr {setvar[mh_reward_at,stopwatchelapsedseconds[getvar[mh_reward_clock]]]}
 				DoExpr {setvar[tm_cache_deadline,getunixtime[]+300]}
 				SetState {CACHE_PREP}
 	IF: Expr {getcharvital_current[1]>0 && getvar[mh_recovery_busy]==0 && getvar[tm_event_deadline]>0 && getunixtime[]>=getvar[tm_event_deadline]}
