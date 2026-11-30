@@ -5,7 +5,7 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
 {
     public const string MetaName="MapHunt App";
     private string startup="";
-    private bool blocked;
+    private bool blocked,recovering;
     private double deadline,nextCheckpoint;
     private long lastWalk=long.MinValue;
     private (long Token,double At)? direct;
@@ -36,7 +36,8 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
     {
         if(startup.Length>0)return;
         blocked=false;
-        if(Num("maraemissionapi[]")<6){blocked=true;Notice("Compatibility support required","This app needs the documented mission API 6 support. RynthAi has not been changed.");return;}
+        if(!bot.Supported){blocked=true;Notice("RynthAi interfaces unavailable","MapHunt needs the stock RynthAi Script and RynthNav interfaces.");return;}
+        if(bot.RecoveryBusy(time)){Notice("Waiting for recovery","Resume once RynthAi finishes corpse recovery.");return;}
         if(automatic&&bot.Running&&!Owns){blocked=true;Notice("Resume available","Another macro is running. Press Start / Resume when you are ready.");return;}
         prepareMeta(); // install only this app's AF before stopping anything, so a bad path cannot interrupt a run
         profile.Active=true;save();Cleanup();Set("mh_schema",0);Set("mh_heartbeat",0);ApplyPreferences();
@@ -50,13 +51,14 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
     public void Review(double time)
     {
         if(!Owns)return;
-        bot.Evaluate("setpvar[mh_mm_pickup_unresolved,0]");profile.Event=null;save();Begin(time);
+        profile.PendingPickup=null;profile.Event=null;save();bot.Evaluate("setpvar[mh_mm_pickup_unresolved,0]");Begin(time);
     }
     private void ClearMotion(){bot.Command("/ub clearmotion");direct=null;}
     public void Cleanup()
     {
+        bot.FinishMeshWalk();
         if(!Owns)return;
-        ClearMotion();bot.Evaluate("maraenavrestore[]");
+        ClearMotion();bot.Evaluate("rasetsetting[EnableNavigation,0]");
         bot.Evaluate("if[getpvar[mh_pt_cache_pickup_held]==1,rasetsetting[`LootChestsMacroOff`,getpvar[mh_pt_cache_old_pickup]]]");bot.Evaluate("setpvar[mh_pt_cache_pickup_held,0]");
         bot.Evaluate("if[getpvar[mh_clear_held]==1,rasetsetting[MonsterRange,getpvar[mh_clear_old_range]]]");
         bot.Evaluate("setpvar[mh_clear_held,0]");
@@ -64,6 +66,7 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
     public void Tick(double time)
     {
         if(blocked)return;
+        recovering=bot.RecoveryBusy(time);
         if(startup.Length>0)
         {
             if(time>deadline)
@@ -73,18 +76,22 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
             }
             else if(startup=="load"&&Owns&&!bot.Running)
             {
+                Set("mh_recovery_busy",recovering?1:0);
+                if(profile.PendingPickup!=null)bot.Evaluate("setpvar[mh_mm_pickup_unresolved,1]");
                 bot.Evaluate("vtsetsetting[EnableMeta,1]");bot.Evaluate("vtsetmetastate[Default]");bot.Command("/ra start");startup="arm";deadline=time+15;
             }
-            else if(startup=="arm"&&Owns&&bot.Running&&Num("getvar[mh_schema]")==1){startup="";RestoreEvent();}
+            else if(startup=="arm"&&Owns&&bot.Running&&Num("getvar[mh_schema]")==2){startup="";RestoreEvent();}
         }
-        if(!Owns){if(startup.Length==0)Notice(profile.Active?"Resume available":"Ready","MapHunt is not the loaded meta. Press Start / Resume to use it.");return;}
-        double utc=Num("getunixtime[]");string state=State;Set("mh_heartbeat",utc);
+        if(!Owns){bot.FinishMeshWalk();if(startup.Length==0)Notice(profile.Active?"Resume available":"Ready","MapHunt is not the loaded meta. Press Start / Resume to use it.");return;}
+        double utc=Num("getunixtime[]");string state=State;Set("mh_recovery_busy",recovering?1:0);Set("mh_heartbeat",utc);
         if(startup.Length>0)return;
+        if(state!="MAP_MESH_WAIT")bot.FinishMeshWalk();
         if(!bot.Running)
         {
             if(profile.Active){Cleanup();profile.Active=false;save();}
             Notice("Stopped","Press Start / Resume to continue.");return;
         }
+        if(!recovering&&state=="CACHE_CONFIRM"&&Num("getvar[mh_schema]")==2)HandlePickup();
         if(state=="MAP_FAILURE_LOG"&&Num("getvar[mh_failure_pending]")==1)
         {
             double id=Num("getvar[mh_failure_id]");
@@ -108,13 +115,21 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
             if(Num("ragetsetting[MonsterRange]")!=range)bot.Evaluate($"rasetsetting[MonsterRange,{range}]");
         }
         long token=(long)Num("getvar[mh_walk_token]");
-        if(token!=lastWalk&&Num("getcharvital_current[1]")>0&&Num("maraerecoverybusy[]")==0)
+        if(token!=lastWalk&&Num("getcharvital_current[1]")>0&&!recovering)
         {
             if(state=="MAP_MESH_WAIT")
             {
                 lastWalk=token;
                 double heading=Num("getvar[tm_mesh_heading]"),step=Num("getvar[tm_mesh_step]");
-                bool ok=heading>=0&&heading<360&&step>=4&&step<=180&&Num("maraemapwalk["+MapHuntGeometry.Number(heading)+","+MapHuntGeometry.Number(step)+"]")==1;
+                string? end=null;
+                if(heading>=0&&heading<360&&step>=4&&step<=180&&
+                    MapHuntGeometry.TryCoordinates(bot.Evaluate("getplayercoordinates[]"),out double ns,out double ew))
+                {
+                    double angle=heading*Math.PI/180, offset=step/240;
+                    end=bot.MeshWalk(profile.RynthAiFolder,ns+Math.Cos(angle)*offset,ew+Math.Sin(angle)*offset);
+                }
+                bool ok=MapHuntGeometry.TryCoordinates(end,out _,out _);
+                if(ok)bot.Evaluate("setvar[tm_walk_target,`"+end+"`]");
                 Set("tm_walk_ack",ok?1:-1);
             }
             else if(state=="DIRECT_WAIT")
@@ -130,7 +145,7 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
         }
         if(direct is { } d)
         {
-            if(state!="DIRECT_WAIT")ClearMotion();
+            if(state!="DIRECT_WAIT"||recovering)ClearMotion();
             else if(time>=d.At){bot.Command("/ub setmotion Forward 1");Set("tm_walk_ack",1);direct=null;}
         }
         if(profile.Active&&time>=nextCheckpoint)
@@ -139,7 +154,7 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
             string anchor=bot.Evaluate("getvar[tm_cache_anchor]");
             profile.Event=Num("getpvar[mh_tm_dig_active]")==1&&MapHuntGeometry.TryCoordinates(anchor,out _,out _)?new(anchor,Num("getvar[tm_event_deadline]"),Num("getvar[tm_doubloon_before]"),state):null;save();
         }
-        bool review=Num("getpvar[mh_mm_pickup_unresolved]")==1;
+        bool review=profile.PendingPickup!=null||Num("getpvar[mh_mm_pickup_unresolved]")==1;
         var current=new MapHuntPreferences(Num("getpvar[meshnav]")==1,(int)Num("getpvar[maphunt_close]"),(int)Num("getpvar[maphunt_far]"),(int)Num("getpvar[maphunt_threshold]")).Validated();
         if(current!=profile.Preferences){profile.Preferences=current;save();}
         Publish(Phase(state,review),bot.Evaluate("getvar[mh_status]"),state,true,review);
@@ -149,13 +164,46 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
         string target=bot.Evaluate("getvar[tm_walk_target]");
         (double NS,double EW)? goal=MapHuntGeometry.TryCoordinates(target,out double ns,out double ew)?(ns,ew):null;
         if(state=="CACHE_APPROACH_WAIT")goal=MapHuntGeometry.Approach(target,bot.Evaluate("getplayercoordinates[]"));
-        bool ok=goal.HasValue&&Num("maraenavsave[]")==1&&bot.GoTo(goal.Value.NS,goal.Value.EW)&&Num("maraenavmark[]")==1;
+        bool ok=goal.HasValue&&bot.GoTo(goal.Value.NS,goal.Value.EW);
         Set("tm_walk_ack",ok?1:-1);
+    }
+    private double Inventory(uint template)=>Num($"getinventorycountbytemplatetype[{template}]");
+    private void HandlePickup()
+    {
+        uint item=(uint)Num("getvar[tm_cache_pending]");
+        if(profile.PendingPickup is { } pending)
+        {
+            if(item!=pending.Item||Inventory(pending.Template)<=pending.InventoryBefore||!bot.SourceChanged(pending))return;
+            Set("tm_cache_sent",1);
+            profile.PendingPickup=null;
+            save();
+            return;
+        }
+        if(Num("getvar[tm_cache_sent]")!=-1)return;
+        uint container=(uint)Num("getvar[tm_cache_id]");
+        uint template=(uint)Num("getvar[tm_cache_pending_template]");
+        if(item==0||container==0||template==0||bot.OpenContainer!=container||!bot.IsCache(container)||
+            !bot.Contains(container,item)||bot.Template(item)!=template||
+            (template!=1004101&&Num($"wobjectgetobjectclass[wobjectfindbyid[{item}]]")!=15)||
+            Num("getpvar[mh_mm_pickup_unresolved]")!=1||item!=Num("getpvar[mh_mm_pickup_item]")||
+            container!=Num("getpvar[mh_mm_pickup_container]"))
+        {
+            Set("tm_cache_sent",0);
+            return;
+        }
+        double before=Inventory(template);
+        Set("tm_cache_before_count",before);
+        profile.PendingPickup=new(container,item,template,Math.Max(1,(int)Num("getvar[tm_cache_pending_amount]")),before);
+        save();
+        if(bot.MoveCurrency(item))return;
+        profile.PendingPickup=null;
+        save();
+        Set("tm_cache_sent",0);
     }
     private void RestoreEvent()
     {
         var e=profile.Event;
-        if(e==null||e.Deadline<=Num("getunixtime[]")||Num("getcharvital_current[1]")<=0||Num("maraerecoverybusy[]")!=0||Num("getpvar[mh_mm_pickup_unresolved]")!=0||!MapHuntGeometry.TryCoordinates(e.Anchor,out _,out _))return;
+        if(e==null||e.Deadline<=Num("getunixtime[]")||Num("getcharvital_current[1]")<=0||recovering||Num("getpvar[mh_mm_pickup_unresolved]")!=0||!MapHuntGeometry.TryCoordinates(e.Anchor,out _,out _))return;
         if(Num("coordinatedistanceflat[getplayercoordinates[],`"+e.Anchor+"`]")>55)return;
         bot.Evaluate("setvar[tm_cache_anchor,`"+e.Anchor+"`]");Set("tm_event_deadline",e.Deadline);Set("tm_doubloon_before",e.Doubloons);
         bot.Evaluate("setpvar[mh_tm_dig_active,1]");Set("tm_anchor_forced",0);Set("tm_anchor_retry_at",0);Set("tm_anchor_failures",0);Set("tm_aun_loot_active",0);

@@ -13,11 +13,10 @@ try {
  dotnet publish src/ACAI2.Rynth.MapHunt.Plugin/ACAI2.Rynth.MapHunt.Plugin.csproj -c Release --no-self-contained -o $Output
  if($LASTEXITCODE){throw 'MapHunt app publish failed.'}
  Remove-Item (Join-Path $Output 'cimgui.dll') -Force -ErrorAction SilentlyContinue
+ if(Test-Path (Join-Path $Output 'Compatibility')){throw 'Publish to a clean folder so obsolete compatibility files are excluded.'}
  Copy-Item docs/MAPHUNT-APP-SETUP.md $Output
  Copy-Item external/RynthCore/LICENSE (Join-Path $Output 'RynthCore-LICENSE.txt')
  Copy-Item THIRD-PARTY-NOTICES.md $Output
  Copy-Item THIRD-PARTY-NOTICES $Output -Recurse -Force
- New-Item -ItemType Directory (Join-Path $Output 'Compatibility') -Force|Out-Null
- Copy-Item metas/maphunt-app/Compatibility/* (Join-Path $Output 'Compatibility') -Force
  Write-Host "MapHunt app package: $Output"
 } finally {Pop-Location}

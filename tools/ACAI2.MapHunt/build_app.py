@@ -28,7 +28,7 @@ death = rule('Death', goto('MAP_DEATH'))
 always = lambda name: rule('Always', goto(name))
 clear = 'Chat {/ub clearmotion}'
 nav_off = 'SetOpt {EnableNav} {False}'
-ready = 'getcharvital_current[1]>0 && maraerecoverybusy[]==0'
+ready = 'getcharvital_current[1]>0 && getvar[mh_recovery_busy]==0'
 healthy = 'getcharvital_current[1]*100>=getcharvital_buffedmax[1]*85'
 low = 'getcharvital_current[1]*100<=getcharvital_buffedmax[1]*75'
 maps = 'listfilter[wobjectfindallinventorybytemplatetype[1004100],isfalse[listcontains[getvar[pt_skipped],wobjectgetid[$1]]]]'
@@ -189,6 +189,16 @@ states['STEP_DONE'] = states['STEP_DONE'].replace(goto('MAP_RESUME'), goto('MAP_
 states['MAP_MESH_WAIT'] = states['MAP_MESH_WAIT'].replace(goto('MAP_RESUME'), goto('MAP_STEP_RESUME'))
 states['MAP_STEP_RESUME'] = death + actions(setvar('mh_clear_tried', 0), goto('MAP_RESUME'))
 
+# The standalone app services movement and durable currency requests on its pump.
+states['INVENTORY_REVIEW'] = states['INVENTORY_REVIEW'].replace('setvar[mh_schema,1]','setvar[mh_schema,2]')
+states['Default'] = re.sub(r'^\tIF: Expr \{maraemissionapi\[\]<6\}\n\t\tDO: SetState \{SUPPORT_REQUIRED\}\n', '', states['Default'], flags=re.M).replace('setvar[mh_schema,1]','setvar[mh_schema,2]')
+for name, body in states.items():
+    states[name] = re.sub(r'^\s*DoExpr \{maraenavrestore\[\]\}\n', '\n', body, flags=re.M).replace(
+        'maraerecoverybusy[]', 'getvar[mh_recovery_busy]',
+    ).replace('setvar[tm_cache_sent,maraecachepickup[wobjectfindbyid[getvar[tm_cache_pending]]]]',
+              'setvar[tm_cache_sent,-1]')
+# Do not let generic AF observations confirm a move until the pump has checked
+# the original item and the inventory delta against its durable checkpoint.
 reachable = set()
 pending = ['Default']
 while pending:

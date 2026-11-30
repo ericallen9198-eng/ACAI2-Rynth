@@ -1,6 +1,4 @@
 STATE: {Default} ~~ {
-	IF: Expr {maraemissionapi[]<6}
-		DO: SetState {SUPPORT_REQUIRED}
 	IF: Expr {getpvar[mh_clear_held]==1}
 		DO: DoAll
 				DoExpr {if[getpvar[mh_clear_held]==1,rasetsetting[MonsterRange,getpvar[mh_clear_old_range]]]}
@@ -11,8 +9,8 @@ STATE: {Default} ~~ {
 		DO: DoAll
 				DoExpr {if[getpvar[mh_pt_cache_pickup_held]==1,rasetsetting[`LootChestsMacroOff`,getpvar[mh_pt_cache_old_pickup]]]}
 				DoExpr {setpvar[mh_pt_cache_pickup_held,0]}
-				DoExpr {maraenavrestore[]}
-				DoExpr {setvar[mh_schema,1]}
+
+				DoExpr {setvar[mh_schema,2]}
 				DoExpr {if[testpvar[meshnav]==0,setpvar[meshnav,0]]}
 				DoExpr {if[testpvar[maphunt_close]==0,setpvar[maphunt_close,30]]}
 				DoExpr {if[testpvar[maphunt_far]==0,setpvar[maphunt_far,130]]}
@@ -48,7 +46,7 @@ STATE: {MAP_DEATH} ~~ {
 				DoExpr {if[getpvar[mh_clear_held]==1,rasetsetting[MonsterRange,getpvar[mh_clear_old_range]]]}
 				DoExpr {setpvar[mh_clear_held,0]}
 				Chat {/ub clearmotion}
-				DoExpr {maraenavrestore[]}
+
 				DoExpr {if[getpvar[mh_pt_cache_pickup_held]==1,rasetsetting[`LootChestsMacroOff`,getpvar[mh_pt_cache_old_pickup]]]}
 				DoExpr {setpvar[mh_pt_cache_pickup_held,0]}
 				Chat {/ub clearmotion}
@@ -68,7 +66,7 @@ STATE: {MAP_RETURN} ~~ {
 		DO: DoAll
 				Chat {/ub clearmotion}
 				SetOpt {EnableNav} {False}
-				DoExpr {maraenavrestore[]}
+
 				DoExpr {setvar[mh_scan,0]}
 				SetState {MAP_BATCH}
 ~~ }
@@ -450,7 +448,7 @@ STATE: {MAP_COMBAT_RESUME} ~~ {
 		DO: DoAll
 				Chat {/ub clearmotion}
 				SetOpt {EnableNav} {False}
-				DoExpr {maraenavrestore[]}
+
 				DoExpr {setvar[mh_clear_anchor,getplayercoordinates[]]}
 				DoExpr {setpvar[mh_clear_old_range,ragetsetting[MonsterRange]]}
 				DoExpr {setpvar[mh_clear_held,1]}
@@ -662,9 +660,9 @@ STATE: {ENCOUNTER} ~~ {
 		DO:	DoAll
 				DoExpr {setpvar[mh_tm_stat_timeout_encounter,getpvar[mh_tm_stat_timeout_encounter]+1]}
 				SetState {ENCOUNTER_TIMEOUT}
-	IF: Expr {getpvar[mh_tm_dig_active]==1 && getvar[tm_cache_anchor]!=0 && coordinatedistanceflat[getplayercoordinates[],getvar[tm_cache_anchor]]>=55 && getcharvital_current[1]>0 && maraerecoverybusy[]==0}
+	IF: Expr {getpvar[mh_tm_dig_active]==1 && getvar[tm_cache_anchor]!=0 && coordinatedistanceflat[getplayercoordinates[],getvar[tm_cache_anchor]]>=55 && getcharvital_current[1]>0 && getvar[mh_recovery_busy]==0}
 		DO: SetState {DIGSITE_FORCE_RETURN}
-	IF: Expr {getpvar[mh_tm_dig_active]==1 && getvar[tm_cache_anchor]!=0 && strlen[getvar[tm_cache_anchor]]>0 && coordinatedistanceflat[getplayercoordinates[],getvar[tm_cache_anchor]]>10 && ratargetcount[]==0 && getbusystate[]==0 && getvar[tm_aun_loot_active]!=1 && maraerecoverybusy[]==0 && getunixtime[]>=getvar[tm_anchor_retry_at]}
+	IF: Expr {getpvar[mh_tm_dig_active]==1 && getvar[tm_cache_anchor]!=0 && strlen[getvar[tm_cache_anchor]]>0 && coordinatedistanceflat[getplayercoordinates[],getvar[tm_cache_anchor]]>10 && ratargetcount[]==0 && getbusystate[]==0 && getvar[tm_aun_loot_active]!=1 && getvar[mh_recovery_busy]==0 && getunixtime[]>=getvar[tm_anchor_retry_at]}
 		DO: DoAll
 				DoExpr {setvar[tm_anchor_forced,0]}
 				SetState {DIGSITE_RETURN}
@@ -720,7 +718,7 @@ STATE: {CACHE_FINISH} ~~ {
 		DO:	DoAll
 				DoExpr {if[getpvar[mh_pt_cache_pickup_held]==1,rasetsetting[`LootChestsMacroOff`,getpvar[mh_pt_cache_old_pickup]]]}
 				DoExpr {setpvar[mh_pt_cache_pickup_held,0]}
-				DoExpr {maraenavrestore[]}
+
 				DoExpr {setpvar[mh_tm_dig_active,0]}
 				DoExpr {setvar[tm_map_id,0]}
 				DoExpr {setvar[tm_cache_probe_id,0]}
@@ -808,7 +806,7 @@ STATE: {CACHE_PICKUP} ~~ {
 				DoExpr {setpvar[mh_mm_pickup_unresolved,1]}
 				DoExpr {setpvar[mh_mm_pickup_item,getvar[tm_cache_pending]]}
 				DoExpr {setpvar[mh_mm_pickup_container,getvar[tm_cache_id]]}
-				DoExpr {setvar[tm_cache_sent,maraecachepickup[wobjectfindbyid[getvar[tm_cache_pending]]]]}
+				DoExpr {setvar[tm_cache_sent,-1]}
 				SetState {CACHE_CONFIRM}
 	IF: Always
 		DO: DoAll
@@ -1155,9 +1153,9 @@ STATE: {DIGSITE_RETURN} ~~ {
 				DoExpr {setvar[tm_aun_loot_active,0]}
 				DoExpr {setvar[tm_cache_deadline,getunixtime[]+300]}
 				SetState {CACHE_PREP}
-	IF: Expr {getcharvital_current[1]>0 && maraerecoverybusy[]==0 && getvar[tm_event_deadline]>0 && getunixtime[]>=getvar[tm_event_deadline]}
+	IF: Expr {getcharvital_current[1]>0 && getvar[mh_recovery_busy]==0 && getvar[tm_event_deadline]>0 && getunixtime[]>=getvar[tm_event_deadline]}
 		DO: SetState {ENCOUNTER_TIMEOUT}
-	IF: Expr {getcharvital_current[1]>0 && maraerecoverybusy[]==0}
+	IF: Expr {getcharvital_current[1]>0 && getvar[mh_recovery_busy]==0}
 		DO: DoAll
 				SetOpt {EnableNav} {False}
 				Chat {/ub clearmotion}
@@ -1191,9 +1189,9 @@ STATE: {DIGSITE_FORCE_RETURN} ~~ {
 				DoExpr {setvar[tm_aun_loot_active,0]}
 				DoExpr {setvar[tm_cache_deadline,getunixtime[]+300]}
 				SetState {CACHE_PREP}
-	IF: Expr {getcharvital_current[1]>0 && maraerecoverybusy[]==0 && getvar[tm_event_deadline]>0 && getunixtime[]>=getvar[tm_event_deadline]}
+	IF: Expr {getcharvital_current[1]>0 && getvar[mh_recovery_busy]==0 && getvar[tm_event_deadline]>0 && getunixtime[]>=getvar[tm_event_deadline]}
 		DO: SetState {ENCOUNTER_TIMEOUT}
-	IF: Expr {getcharvital_current[1]>0 && maraerecoverybusy[]==0}
+	IF: Expr {getcharvital_current[1]>0 && getvar[mh_recovery_busy]==0}
 		DO: DoAll
 				SetOpt {EnableCombat} {False}
 				DoExpr {setvar[tm_anchor_forced,1]}
@@ -1223,21 +1221,21 @@ STATE: {DIGSITE_RETURN_WAIT} ~~ {
 				DoExpr {setvar[tm_aun_loot_active,0]}
 				DoExpr {setvar[tm_cache_deadline,getunixtime[]+300]}
 				SetState {CACHE_PREP}
-	IF: Expr {getcharvital_current[1]>0 && maraerecoverybusy[]==0 && getvar[tm_event_deadline]>0 && getunixtime[]>=getvar[tm_event_deadline]}
+	IF: Expr {getcharvital_current[1]>0 && getvar[mh_recovery_busy]==0 && getvar[tm_event_deadline]>0 && getunixtime[]>=getvar[tm_event_deadline]}
 		DO: SetState {ENCOUNTER_TIMEOUT}
-	IF: Expr {getcharvital_current[1]>0 && maraerecoverybusy[]==0 && getvar[tm_anchor_forced]!=1 && ratargetcount[]>0}
+	IF: Expr {getcharvital_current[1]>0 && getvar[mh_recovery_busy]==0 && getvar[tm_anchor_forced]!=1 && ratargetcount[]>0}
 		DO: SetState {DIGSITE_RETURN_COMBAT}
-	IF: Expr {getcharvital_current[1]>0 && maraerecoverybusy[]==0 && coordinatedistanceflat[getplayercoordinates[],getvar[tm_cache_anchor]]<=3}
+	IF: Expr {getcharvital_current[1]>0 && getvar[mh_recovery_busy]==0 && coordinatedistanceflat[getplayercoordinates[],getvar[tm_cache_anchor]]<=3}
 		DO: SetState {DIGSITE_RETURN_DONE}
 	IF: All
-			Expr {getcharvital_current[1]>0 && maraerecoverybusy[]==0 && getvar[tm_walk_ack]==1 && coordinatedistanceflat[getplayercoordinates[],getvar[tm_cache_anchor]]<=10}
+			Expr {getcharvital_current[1]>0 && getvar[mh_recovery_busy]==0 && getvar[tm_walk_ack]==1 && coordinatedistanceflat[getplayercoordinates[],getvar[tm_cache_anchor]]<=10}
 			NavEmpty
 		DO: SetState {DIGSITE_RETURN_DONE}
-	IF: Expr {getcharvital_current[1]>0 && maraerecoverybusy[]==0 && getvar[tm_walk_ack]==-1}
+	IF: Expr {getcharvital_current[1]>0 && getvar[mh_recovery_busy]==0 && getvar[tm_walk_ack]==-1}
 		DO: SetState {DIGSITE_RETURN_DONE}
 	IF: All
 			SecsInStateGE 45
-			Expr {getcharvital_current[1]>0 && maraerecoverybusy[]==0}
+			Expr {getcharvital_current[1]>0 && getvar[mh_recovery_busy]==0}
 		DO: SetState {DIGSITE_RETURN_DONE}
 ~~ }
 
@@ -1263,9 +1261,9 @@ STATE: {DIGSITE_RETURN_COMBAT} ~~ {
 				DoExpr {setvar[tm_aun_loot_active,0]}
 				DoExpr {setvar[tm_cache_deadline,getunixtime[]+300]}
 				SetState {CACHE_PREP}
-	IF: Expr {getcharvital_current[1]>0 && maraerecoverybusy[]==0 && getvar[tm_event_deadline]>0 && getunixtime[]>=getvar[tm_event_deadline]}
+	IF: Expr {getcharvital_current[1]>0 && getvar[mh_recovery_busy]==0 && getvar[tm_event_deadline]>0 && getunixtime[]>=getvar[tm_event_deadline]}
 		DO: SetState {ENCOUNTER_TIMEOUT}
-	IF: Expr {getcharvital_current[1]>0 && maraerecoverybusy[]==0}
+	IF: Expr {getcharvital_current[1]>0 && getvar[mh_recovery_busy]==0}
 		DO: DoAll
 				SetOpt {EnableNav} {False}
 				Chat {/ub clearmotion}
@@ -1298,9 +1296,9 @@ STATE: {DIGSITE_RETURN_RETRY} ~~ {
 				DoExpr {setvar[tm_aun_loot_active,0]}
 				DoExpr {setvar[tm_cache_deadline,getunixtime[]+300]}
 				SetState {CACHE_PREP}
-	IF: Expr {getcharvital_current[1]>0 && maraerecoverybusy[]==0 && getvar[tm_event_deadline]>0 && getunixtime[]>=getvar[tm_event_deadline]}
+	IF: Expr {getcharvital_current[1]>0 && getvar[mh_recovery_busy]==0 && getvar[tm_event_deadline]>0 && getunixtime[]>=getvar[tm_event_deadline]}
 		DO: SetState {ENCOUNTER_TIMEOUT}
-	IF: Expr {getcharvital_current[1]>0 && maraerecoverybusy[]==0 && getunixtime[]>=getvar[tm_anchor_retry_at]}
+	IF: Expr {getcharvital_current[1]>0 && getvar[mh_recovery_busy]==0 && getunixtime[]>=getvar[tm_anchor_retry_at]}
 		DO: SetState {DIGSITE_RETURN}
 ~~ }
 
@@ -1326,9 +1324,9 @@ STATE: {DIGSITE_RETURN_DONE} ~~ {
 				DoExpr {setvar[tm_aun_loot_active,0]}
 				DoExpr {setvar[tm_cache_deadline,getunixtime[]+300]}
 				SetState {CACHE_PREP}
-	IF: Expr {getcharvital_current[1]>0 && maraerecoverybusy[]==0 && getvar[tm_event_deadline]>0 && getunixtime[]>=getvar[tm_event_deadline]}
+	IF: Expr {getcharvital_current[1]>0 && getvar[mh_recovery_busy]==0 && getvar[tm_event_deadline]>0 && getunixtime[]>=getvar[tm_event_deadline]}
 		DO: SetState {ENCOUNTER_TIMEOUT}
-	IF: Expr {getcharvital_current[1]>0 && maraerecoverybusy[]==0 && getvar[tm_anchor_forced]==1 && coordinatedistanceflat[getplayercoordinates[],getvar[tm_cache_anchor]]>10}
+	IF: Expr {getcharvital_current[1]>0 && getvar[mh_recovery_busy]==0 && getvar[tm_anchor_forced]==1 && coordinatedistanceflat[getplayercoordinates[],getvar[tm_cache_anchor]]>10}
 		DO: DoAll
 				SetOpt {EnableNav} {False}
 				Chat {/ub clearmotion}
@@ -1336,7 +1334,7 @@ STATE: {DIGSITE_RETURN_DONE} ~~ {
 				DoExpr {setvar[tm_anchor_retry_at,getunixtime[]+iif[getvar[tm_anchor_failures]>=3,60,15]]}
 				DoExpr {setvar[mh_status,`Digsite return path not confirmed; retrying with combat yielded to navigation`]}
 				SetState {DIGSITE_RETURN_RETRY}
-	IF: Expr {getcharvital_current[1]>0 && maraerecoverybusy[]==0}
+	IF: Expr {getcharvital_current[1]>0 && getvar[mh_recovery_busy]==0}
 		DO: DoAll
 				SetOpt {EnableNav} {False}
 				Chat {/ub clearmotion}
@@ -1352,10 +1350,10 @@ STATE: {DIGSITE_RETURN_DONE} ~~ {
 STATE: {INVENTORY_REVIEW} ~~ {
 	IF: Always
 		DO: DoAll
-				DoExpr {setvar[mh_schema,1]}
+				DoExpr {setvar[mh_schema,2]}
 				DoExpr {if[getpvar[mh_pt_cache_pickup_held]==1,rasetsetting[`LootChestsMacroOff`,getpvar[mh_pt_cache_old_pickup]]]}
 				DoExpr {setpvar[mh_pt_cache_pickup_held,0]}
-				DoExpr {maraenavrestore[]}
+
 				Chat {/ub clearmotion}
 				SetOpt {EnableNav} {False}
 				SetOpt {EnableCombat} {True}
@@ -1372,7 +1370,7 @@ STATE: {RECOVERY_CLEANUP} ~~ {
 		DO: DoAll
 				DoExpr {if[getpvar[mh_pt_cache_pickup_held]==1,rasetsetting[`LootChestsMacroOff`,getpvar[mh_pt_cache_old_pickup]]]}
 				DoExpr {setpvar[mh_pt_cache_pickup_held,0]}
-				DoExpr {maraenavrestore[]}
+
 				Chat {/ub clearmotion}
 				SetOpt {EnableNav} {False}
 				SetOpt {EnableCombat} {True}
@@ -1395,18 +1393,8 @@ STATE: {RECOVERY_WAIT} ~~ {
 		DO: SetState {MAP_DEATH}
 	IF: All
 			SecsInStateGE 10
-			Expr {getcharvital_current[1]>0 && maraerecoverybusy[]==0}
+			Expr {getcharvital_current[1]>0 && getvar[mh_recovery_busy]==0}
 		DO: SetState {HUNT_START}
-
-~~ }
-
-STATE: {SUPPORT_REQUIRED} ~~ {
-	IF: Always
-		DO: DoAll
-				Chat {/ub clearmotion}
-				SetOpt {EnableNav} {False}
-				DoExpr {echo[`MapHunt needs the documented compatibility support (maraemissionapi >= 6). No map action was issued.`]}
-				SetState {HOLD}
 
 ~~ }
 
@@ -1485,7 +1473,7 @@ STATE: {STEP_DONE} ~~ {
 STATE: {DEATH_WAIT} ~~ {
 	IF: All
 			SecsInStateGE 6
-			Expr {getcharvital_current[1]>0 && maraerecoverybusy[]==0}
+			Expr {getcharvital_current[1]>0 && getvar[mh_recovery_busy]==0}
 		DO: SetState {DEATH_READY}
 
 ~~ }
@@ -1511,7 +1499,7 @@ STATE: {HOLD} ~~ {
 STATE: {HUNT_START} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
-	IF: Expr {isfalse[getcharvital_current[1]>0 && maraerecoverybusy[]==0]}
+	IF: Expr {isfalse[getcharvital_current[1]>0 && getvar[mh_recovery_busy]==0]}
 		DO: SetState {HUNT_WAIT_RECOVERY}
 	IF: Expr {getvar[mh_heartbeat]>0 && getunixtime[]-getvar[mh_heartbeat]<=3}
 		DO: DoAll
@@ -1530,7 +1518,7 @@ STATE: {HUNT_START} ~~ {
 ~~ }
 
 STATE: {HUNT_WAIT_RECOVERY} ~~ {
-	IF: Expr {getcharvital_current[1]>0 && maraerecoverybusy[]==0}
+	IF: Expr {getcharvital_current[1]>0 && getvar[mh_recovery_busy]==0}
 		DO: SetState {HUNT_START}
 ~~ }
 
@@ -1560,7 +1548,7 @@ STATE: {HUNT_COUNT} ~~ {
 		DO: SetState {MAP_DEATH}
 	IF: ChatMatch {^\[RynthAi\] Outdoor hunt off \(.*\)\.}
 		DO: SetState {HUNT_UNCONFIRMED}
-	IF: Expr {getcharvital_current[1]>0 && maraerecoverybusy[]==0 && getcharvital_current[1]*100>=getcharvital_buffedmax[1]*85 && getunixtime[]>=getvar[tm_map_gate_until] && listcount[listfilter[wobjectfindallinventorybytemplatetype[1004100],isfalse[listcontains[getvar[pt_skipped],wobjectgetid[$1]]]]]>=getpvar[maphunt_threshold]}
+	IF: Expr {getcharvital_current[1]>0 && getvar[mh_recovery_busy]==0 && getcharvital_current[1]*100>=getcharvital_buffedmax[1]*85 && getunixtime[]>=getvar[tm_map_gate_until] && listcount[listfilter[wobjectfindallinventorybytemplatetype[1004100],isfalse[listcontains[getvar[pt_skipped],wobjectgetid[$1]]]]]>=getpvar[maphunt_threshold]}
 		DO: DoAll
 				SetState {HUNT_STOP}
 ~~ }
@@ -1772,7 +1760,7 @@ STATE: {MAP_SNAG} ~~ {
 		DO: DoAll
 				Chat {/ub clearmotion}
 				SetOpt {EnableNav} {False}
-				DoExpr {maraenavrestore[]}
+
 				DoExpr {if[getvar[mh_detour]==0,setvar[mh_snag_pos,getplayercoordinates[]]]}
 				SetState {MAP_DETOUR}
 ~~ }

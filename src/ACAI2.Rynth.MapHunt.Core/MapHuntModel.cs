@@ -9,11 +9,22 @@ public interface IMapHuntBot
     bool Running {get;}
     void Command(string command);
     bool GoTo(double north,double east);
+    bool Supported {get;}
+    bool RecoveryBusy(double time);
+    void FinishMeshWalk();
+    string? MeshWalk(string folder,double north,double east);
+    uint OpenContainer {get;}
+    uint Template(uint item);
+    bool IsCache(uint container);
+    bool Contains(uint container,uint item);
+    bool SourceChanged(MapHuntPickup pickup);
+    bool MoveCurrency(uint item);
 }
 public sealed record MapHuntPreferences(bool Mesh=false,int Close=30,int Far=130,int Threshold=3)
 {
     public MapHuntPreferences Validated()=>this with {Close=Math.Clamp(Close,10,60),Far=Math.Clamp(Far,60,180),Threshold=Math.Clamp(Threshold,1,100)};
 }
+public sealed record MapHuntPickup(uint Container,uint Item,uint Template,int Amount,double InventoryBefore);
 public sealed record MapHuntEvent(string Anchor,double Deadline,double Doubloons,string State);
 public sealed class MapHuntProfile
 {
@@ -21,6 +32,7 @@ public sealed class MapHuntProfile
     public string Server {get;set;}="";
     public string Character {get;set;}="";
     public MapHuntPreferences Preferences {get;set;}=new();
+    public MapHuntPickup? PendingPickup {get;set;}
     public bool Active {get;set;}
     public MapHuntEvent? Event {get;set;}
     public bool Visible {get;set;}=true;
@@ -33,6 +45,7 @@ public sealed class MapHuntProfile
         Preferences=(Preferences??new()).Validated();
         if(RynthAiFolder==null||RynthAiFolder.Length>1024)throw new InvalidDataException("Invalid RynthAi folder");
         if(!float.IsFinite(X)||X<0)X=260;if(!float.IsFinite(Y)||Y<0)Y=120;
+        if(PendingPickup is { } p&&(p.Container==0||p.Item==0||p.Template==0||p.Amount<1||!double.IsFinite(p.InventoryBefore)||p.InventoryBefore<0))throw new InvalidDataException("Invalid currency checkpoint");
         if(Event!=null&&(!MapHuntGeometry.TryCoordinates(Event.Anchor,out _,out _)||!double.IsFinite(Event.Deadline)||!double.IsFinite(Event.Doubloons)||Event.Doubloons<0||Event.State.Length>64))throw new InvalidDataException("Invalid encounter checkpoint");
     }
     public static MapHuntProfile Load(string path,string server,string character)
@@ -64,5 +77,5 @@ public static class MapHuntGeometry
 }
 public sealed record MapHuntView(string Phase,string Detail,string State,bool Running,bool Review,MapHuntPreferences Preferences)
 {
-    public static MapHuntView Idle {get;}=new("Ready","Choose your route and press Start / Resume.","",false,false,new());
+    public static MapHuntView Idle {get;}=new("Ready","Press Start / Resume to use Rynth Outdoor Hunt.","",false,false,new());
 }

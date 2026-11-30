@@ -10,18 +10,19 @@ namespace ACAI2.Rynth.MapHunt.Plugin;
 
 public sealed class MapHuntPlugin:RynthPluginBase
 {
-    public const string Version="0.2.1";
+    public const string Version="0.3.0";
     internal static readonly ToolbarWindow Toolbar=new("maphunt","MapHunt","\uEDE2",430,415);
     private readonly ToolbarVisibility toolbar=new(Toolbar);
     public override uint MinimumApiVersion=>92;
     private sealed record Request(long Epoch,string Command,MapHuntPreferences? Preferences=null,bool Visible=true,float X=0,float Y=0,string Folder="");
     private readonly ConcurrentQueue<Request> requests=new();
+    private readonly ConcurrentQueue<(long Epoch,string Text)> recoveryChat=new();
     private readonly MapHuntPanel panel=new();
     private MapHuntProfile? profile;
     private NativeMapHuntBot? bot;
     private MapHuntController? controller;
     private MapHuntView view=MapHuntView.Idle;
-    private string character="Waiting for login",notice="Log into DreamWeave. RynthAi and mission API 6 support are required.",path="";
+    private string character="Waiting for login",notice="Log into DreamWeave with RynthAi and RynthNav enabled.",path="";
     private long epoch;
     private uint player;
     private int lifecycle;
@@ -38,6 +39,14 @@ public sealed class MapHuntPlugin:RynthPluginBase
         string s=(text??"").Trim();const string prefix="/acai2maphunt";
         if(!s.Equals(prefix,StringComparison.OrdinalIgnoreCase)&&!s.StartsWith(prefix+" ",StringComparison.OrdinalIgnoreCase))return;
         eat=1;Enqueue(s.Length>prefix.Length?s[(prefix.Length+1)..].Trim().ToLowerInvariant():"show");
+    }
+    public override void OnChatWindowText(string? text,int type,ref int eat)
+    {
+        if(text==null||text.Length>384||recoveryChat.Count>=32)return;
+        if(text.StartsWith("[RynthAi] Own corpse:",StringComparison.Ordinal)||
+            text.StartsWith("[RynthAi] Your corpse is at ",StringComparison.Ordinal)||
+            text=="You have retained all your items. You do not need to recover your corpse!")
+            recoveryChat.Enqueue((Volatile.Read(ref epoch),text));
     }
     private void Enqueue(string command)
     {if(requests.Count<32)requests.Enqueue(new(Volatile.Read(ref epoch),command));}
@@ -79,6 +88,7 @@ public sealed class MapHuntPlugin:RynthPluginBase
                 panel.Load(profile);bot=new(Host);controller=new(bot,profile,PrepareMeta,Save,line=>Host.Log("[ACAI2 MapHunt] "+line));
             }
         }
+        while(recoveryChat.TryDequeue(out var line))if(line.Epoch==epoch)bot?.ObserveRecovery(line.Text,time);
         if(controller!=null&&profileReadable&&!ready&&time>=nextStep&&Host.GetPlayerId()==player&&Host.HasIsPortaling&&!Host.IsPortaling())
         {
             try{nextStep=time+.5;controller.ImportPreferences();ready=true;notice="";if(profile?.Active==true)controller.Begin(time,automatic:true);}

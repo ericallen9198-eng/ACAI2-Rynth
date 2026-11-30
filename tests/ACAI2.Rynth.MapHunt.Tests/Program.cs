@@ -9,7 +9,7 @@ var c=new MapHuntController(bot,p,()=>prepared++,()=>saved++,log.Add);
 c.ImportPreferences();c.Begin(0);Check(bot.Commands.SequenceEqual(new[]{"/ra stop","/ra meta load MapHunt App.af"})&&prepared==1,"Start loads only the app's meta after preparing its own file");
 c.Begin(.1);Check(prepared==1&&bot.Commands.Count==2,"double-click Start cannot restart an outstanding startup");
 bot.Meta="MapHunt App";c.Tick(.5);Check(bot.State=="Default"&&bot.Commands.Last()=="/ra start","correct meta is enabled before the macro starts");
-bot.Running=true;bot.Vars["mh_schema"]="1";bot.State="HUNT";c.Tick(1);
+bot.Running=true;bot.Vars["mh_schema"]="2";bot.State="HUNT";c.Tick(1);
 Check(p.Active&&c.View.Phase=="Rynth Outdoor Hunt"&&bot.Pvars["maphunt_close"]=="30"&&bot.Pvars["maphunt_far"]=="130"&&bot.Pvars["maphunt_threshold"]=="3","default steps are exact 30 / 130 yards and active intent is saved");
 c.Preferences(new(true,1,999));Check(bot.Pvars["meshnav"]=="1"&&bot.Pvars["maphunt_close"]=="10"&&bot.Pvars["maphunt_far"]=="180","mesh and distances share pvars and enforce the configured bounds");
 bot.State="MAP_MESH_WAIT";bot.Vars["mh_walk_token"]="1";bot.Vars["tm_mesh_heading"]="90";bot.Vars["tm_mesh_step"]="130";int commands=bot.Commands.Count;
@@ -27,11 +27,25 @@ Check(log.Count==1&&log[0].Contains("Map 123")&&log[0].Contains("51.2|-84.0|0.2"
       bot.Vars["mh_failure_pending"]=="0","a terrain failure logs the ID and coordinates once before the next map");
 c.Stop();Check(!p.Active&&!bot.Running&&bot.Commands.Last()=="/ra stop","Stop clears active intent and stops the owned macro");
 Check(bot.Commands.All(s=>!s.Contains("nav load")&&!s.Contains("/lua")),"controller starts no external hunt route or Lua script");
+var lootBot=new FakeBot{Meta="MapHunt App",Running=true,State="CACHE_CONFIRM"};
+var lootProfile=Profile();
+MapHuntPickup? checkpoint=null;
+var loot=new MapHuntController(lootBot,lootProfile,()=>{},()=>checkpoint=lootProfile.PendingPickup);
+lootBot.Vars["mh_schema"]="2";lootBot.Vars["tm_cache_sent"]="-1";lootBot.Vars["tm_cache_pending"]="11";lootBot.Vars["tm_cache_id"]="10";
+lootBot.Vars["tm_cache_pending_template"]="1004101";lootBot.Vars["tm_cache_pending_amount"]="2";
+lootBot.Pvars["mh_mm_pickup_unresolved"]="1";lootBot.Pvars["mh_mm_pickup_item"]="11";lootBot.Pvars["mh_mm_pickup_container"]="10";
+lootBot.BeforeMove=()=>Check(checkpoint is {Item:11,Container:10,Amount:2},"currency move is checkpointed before native dispatch");
+loot.Tick(1);loot.Tick(2);
+Check(lootBot.Issued&&lootBot.Vars["tm_cache_sent"]=="-1","pending dispatch stays unconfirmed without advancing the meta");
+lootBot.Inventory=2;loot.Tick(3);
+Check(lootProfile.PendingPickup!=null,"inventory increase alone cannot confirm currency movement");
+lootBot.Changed=true;loot.Tick(4);
+Check(lootProfile.PendingPickup==null&&lootBot.Vars["tm_cache_sent"]=="1","original source change and inventory growth confirm the move");
 var other=new FakeBot{Meta="Other",Running=true};var old=Profile();old.Active=true;int autoPrepared=0;
 var auto=new MapHuntController(other,old,()=>autoPrepared++,()=>{});auto.Begin(0,true);auto.Tick(1);
 Check(other.Commands.Count==0&&autoPrepared==0&&auto.View.Phase=="Resume available","automatic resume never interrupts another running meta");
 var unsupported=new FakeBot{Supported=false};var no=new MapHuntController(unsupported,Profile(),()=>throw new Exception("must not install"),()=>{});no.Begin(0);no.Tick(1);
-Check(unsupported.Commands.Count==0&&no.View.Phase=="Compatibility support required","unsupported builds are explained without changing their DLL or starting actions");
+Check(unsupported.Commands.Count==0&&no.View.Phase=="RynthAi interfaces unavailable","unsupported builds are explained without changing their DLL or starting actions");
 var badFolder=new FakeBot();var install=new MapHuntController(badFolder,Profile(),()=>throw new IOException("bad path"),()=>{});
 try{install.Begin(0);}catch(IOException){}
 Check(badFolder.Commands.Count==0,"bad installation folder is detected before stopping any macro");
@@ -42,10 +56,10 @@ var blankBot=new FakeBot();var blankProfile=Profile();var blank=new MapHuntContr
 blank.Begin(0);blankBot.Meta="MapHunt App";blank.Tick(.5);blankBot.Running=true;blank.Tick(16);
 Check(blank.View.Phase=="Startup not confirmed"&&!blankBot.Running&&!blankProfile.Active,"blank/wrong workflow cannot masquerade as a running map hunt");
 var eventBot=new FakeBot();var eventProfile=Profile();eventProfile.Active=true;eventProfile.Event=new("51.1|-84.0|0.2",5000,7,"ENCOUNTER");
-var resume=new MapHuntController(eventBot,eventProfile,()=>{},()=>{});resume.Begin(0,true);eventBot.Meta="MapHunt App";resume.Tick(.5);eventBot.Running=true;eventBot.Vars["mh_schema"]="1";resume.Tick(1);
+var resume=new MapHuntController(eventBot,eventProfile,()=>{},()=>{});resume.Begin(0,true);eventBot.Meta="MapHunt App";resume.Tick(.5);eventBot.Running=true;eventBot.Vars["mh_schema"]="2";resume.Tick(1);
 Check(eventBot.State=="ENCOUNTER"&&eventBot.Vars["tm_event_deadline"]=="5000"&&eventBot.Commands.Last()=="/ra start","nearby active event resumes after reconnect without extending its deadline");
 var reviewBot=new FakeBot();reviewBot.Pvars["mh_mm_pickup_unresolved"]="1";var reviewProfile=Profile();reviewProfile.Event=eventProfile.Event;
-var review=new MapHuntController(reviewBot,reviewProfile,()=>{},()=>{});review.Begin(0);reviewBot.Meta="MapHunt App";review.Tick(.5);reviewBot.Running=true;reviewBot.Vars["mh_schema"]="1";reviewBot.State="HOLD";review.Tick(1);
+var review=new MapHuntController(reviewBot,reviewProfile,()=>{},()=>{});review.Begin(0);reviewBot.Meta="MapHunt App";review.Tick(.5);reviewBot.Running=true;reviewBot.Vars["mh_schema"]="2";reviewBot.State="HOLD";review.Tick(1);
 Check(reviewBot.State=="HOLD"&&review.View.Review&&!reviewBot.Calls.Any(s=>s.StartsWith("maraecachepickup")),"unconfirmed currency move is never replayed on reconnect");
 reviewBot.Running=false;review.Tick(2);Check(!reviewProfile.Active,"native macro Stop also clears saved run intent");
 Check(!MapHuntGeometry.TryCoordinates("1|2|0`]/quit",out _,out _)&&!MapHuntGeometry.TryCoordinates("NaN|2|0",out _,out _),"malformed checkpoint coordinates cannot become expressions");
@@ -72,8 +86,20 @@ sealed class FakeBot:IMapHuntBot
 {
  public static List<FakeBot> All=new();
  public FakeBot(){All.Add(this);}
- public string Meta="Other",State="HOLD";public bool Running{get;set;}public bool Supported=true,MeshOk=true;public int MeshRequests;
+ public string Meta="Other",State="HOLD";public bool Running{get;set;}public bool Supported{get;set;}=true;public bool MeshOk=true;public int MeshRequests;
  public Dictionary<string,string> Vars=new(),Pvars=new();public List<string> Commands=new(),Calls=new();public List<(double NS,double EW)> Goals=new();
+ public bool RecoveryBusy(double time)=>false;
+ public void FinishMeshWalk(){}
+ public string? MeshWalk(string folder,double north,double east){MeshRequests++;return MeshOk?"51.1|-84.0|0.2":null;}
+ public uint OpenContainer=>10;
+ public uint Template(uint item)=>1004101;
+ public bool IsCache(uint container)=>container==10;
+ public bool Contains(uint container,uint item)=>container==10&&item==11;
+ public bool Changed,Issued;
+ public double Inventory;
+ public Action? BeforeMove;
+ public bool SourceChanged(MapHuntPickup pickup)=>Changed;
+ public bool MoveCurrency(uint item){BeforeMove?.Invoke();Issued=true;return true;}
  public string? Setting(string n)=>null;
  public void Command(string s){Commands.Add(s);if(s=="/ra stop")Running=false;}
  public bool GoTo(double ns,double ew){Goals.Add((ns,ew));return true;}
@@ -81,7 +107,9 @@ sealed class FakeBot:IMapHuntBot
  {
   Calls.Add(s);
   if(s=="vtgetmeta[]")return Meta;if(s=="vtgetmetastate[]")return State;
-  if(s=="maraemissionapi[]")return Supported?"6":"0";
+  if(s.StartsWith("getinventorycountbytemplatetype["))return Inventory.ToString(CultureInfo.InvariantCulture);
+  if(s=="rasetsetting[EnableNavigation,0]")return "1";
+  if(s.StartsWith("setvar[tm_cache_before_count,"))return "1";
   if(s=="getunixtime[]")return "1000";
   if(s=="getcharvital_current[1]")return "100";
   if(s=="maraerecoverybusy[]")return "0";

@@ -14,7 +14,16 @@ class Sim(LegacySim):
   return super().cond(r)
  def tick(self,seconds=1):
   if getattr(self.w,'helper',True):self.w.v['mh_heartbeat']=self.w.now+seconds
-  return super().tick(seconds)
+  self.w.v['mh_recovery_busy']=int(self.w.busy)
+  result=super().tick(seconds)
+  if self.state=='CACHE_CONFIRM' and self.w.v.get('tm_cache_sent')==-1 and not getattr(self.w,'moving',False):
+   obj=self.w.v['tm_cache_pending']
+   assert self.w.p['mh_mm_pickup_unresolved']==1 and self.w.open==self.w.v['tm_cache_id']
+   self.w.moves.append((obj,999,0,self.w.v['tm_cache_stackmode']))
+   self.w.moving=True
+   self.w.v['tm_cache_sent']=self.w.dispatch
+  if self.state!='CACHE_CONFIRM':self.w.moving=False
+  return result
 class World(LegacyWorld):
  def __init__(self,items=(),opened=1):
   super().__init__(items=items);self.open=opened;self.v.update(tm_walk_generation=0,mh_walk_token=0,tm_resume_needed=0,tm_map_gate_until=0,tm_map_id=0,tm_cache_pending=0,tm_cache_pickup_retry_at=0)

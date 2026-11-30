@@ -7,15 +7,8 @@ Combat plugin is required. Any DreamWeave character can use it.
 
 ## Fresh installation
 
-1. Have a working RynthCore managed/CoreCLR installation with RynthAi. The reviewed
-   compatibility build used by this workflow requires **engine API 97+**. The app
-   itself uses the older stable Script/host ABI; a loaded app panel alone does not
-   establish that the required RynthAi helpers are installed.
-   The launcher feed's **RynthCore 2026.11.29.1** uses engine API **100** and
-   supports the toolbar. Its stock RynthAi DLL lacks the mission API 6 helpers.
-   Keep an existing compatible RynthAi installation if the updater offers a
-   separate RynthAi update. The support installer below only accepts reviewed
-   DLL hashes, so it refuses the 2026.11.29.1 stock RynthAi DLL.
+1. Have RynthCore with RynthAi and RynthNav enabled. MapHunt v0.3.0 targets the
+   stock **2026.11.29.1** release. Keep the RynthAi DLL installed by the launcher.
 2. Close all AC windows. Download the **MapHunt App Windows ZIP** and right-click
    it in Downloads, choose **Extract All**, then Extract.
 3. Move the extracted folder somewhere permanent, for example
@@ -23,17 +16,10 @@ Combat plugin is required. Any DreamWeave character can use it.
 4. In the RynthCore launcher's plugin list, use its Add/Browse control and select
    **ACAI2.Rynth.MapHunt.Plugin.dll** from that folder. Enable the entry. Avoid adding
    the same plugin twice.
-5. MapHunt currently needs the same **mission API 6 helpers** used by the verified
-   Marae v1.14 build. For a fresh installation, use `Compatibility\INSTALL-SUPPORT.cmd`
-   while AC is closed. It installs only the unchanged reviewed RynthAi support DLL,
-   backs up your old copy, and refuses unknown versions before replacing anything.
-   Its default target is `C:\Games\RynthSuite\RynthAi\RynthCore.Plugin.RynthAi.dll`.
-   If it refuses or cannot find the target, ask for help; do not manually overwrite
-   an unknown DLL to bypass the check. An already-compatible DLL is left unchanged.
-6. Enable RynthNav and configure Outdoor Hunt in RynthAi. Set your preferred search
-   range, hunt radius or fixed fence, combat and loot profile. Include Treasure Maps
-   and the desired corpse rewards in the loot profile.
-7. Start AC, log in, and click the **treasure chest** icon in the Rynth toolbar.
+5. Configure Outdoor Hunt in RynthAi. Set your preferred search range, hunt
+   radius or fixed fence, combat and loot profile. Include Treasure Maps and
+   the desired corpse rewards in the loot profile.
+6. Start AC, log in, and click the **treasure chest** icon in the Rynth toolbar.
    Click it again to close the panel. **/acai2maphunt** opens it and
    **/acai2maphunt hide** closes it. Choose **Maps before switching**
    (default 3) and optionally **Mesh clue travel**. Stand where you want to start,
@@ -44,8 +30,9 @@ The app discovers the RynthAi data folder from the current meta/nav path when
 available. Otherwise it defaults to `C:\Games\RynthSuite\RynthAi`. If your folder
 is different, enter its full path under **Advanced**, then Start. It must already
 exist. The app prepares only **MetaFiles\MapHunt App.af** from its bundled resource;
-if replacing an older copy, it keeps one `.previous` backup. Other metas, DLLs,
-navs and loot profiles are untouched by normal app startup.
+if replacing an older copy, it keeps one `.previous` backup. For mesh clue travel,
+the app writes a single reusable `NavProfiles\ACAI2-MapHunt-Step.nav` file.
+Player routes and loot profiles stay in place.
 
 ## What is available
 
