@@ -439,6 +439,39 @@ states['CACHE_SEARCH'] = states['CACHE_SEARCH'].replace(death,death+when(
     'CACHE_FINISH',
 ),1)
 
+# Optional ordinary corpse looting only in map fights. Suspend Rynth's
+# nearby-chest search while this run controls a map, and restore it at Hunt.
+combat_loot = 'getpvar[maphunt_combat_loot]==1'
+hold_chests = expr('if['+combat_loot+' && getpvar[mh_nearby_chests_held]==0,listcreate['
+    'setpvar[mh_old_nearby_chests,ragetsetting[LootNearbyChests]],'
+    'setpvar[mh_nearby_chests_held,1],rasetsetting[LootNearbyChests,0]]]')
+restore_chests = (
+    expr('if[getpvar[mh_nearby_chests_held]==1,rasetsetting[LootNearbyChests,getpvar[mh_old_nearby_chests]]]'),
+    expr('setpvar[mh_nearby_chests_held,0]'),
+)
+def insert_after(body,marker,*added):
+    return body.replace(marker, '\n\t\t\t\t'.join((marker,*added)),1)
+
+states['HUNT_START'] = insert_after(states['HUNT_START'],nav_off,*restore_chests)
+states['MAP_CLEAR'] = insert_after(states['MAP_CLEAR'],'SetOpt {EnableLooting} {False}',
+    hold_chests,expr('if['+combat_loot+',rasetsetting[EnableLooting,1]]'))
+states['MAP_CLEAR_DONE'] = insert_after(states['MAP_CLEAR_DONE'],clear,
+    expr('if['+combat_loot+' || getpvar[mh_nearby_chests_held]==1,rasetsetting[EnableLooting,0]]'))
+states['ENCOUNTER_INIT'] = insert_after(states['ENCOUNTER_INIT'],'SetOpt {EnableLooting} {False}',
+    hold_chests,expr('if['+combat_loot+',rasetsetting[EnableLooting,1]]'))
+# Keep the original Aun reward-corpse exception even with the toggle off.
+states['ENCOUNTER'] = insert_after(states['ENCOUNTER'],setvar('tm_aun_loot_active',0),
+    expr('if['+combat_loot+',rasetsetting[EnableLooting,1]]'))
+states['ENCOUNTER'] += actions(hold_chests,expr('rasetsetting[EnableLooting,1]'),
+    condition='Expr {'+combat_loot+'}')
+for name in ('DIGSITE_RETURN','DIGSITE_FORCE_RETURN'):
+    marker = setvar('tm_walk_target','getvar[tm_cache_anchor]') if name=='DIGSITE_RETURN' else setvar('tm_anchor_forced',1)
+    states[name] = insert_after(states[name],marker,
+        expr('if['+combat_loot+' || getpvar[mh_nearby_chests_held]==1,rasetsetting[EnableLooting,0]]'))
+for name in ('DIGSITE_RETURN_COMBAT','DIGSITE_RETURN_DONE'):
+    states[name] = insert_after(states[name],'SetOpt {EnableCombat} {True}',
+        hold_chests,expr('if['+combat_loot+',rasetsetting[EnableLooting,1]]'))
+
 reachable = set()
 pending = ['Default']
 while pending:

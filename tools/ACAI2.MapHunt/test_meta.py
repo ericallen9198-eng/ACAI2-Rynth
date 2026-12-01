@@ -195,6 +195,23 @@ if app and any(r['State']=='SIDE_CACHE_START' for r in ns['rules']):
  else:
   s.until('HOLD',10)
   check(len(w.moves)==1 and w.p['mh_mm_pickup_unresolved']==1,'despawn after currency dispatch retains inventory review')
+if app and any('maphunt_combat_loot' in str(r) for r in ns['rules']):
+ for enabled in (0,1):
+  w=World();w.p['maphunt_combat_loot']=enabled;w.options['LootNearbyChests']=1
+  w.monsters=[21];w.v['mh_clear_deadline']=15;s=Sim(w,'MAP_CLEAR');s.tick()
+  check(w.options['EnableLooting']==enabled and w.options['LootNearbyChests']==(1-enabled),
+        'local combat looting is opt-in and reserves nearby chests while active')
+  w.monsters=[];s.until('MAP_USE')
+  check(w.options['EnableLooting']==0,'clue travel resumes with looting off')
+  w=World();w.p['maphunt_combat_loot']=enabled;w.digDistance=55
+  s=Sim(w,'ENCOUNTER_INIT');s.until('ENCOUNTER')
+  check(w.options['EnableLooting']==enabled,'dig combat enables ordinary loot only with the toggle')
+  s.until('DIGSITE_RETURN_WAIT')
+  check(w.options['EnableLooting']==0,'return to the digsite yields looting as well as combat')
+ w=World();w.options['LootNearbyChests']=0
+ w.p.update(mh_nearby_chests_held=1,mh_old_nearby_chests=1)
+ s=Sim(w,'HUNT_START');s.until('HUNT_START_WAIT')
+ check(w.options['LootNearbyChests']==1 and w.p['mh_nearby_chests_held']==0,'Hunt restores the previous native nearby-chest setting')
 w=World();w.busy=True;s=Sim(w,'MAP_DEATH');s.tick();s.tick(60);check(s.state=='DEATH_WAIT' and '/ls' not in w.messages,'native corpse recovery keeps movement ownership and never issues a hardcoded recall')
 w.busy=False
 if app:

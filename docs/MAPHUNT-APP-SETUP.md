@@ -7,7 +7,7 @@ Combat plugin is required. Any DreamWeave character can use it.
 
 ## Fresh installation
 
-1. Have RynthCore with RynthAi and RynthNav enabled. MapHunt v0.3.6 targets the
+1. Have RynthCore with RynthAi and RynthNav enabled. MapHunt v0.3.7 targets the
    stock **2026.11.29.1** release. Keep the RynthAi DLL installed by the launcher.
 2. Close all AC windows. Download the **MapHunt App Windows ZIP** and right-click
    it in Downloads, choose **Extract All**, then Extract.
@@ -44,6 +44,11 @@ Player routes and loot profiles stay in place.
   favors the direction with the most maps. It ranks the
   inventory again from the new position after each completion. If reading a
   map starts a dig, the app handles that dig immediately.
+* **Loot ordinary corpses during map combat** is off by default. Turn it on
+  to let your RynthAi loot profile collect supplies during dig fights and
+  local mob clears. Clue travel and returns to the digsite yield looting.
+  MapHunt handles its cache separately and restores RynthAi's nearby-chest
+  setting when Outdoor Hunt resumes.
 * **Obstacle recovery** tries 12-yard detours on both sides. Mesh mode requires
   a complete path for each detour. Two failed detours skip the map ID for the
   current run and log the snag and final coordinates to the RynthCore log.

@@ -22,7 +22,7 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
     public void ImportPreferences()
     {
         double Read(string key,double fallback)=>Num("testpvar["+key+"]")==1?Num("getpvar["+key+"]"):fallback;
-        profile.Preferences=new(Read("meshnav",profile.Preferences.Mesh?1:0)==1,(int)Read("maphunt_close",profile.Preferences.Close),(int)Read("maphunt_far",profile.Preferences.Far),(int)Read("maphunt_threshold",profile.Preferences.Threshold));
+        profile.Preferences=new(Read("meshnav",profile.Preferences.Mesh?1:0)==1,(int)Read("maphunt_close",profile.Preferences.Close),(int)Read("maphunt_far",profile.Preferences.Far),(int)Read("maphunt_threshold",profile.Preferences.Threshold),Read("maphunt_combat_loot",profile.Preferences.CombatLoot?1:0)==1);
         profile.Preferences=profile.Preferences.Validated();Publish("Ready","Use Rynth Outdoor Hunt to collect treasure maps.","",false);
     }
     public void Preferences(MapHuntPreferences value)
@@ -33,6 +33,7 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
     {
         var p=profile.Preferences.Validated();
         bot.Evaluate("setpvar[meshnav,"+(p.Mesh?1:0)+"]");bot.Evaluate("setpvar[maphunt_close,"+p.Close+"]");bot.Evaluate("setpvar[maphunt_far,"+p.Far+"]");bot.Evaluate("setpvar[maphunt_threshold,"+p.Threshold+"]");
+        bot.Evaluate("setpvar[maphunt_combat_loot,"+(p.CombatLoot?1:0)+"]");
     }
     public void Begin(double time,bool automatic=false)
     {
@@ -61,6 +62,8 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
         bot.Evaluate("if[getpvar[mh_pt_cache_pickup_held]==1,rasetsetting[`LootChestsMacroOff`,getpvar[mh_pt_cache_old_pickup]]]");bot.Evaluate("setpvar[mh_pt_cache_pickup_held,0]");
         bot.Evaluate("if[getpvar[mh_clear_held]==1,rasetsetting[MonsterRange,getpvar[mh_clear_old_range]]]");
         bot.Evaluate("setpvar[mh_clear_held,0]");
+        bot.Evaluate("if[getpvar[mh_nearby_chests_held]==1,rasetsetting[LootNearbyChests,getpvar[mh_old_nearby_chests]]]");
+        bot.Evaluate("setpvar[mh_nearby_chests_held,0]");
     }
     public void ObserveVitals(bool dead)
     {
@@ -243,7 +246,7 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
             string anchor=bot.Evaluate("getvar[tm_cache_anchor]");
             profile.Event=Num("getpvar[mh_tm_dig_active]")==1&&MapHuntGeometry.TryCoordinates(anchor,out _,out _)?new(anchor,Num("getvar[tm_event_deadline]"),Num("getvar[tm_doubloon_before]"),state):null;save();
         }
-        var current=new MapHuntPreferences(Num("getpvar[meshnav]")==1,(int)Num("getpvar[maphunt_close]"),(int)Num("getpvar[maphunt_far]"),(int)Num("getpvar[maphunt_threshold]")).Validated();
+        var current=new MapHuntPreferences(Num("getpvar[meshnav]")==1,(int)Num("getpvar[maphunt_close]"),(int)Num("getpvar[maphunt_far]"),(int)Num("getpvar[maphunt_threshold]"),Num("getpvar[maphunt_combat_loot]")==1).Validated();
         if(current!=profile.Preferences){profile.Preferences=current;save();}
         Publish(Phase(state),bot.Evaluate("getvar[mh_status]"),state,true);
     }

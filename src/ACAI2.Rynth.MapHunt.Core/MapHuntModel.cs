@@ -20,7 +20,7 @@ public interface IMapHuntBot
     bool SourceChanged(MapHuntPickup pickup);
     bool MoveCurrency(uint item);
 }
-public sealed record MapHuntPreferences(bool Mesh=false,int Close=30,int Far=130,int Threshold=3)
+public sealed record MapHuntPreferences(bool Mesh=false,int Close=30,int Far=130,int Threshold=3,bool CombatLoot=false)
 {
     public MapHuntPreferences Validated()=>this with {Close=Math.Clamp(Close,10,60),Far=Math.Clamp(Far,60,180),Threshold=Math.Clamp(Threshold,1,100)};
 }

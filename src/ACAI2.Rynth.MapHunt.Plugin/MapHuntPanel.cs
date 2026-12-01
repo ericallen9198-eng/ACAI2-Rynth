@@ -45,13 +45,14 @@ internal sealed class MapHuntPanel
         ImGui.TextWrapped(view.Detail);
         if(notice.Length>0)ImGui.TextWrapped(notice);
         ImGui.Separator();ImGui.Text("Hunting source: Rynth Outdoor Hunt");
-        bool mesh=view.Preferences.Mesh;int close=view.Preferences.Close,far=view.Preferences.Far,threshold=view.Preferences.Threshold;
+        bool mesh=view.Preferences.Mesh,combatLoot=view.Preferences.CombatLoot;int close=view.Preferences.Close,far=view.Preferences.Far,threshold=view.Preferences.Threshold;
         bool thresholdChanged=ImGui.SliderInt("Maps before switching",ref threshold,1,100);
         bool change=ImGui.Checkbox("Mesh clue travel",ref mesh);
         change|=ImGui.SliderInt("Close clue",ref close,10,60,"%d yd");
         change|=ImGui.SliderInt("Far clue",ref far,60,180,"%d yd");
-        if(change||thresholdChanged)preferences(new(mesh,close,far,threshold));
-        ImGui.TextDisabled("Changes apply to the next clue step.");
+        change|=ImGui.Checkbox("Loot ordinary corpses during map combat",ref combatLoot);
+        if(ImGui.IsItemHovered())ImGui.SetTooltip("Applies when the next map fight starts. Travel and cache collection have their own rules.");
+        if(change||thresholdChanged)preferences(new(mesh,close,far,threshold,combatLoot));
         ImGui.BeginDisabled(view.Running&&view.State!="HOLD");
         if(ImGui.Button("Start / Resume",new(150,30)))command("start");
         ImGui.EndDisabled();

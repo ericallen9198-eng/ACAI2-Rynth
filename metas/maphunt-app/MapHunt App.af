@@ -633,6 +633,8 @@ STATE: {ENCOUNTER_INIT} ~~ {
 				SetOpt {EnableCombat} {True}
 				DoExpr {setcombatstate[magic]}
 				SetOpt {EnableLooting} {False}
+				DoExpr {if[getpvar[maphunt_combat_loot]==1 && getpvar[mh_nearby_chests_held]==0,listcreate[setpvar[mh_old_nearby_chests,ragetsetting[LootNearbyChests]],setpvar[mh_nearby_chests_held,1],rasetsetting[LootNearbyChests,0]]]}
+				DoExpr {if[getpvar[maphunt_combat_loot]==1,rasetsetting[EnableLooting,1]]}
 
 				SetState {ENCOUNTER}
 ~~ }
@@ -651,6 +653,7 @@ STATE: {ENCOUNTER} ~~ {
 		DO:	DoAll
 				SetOpt {EnableLooting} {False}
 				DoExpr {setvar[tm_aun_loot_active,0]}
+				DoExpr {if[getpvar[maphunt_combat_loot]==1,rasetsetting[EnableLooting,1]]}
 	IF:	ChatMatch {(?i)(Something buried at the dig gives way|smaller cache settles into the loose earth|The last of them falls\. Wave 8 is cleared|The last of the corruption is put down)}
 		DO:	DoAll
 				DoExpr {setpvar[mh_tm_stat_completion,getpvar[mh_tm_stat_completion]+1]}
@@ -685,6 +688,10 @@ STATE: {ENCOUNTER} ~~ {
 		DO: DoAll
 				DoExpr {setvar[tm_anchor_forced,0]}
 				SetState {DIGSITE_RETURN}
+	IF: Expr {getpvar[maphunt_combat_loot]==1}
+		DO: DoAll
+				DoExpr {if[getpvar[maphunt_combat_loot]==1 && getpvar[mh_nearby_chests_held]==0,listcreate[setpvar[mh_old_nearby_chests,ragetsetting[LootNearbyChests]],setpvar[mh_nearby_chests_held,1],rasetsetting[LootNearbyChests,0]]]}
+				DoExpr {rasetsetting[EnableLooting,1]}
 ~~ }
 
 STATE: {CACHE_SEARCH} ~~ {
@@ -1240,6 +1247,7 @@ STATE: {DIGSITE_RETURN} ~~ {
 				SetOpt {EnableNav} {False}
 				Chat {/ub clearmotion}
 				DoExpr {setvar[tm_walk_target,getvar[tm_cache_anchor]]}
+				DoExpr {if[getpvar[maphunt_combat_loot]==1 || getpvar[mh_nearby_chests_held]==1,rasetsetting[EnableLooting,0]]}
 				DoExpr {setvar[tm_walk_generation,getvar[tm_walk_generation]+1]}
 				DoExpr {setvar[mh_walk_token,getvar[mh_walk_token]+1]}
 				DoExpr {setvar[tm_walk_ack,0]}
@@ -1282,6 +1290,7 @@ STATE: {DIGSITE_FORCE_RETURN} ~~ {
 		DO: DoAll
 				SetOpt {EnableCombat} {False}
 				DoExpr {setvar[tm_anchor_forced,1]}
+				DoExpr {if[getpvar[maphunt_combat_loot]==1 || getpvar[mh_nearby_chests_held]==1,rasetsetting[EnableLooting,0]]}
 				DoExpr {setvar[mh_status,`55-yard digsite boundary reached; returning before pursuing more targets`]}
 				SetState {DIGSITE_RETURN}
 ~~ }
@@ -1369,6 +1378,8 @@ STATE: {DIGSITE_RETURN_COMBAT} ~~ {
 				SetOpt {EnableNav} {False}
 				Chat {/ub clearmotion}
 				SetOpt {EnableCombat} {True}
+				DoExpr {if[getpvar[maphunt_combat_loot]==1 && getpvar[mh_nearby_chests_held]==0,listcreate[setpvar[mh_old_nearby_chests,ragetsetting[LootNearbyChests]],setpvar[mh_nearby_chests_held,1],rasetsetting[LootNearbyChests,0]]]}
+				DoExpr {if[getpvar[maphunt_combat_loot]==1,rasetsetting[EnableLooting,1]]}
 				SetOpt {EnableBuffing} {True}
 				DoExpr {setvar[tm_anchor_retry_at,getunixtime[]+5]}
 				DoExpr {setvar[mh_status,`Fighting; will return to the digsite when targets clear`]}
@@ -1454,6 +1465,8 @@ STATE: {DIGSITE_RETURN_DONE} ~~ {
 				SetOpt {EnableNav} {False}
 				Chat {/ub clearmotion}
 				SetOpt {EnableCombat} {True}
+				DoExpr {if[getpvar[maphunt_combat_loot]==1 && getpvar[mh_nearby_chests_held]==0,listcreate[setpvar[mh_old_nearby_chests,ragetsetting[LootNearbyChests]],setpvar[mh_nearby_chests_held,1],rasetsetting[LootNearbyChests,0]]]}
+				DoExpr {if[getpvar[maphunt_combat_loot]==1,rasetsetting[EnableLooting,1]]}
 				SetOpt {EnableBuffing} {True}
 				DoExpr {setvar[tm_anchor_failures,iif[coordinatedistanceflat[getplayercoordinates[],getvar[tm_cache_anchor]]<=10,0,getvar[tm_anchor_failures]+1]]}
 				DoExpr {setvar[tm_anchor_retry_at,getunixtime[]+iif[getvar[tm_anchor_failures]>=3,60,15]]}
@@ -1609,6 +1622,8 @@ STATE: {HUNT_START} ~~ {
 		DO: DoAll
 				Chat {/ub clearmotion}
 				SetOpt {EnableNav} {False}
+				DoExpr {if[getpvar[mh_nearby_chests_held]==1,rasetsetting[LootNearbyChests,getpvar[mh_old_nearby_chests]]]}
+				DoExpr {setpvar[mh_nearby_chests_held,0]}
 				EmbedNav None {once}
 				SetOpt {EnableCombat} {True}
 				SetOpt {EnableBuffing} {True}
@@ -1849,6 +1864,8 @@ STATE: {MAP_CLEAR} ~~ {
 				SetOpt {EnableCombat} {True}
 				SetOpt {EnableBuffing} {True}
 				SetOpt {EnableLooting} {False}
+				DoExpr {if[getpvar[maphunt_combat_loot]==1 && getpvar[mh_nearby_chests_held]==0,listcreate[setpvar[mh_old_nearby_chests,ragetsetting[LootNearbyChests]],setpvar[mh_nearby_chests_held,1],rasetsetting[LootNearbyChests,0]]]}
+				DoExpr {if[getpvar[maphunt_combat_loot]==1,rasetsetting[EnableLooting,1]]}
 ~~ }
 
 STATE: {MAP_CLEAR_DONE} ~~ {
@@ -1857,6 +1874,7 @@ STATE: {MAP_CLEAR_DONE} ~~ {
 	IF: Always
 		DO: DoAll
 				Chat {/ub clearmotion}
+				DoExpr {if[getpvar[maphunt_combat_loot]==1 || getpvar[mh_nearby_chests_held]==1,rasetsetting[EnableLooting,0]]}
 				SetOpt {EnableCombat} {False}
 				DoExpr {if[getpvar[mh_clear_held]==1,rasetsetting[MonsterRange,getpvar[mh_clear_old_range]]]}
 				DoExpr {setpvar[mh_clear_held,0]}

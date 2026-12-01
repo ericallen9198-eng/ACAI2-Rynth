@@ -11,7 +11,7 @@ c.Begin(.1);Check(prepared==1&&bot.Commands.Count==2,"double-click Start cannot 
 bot.Meta="MapHunt App";c.Tick(.5);Check(bot.State=="Default"&&bot.Commands.Last()=="/ra start","correct meta is enabled before the macro starts");
 bot.Running=true;bot.Vars["mh_schema"]="2";bot.State="HUNT";c.Tick(1);
 Check(p.Active&&c.View.Phase=="Rynth Outdoor Hunt"&&bot.Pvars["maphunt_close"]=="30"&&bot.Pvars["maphunt_far"]=="130"&&bot.Pvars["maphunt_threshold"]=="3","default steps are exact 30 / 130 yards and active intent is saved");
-c.Preferences(new(true,1,999));Check(bot.Pvars["meshnav"]=="1"&&bot.Pvars["maphunt_close"]=="10"&&bot.Pvars["maphunt_far"]=="180","mesh and distances share pvars and enforce the configured bounds");
+c.Preferences(new(true,1,999,3,true));Check(bot.Pvars["maphunt_combat_loot"]=="1"&&bot.Pvars["meshnav"]=="1"&&bot.Pvars["maphunt_close"]=="10"&&bot.Pvars["maphunt_far"]=="180","mesh and distances share pvars and enforce the configured bounds");
 bot.State="MAP_MESH_WAIT";bot.Vars["mh_walk_token"]="1";bot.Vars["tm_mesh_heading"]="90";bot.Vars["tm_mesh_step"]="130";int commands=bot.Commands.Count;
 c.Tick(2);c.Tick(3);Check(bot.MeshRequests==1&&bot.Vars["tm_walk_ack"]=="1","one strict mesh request per leg, not one per tick");
 bot.MeshOk=false;bot.Vars["mh_walk_token"]="2";c.Tick(4);
@@ -128,8 +128,8 @@ try
  MapHuntWorkflow.Install(folder,"first workflow");MapHuntWorkflow.Install(folder,"next workflow");
  Check(File.ReadAllText(meta)=="next workflow"&&File.ReadAllText(meta+".previous")=="first workflow"&&File.ReadAllText(nav)=="my route","only the app's workflow is installed, with a bounded backup; user nav is untouched");
  Check(MapHuntWorkflow.Folder("",meta,null)==folder,"RynthAi folder is discovered from its active meta path");
- string json=Path.Combine(folder,"profile.json");p.Preferences=new(true,30,130);p.Save(json);var loaded=MapHuntProfile.Load(json,"DreamWeave","Samm");
- Check(loaded.Preferences.Mesh&&loaded.Preferences.Close==30&&loaded.Preferences.Far==130,"per-character preferences persist through a profile reload");
+ string json=Path.Combine(folder,"profile.json");p.Preferences=new(true,30,130,3,true);p.Save(json);var loaded=MapHuntProfile.Load(json,"DreamWeave","Samm");
+ Check(loaded.Preferences.Mesh&&loaded.Preferences.Close==30&&loaded.Preferences.Far==130&&loaded.Preferences.CombatLoot,"per-character preferences persist through a profile reload");
  bool mismatch=false;try{MapHuntProfile.Load(json,"DreamWeave","Toe");}catch(InvalidDataException){mismatch=true;}
  Check(mismatch,"a different character cannot inherit the saved run");
  File.WriteAllText(json,"malformed");bool malformed=false;try{MapHuntProfile.Load(json,"DreamWeave","Samm");}catch{malformed=true;}
@@ -180,7 +180,7 @@ sealed class FakeBot:IMapHuntBot
   if(s.StartsWith("testpvar["))return Pvars.ContainsKey(s[9..^1])?"1":"0";
   foreach(var pair in new[]{("setvar[",Vars),("setpvar[",Pvars)})if(s.StartsWith(pair.Item1)&&s.EndsWith(']')){string[] kv=s[pair.Item1.Length..^1].Split(',',2);pair.Item2[kv[0]]=kv[1].Trim('`');return "1";}
   if(s.StartsWith("vtsetmetastate[")){State=s[15..^1];return "1";}
-  if(s.StartsWith("if[getpvar[mh_pt_cache_pickup_held]")||s.StartsWith("if[getpvar[mh_clear_held]")||s=="vtsetsetting[EnableMeta,1]")return "1";
+  if(s.StartsWith("if[getpvar[mh_pt_cache_pickup_held]")||s.StartsWith("if[getpvar[mh_clear_held]")||s.StartsWith("if[getpvar[mh_nearby_chests_held]")||s=="vtsetsetting[EnableMeta,1]")return "1";
   throw new Exception("Unexpected expression: "+s);
  }
 }
