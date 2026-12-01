@@ -321,7 +321,7 @@ for name in ('DIRECT_WAIT','MAP_MESH_WAIT','MAP_CLEAR','CLUE_STEP','MAP_RESUME')
 states['SIDE_CACHE_START'] = death + actions(
     clear, nav_off, 'SetOpt {EnableCombat} {False}', 'SetOpt {EnableLooting} {False}',
     *range_restore, setvar('mh_side_cache',1), setvar('mh_corpse_paid',0), setvar('mh_reward_at',-1),
-    setvar('tm_cache_deadline','getunixtime[]+12'), goto('CACHE_PREP'),
+    setvar('tm_cache_deadline','getunixtime[]+20'), goto('CACHE_PREP'),
 )
 pickup_restore = (
     expr('if[getpvar[mh_pt_cache_pickup_held]==1,rasetsetting[`LootChestsMacroOff`,getpvar[mh_pt_cache_old_pickup]]]'),
@@ -472,6 +472,81 @@ for name in ('DIGSITE_RETURN_COMBAT','DIGSITE_RETURN_DONE'):
     states[name] = insert_after(states[name],'SetOpt {EnableCombat} {True}',
         hold_chests,expr('if['+combat_loot+',rasetsetting[EnableLooting,1]]'))
 
+# Stop first, then use the selected cache from a settled position. Across a
+# cache collection, each ID gets at most an initial use and one retry.
+def cache_trace(channel, message, cache):
+    return setvar('mh_cache_trace_'+channel,f'`{message} cache `+{cache}+` at `+{clock}')
+probe = 'getvar[tm_cache_probe_id]'
+opened = 'getvar[tm_cache_id]'
+probe_pos = f'wobjectgetphysicscoordinates[wobjectfindbyid[{probe}]]'
+probe_range = f'coordinatedistanceflat[getplayercoordinates[],{probe_pos}]'
+visible_in_reach = f'isfalse[{gone}] && strlen[{probe_pos}]>0 && {probe_range}<=3'
+open_counts = 'getvar[mh_cache_open_tried]'
+was_used = f'listcontains[{open_counts},{probe}]==1'
+open_retry = 'getvar[mh_cache_open_attempt]==1 && '+visible_in_reach
+states['CACHE_PREP'] = insert_after(states['CACHE_PREP'],setvar('tm_cache_id',0),
+    setvar('mh_cache_open_tried','listcreate[]'),setvar('mh_cache_open_failed','listcreate[]'),
+    setvar('mh_cache_open_attempt',0))
+states['CACHE_SCAN'] = states['CACHE_SCAN'].replace(
+    'isfalse[listcontains[getvar[tm_cache_tried],wobjectgetid[$1]]]',
+    'isfalse[listcontains[getvar[tm_cache_tried],wobjectgetid[$1]]] && '
+    'isfalse[listcontains[getvar[mh_cache_open_failed],wobjectgetid[$1]]]',1)
+states['CACHE_TRY_NEXT'] = insert_after(states['CACHE_TRY_NEXT'],
+    setvar('tm_cache_probe_id','wobjectgetid[listgetitem[getvar[tm_cache_candidates],0]]'),
+    setvar('mh_cache_open_attempt',0))
+# If a previously confirmed window closes, a reopen uses its remaining retry.
+states['CACHE_REOPEN_BOUND'] = insert_after(states['CACHE_REOPEN_BOUND'],setvar('tm_cache_probe_id',opened),
+    setvar('mh_cache_open_attempt',f'iif[{was_used},1,0]'))
+cache_deadline = death + when('getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]','SIDE_CACHE_DONE') + when(
+    'getvar[mh_side_cache]==0 && getunixtime[]>=getvar[tm_cache_deadline]','MISSION_ERROR')
+states['CACHE_OPEN_SELECTED'] = cache_deadline + actions(
+    clear, nav_off, setvar('mh_status','`Settling before opening the selected cache`'), goto('CACHE_OPEN_SETTLE'),
+)
+out_of_reach = f'{gone} || (strlen[{probe_pos}]>0 && {probe_range}>3) || (getvar[mh_side_cache]==1 && strlen[{probe_pos}]==0)'
+states['CACHE_OPEN_SETTLE'] = cache_deadline + when(out_of_reach,'CACHE_OPEN_FAILED') + rule(
+    'All\n\t\t\tSecsInStateGE 1\n\t\t\tExpr {getbusystate[]==0}',goto('CACHE_OPEN_USE'),
+) + rule('SecsInStateGE 4',goto('CACHE_OPEN_FAILED'))
+states['CACHE_OPEN_USE'] = cache_deadline + when(out_of_reach,'CACHE_OPEN_FAILED') + actions(
+    setvar('mh_cache_open_attempt','getvar[mh_cache_open_attempt]+1'),
+    expr('if[getvar[mh_cache_open_attempt]==1,listadd[getvar[mh_cache_open_tried],'+probe+'],listadd[getvar[mh_cache_open_failed],'+probe+']]'),
+    setvar('mh_cache_trace_open',f'`Open requested for cache `+{probe}+` (attempt `+getvar[mh_cache_open_attempt]+`, range `+{probe_range}+`) at `+{clock}'),
+    setvar('tm_cache_probe_until','getunixtime[]+iif[getvar[mh_side_cache]==1,3,4]'),
+    setvar('mh_status','`Waiting for the selected cache to open`'),
+    expr('actiontryuseitem[wobjectfindbyid['+probe+']]'),goto('CACHE_SEARCH'),
+)
+open_failed = cache_trace('failure','No open confirmation or cache unavailable for',probe)
+states['CACHE_OPEN_FAILED'] = cache_deadline + actions(
+    open_failed, goto('CACHE_FINISH'),
+    condition=f'Expr {{{probe}=={opened} && (getvar[tm_cache_pickups]>0 || getvar[mh_pickup_expired]==1)}}',
+) + actions(
+    open_failed,expr('listadd[getvar[mh_cache_open_failed],'+probe+']'),
+    expr('if['+probe+'=='+opened+',setvar[tm_cache_id,0]]'),
+    setvar('tm_cache_probe_id',0),goto('CACHE_SCAN'),
+)
+probe_timeout = r'^\tIF: Expr \{getvar\[tm_cache_probe_id\]!=0 && \(getunixtime\[\]>=getvar\[tm_cache_probe_until\][^\n]+\n\t\tDO: DoAll\n\t\t\t\tDoExpr \{setvar\[tm_cache_probe_id,0\]\}\n\t\t\t\tSetState \{CACHE_SEARCH\}\n'
+states['CACHE_SEARCH'], timeout_replacements = re.subn(probe_timeout,
+    lambda _: when(probe+'!=0 && getunixtime[]>=getvar[tm_cache_probe_until] && '+open_retry,'CACHE_OPEN_SELECTED')+
+        when(probe+'!=0 && (getunixtime[]>=getvar[tm_cache_probe_until] || '+gone+')','CACHE_OPEN_FAILED'),
+    states['CACHE_SEARCH'],flags=re.M)
+assert timeout_replacements==1
+states['CACHE_SEARCH'] = states['CACHE_SEARCH'].replace(
+    'getvar[tm_cache_id]==0 && getvar[tm_cache_probe_id]!=0 && wobjectgetid[wobjectgetopencontainer[]]==getvar[tm_cache_probe_id]',
+    '(getvar[tm_cache_id]==0 || getvar[tm_cache_id]==getvar[tm_cache_probe_id]) && getvar[tm_cache_probe_id]!=0 && wobjectgetid[wobjectgetopencontainer[]]==getvar[tm_cache_probe_id]',
+)
+states['CACHE_SEARCH'] = insert_after(states['CACHE_SEARCH'],setvar('tm_cache_id','wobjectgetid[wobjectgetopencontainer[]]'),
+    cache_trace('bound','Open confirmed for',opened))
+# Apply the same two-use budget when a confirmed window closes unexpectedly.
+states['CACHE_CHOOSE'] = states['CACHE_CHOOSE'].replace(
+    '\tIF: Expr {getvar[mh_side_cache]==1}\n',
+    when('getvar[mh_side_cache]==1 && listcount[getvar[mh_cache_open_failed]]>0','SIDE_CACHE_DONE')+
+    '\tIF: Expr {getvar[mh_side_cache]==1}\n',1,
+)
+states['CACHE_REOPEN_BOUND'] = states['CACHE_REOPEN_BOUND'].replace(
+    '\tIF: Always', actions(setvar('tm_cache_probe_id',opened),goto('CACHE_OPEN_FAILED'),
+        condition=f'Expr {{listcontains[getvar[mh_cache_open_failed],{opened}]==1}}')+'\tIF: Always',1)
+states['CACHE_RELEASE_EMPTY'] = insert_after(states['CACHE_RELEASE_EMPTY'],expr('listadd[getvar[tm_cache_rejected],getvar[tm_cache_id]]'),
+    setvar('mh_cache_trace_failure',f'`Opened cache `+{opened}+` yielded no eligible readable currency; open ID `+wobjectgetid[wobjectgetopencontainer[]]+`, visible items `+listcount[wobjectfindallbycontainer[wobjectgetopencontainer[]]]+` at `+{clock}'),
+    expr('listadd[getvar[mh_cache_open_failed],'+opened+']'))
 reachable = set()
 pending = ['Default']
 while pending:

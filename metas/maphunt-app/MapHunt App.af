@@ -711,9 +711,10 @@ STATE: {CACHE_SEARCH} ~~ {
 				SetState {MISSION_ERROR}
 	IF: Expr {getvar[tm_cache_id]!=0 && getvar[tm_cache_pending]==0 && getvar[tm_cache_pickups]==0 && getvar[mh_pickup_expired]==0 && getunixtime[]>=getvar[tm_cache_bound_at]+8 && (getvar[tm_cache_probe_id]==0 || getunixtime[]>=getvar[tm_cache_probe_until]) && (wobjectgetid[wobjectgetopencontainer[]]!=getvar[tm_cache_id] || listcount[listfilter[wobjectfindallbycontainer[wobjectgetopencontainer[]],`(wobjectgetintprop[$1,218103808]==1004101 || wobjectgetintprop[$1,218103808]==20630 || wobjectgetobjectclass[$1]==15) && isfalse[listcontains[getvar[mh_rejected_currency],wobjectgetid[$1]]]`]]==0)}
 		DO: SetState {CACHE_RELEASE_EMPTY}
-	IF: Expr {wobjectgetname[wobjectgetopencontainer[]]==`Unearthed Cache` && getvar[tm_cache_id]==0 && getvar[tm_cache_probe_id]!=0 && wobjectgetid[wobjectgetopencontainer[]]==getvar[tm_cache_probe_id] && listcontains[getvar[tm_cache_rejected],wobjectgetid[wobjectgetopencontainer[]]]==0}
+	IF: Expr {wobjectgetname[wobjectgetopencontainer[]]==`Unearthed Cache` && (getvar[tm_cache_id]==0 || getvar[tm_cache_id]==getvar[tm_cache_probe_id]) && getvar[tm_cache_probe_id]!=0 && wobjectgetid[wobjectgetopencontainer[]]==getvar[tm_cache_probe_id] && listcontains[getvar[tm_cache_rejected],wobjectgetid[wobjectgetopencontainer[]]]==0}
 		DO: DoAll
 				DoExpr {setvar[tm_cache_id,wobjectgetid[wobjectgetopencontainer[]]]}
+				DoExpr {setvar[mh_cache_trace_bound,`Open confirmed for cache `+getvar[tm_cache_id]+` at `+stopwatchelapsedseconds[getvar[mh_reward_clock]]]}
 				DoExpr {setvar[tm_cache_bound_at,getunixtime[]]}
 				DoExpr {setvar[tm_cache_probe_id,0]}
 				SetState {CACHE_SEARCH}
@@ -729,10 +730,10 @@ STATE: {CACHE_SEARCH} ~~ {
 	IF: Expr {wobjectgetname[wobjectgetopencontainer[]]==`Unearthed Cache` && getvar[tm_cache_id]!=0 && wobjectgetid[wobjectgetopencontainer[]]==getvar[tm_cache_id] && listcount[listfilter[wobjectfindallbycontainer[wobjectgetopencontainer[]], `(wobjectgetintprop[$1,218103808]==1004101 || wobjectgetintprop[$1,218103808]==20630 || wobjectgetobjectclass[$1]==15) && isfalse[listcontains[getvar[mh_rejected_currency],wobjectgetid[$1]]]`]]==0 && (getvar[tm_cache_pickups]>0 || getvar[mh_pickup_expired]==1)}
 		DO: DoAll
 				SetState {CACHE_SETTLE}
-	IF: Expr {getvar[tm_cache_probe_id]!=0 && (getunixtime[]>=getvar[tm_cache_probe_until] || (getvar[mh_side_cache]==1 && isfalse[listcontains[listmap[wobjectfindalllandscapebynamerx[`^Unearthed Cache$`],`wobjectgetid[$1]`],getvar[tm_cache_probe_id]]]))}
-		DO: DoAll
-				DoExpr {setvar[tm_cache_probe_id,0]}
-				SetState {CACHE_SEARCH}
+	IF: Expr {getvar[tm_cache_probe_id]!=0 && getunixtime[]>=getvar[tm_cache_probe_until] && getvar[mh_cache_open_attempt]==1 && isfalse[isfalse[listcontains[listmap[wobjectfindalllandscapebynamerx[`^Unearthed Cache$`],`wobjectgetid[$1]`],getvar[tm_cache_probe_id]]]] && strlen[wobjectgetphysicscoordinates[wobjectfindbyid[getvar[tm_cache_probe_id]]]]>0 && coordinatedistanceflat[getplayercoordinates[],wobjectgetphysicscoordinates[wobjectfindbyid[getvar[tm_cache_probe_id]]]]<=3}
+		DO: SetState {CACHE_OPEN_SELECTED}
+	IF: Expr {getvar[tm_cache_probe_id]!=0 && (getunixtime[]>=getvar[tm_cache_probe_until] || isfalse[listcontains[listmap[wobjectfindalllandscapebynamerx[`^Unearthed Cache$`],`wobjectgetid[$1]`],getvar[tm_cache_probe_id]]])}
+		DO: SetState {CACHE_OPEN_FAILED}
 	IF: Expr {getvar[tm_cache_id]!=0 && wobjectgetid[wobjectgetopencontainer[]]!=getvar[tm_cache_id] && getvar[tm_cache_probe_id]==0}
 		DO: SetState {CACHE_REOPEN_BOUND}
 	IF: All
@@ -812,6 +813,9 @@ STATE: {CACHE_PREP} ~~ {
 				SetOpt {EnableNav} {False}
 				SetOpt {EnableCombat} {False}
 				DoExpr {setvar[tm_cache_id,0]}
+				DoExpr {setvar[mh_cache_open_tried,listcreate[]]}
+				DoExpr {setvar[mh_cache_open_failed,listcreate[]]}
+				DoExpr {setvar[mh_cache_open_attempt,0]}
 				DoExpr {if[getvar[tm_cache_anchor]==0,setvar[tm_cache_anchor,getplayercoordinates[]]]}
 				DoExpr {setvar[tm_cache_tried,listcreate[]]}
 				DoExpr {setvar[tm_cache_rejected,listcreate[]]}
@@ -927,6 +931,8 @@ STATE: {CACHE_RELEASE_EMPTY} ~~ {
 		DO: DoAll
 				DoExpr {listadd[getvar[tm_cache_tried],getvar[tm_cache_id]]}
 				DoExpr {listadd[getvar[tm_cache_rejected],getvar[tm_cache_id]]}
+				DoExpr {setvar[mh_cache_trace_failure,`Opened cache `+getvar[tm_cache_id]+` yielded no eligible readable currency; open ID `+wobjectgetid[wobjectgetopencontainer[]]+`, visible items `+listcount[wobjectfindallbycontainer[wobjectgetopencontainer[]]]+` at `+stopwatchelapsedseconds[getvar[mh_reward_clock]]]}
+				DoExpr {listadd[getvar[mh_cache_open_failed],getvar[tm_cache_id]]}
 				DoExpr {setvar[tm_cache_id,0]}
 				DoExpr {setvar[tm_cache_probe_id,0]}
 				DoExpr {setvar[mh_status,`Cache yielded no currency; trying another local cache`]}
@@ -945,7 +951,7 @@ STATE: {CACHE_SCAN} ~~ {
 	IF: Always
 		DO: DoAll
 
-				DoExpr {setvar[tm_cache_candidates,listsort[listfilter[wobjectfindalllandscapebynamerx[`^Unearthed Cache$`],`isfalse[listcontains[getpvar[mh_cache_before_dig],wobjectgetid[$1]]] && isfalse[listcontains[getvar[tm_cache_tried],wobjectgetid[$1]]] && isfalse[listcontains[getvar[tm_cache_rejected],wobjectgetid[$1]]] && iif[getvar[mh_side_cache]==1,strlen[wobjectgetphysicscoordinates[$1]]>0 && coordinatedistanceflat[getplayercoordinates[],wobjectgetphysicscoordinates[$1]]<=3,strlen[wobjectgetphysicscoordinates[$1]]==0 || coordinatedistanceflat[getvar[tm_cache_anchor],wobjectgetphysicscoordinates[$1]]<=55]`],`iif[iif[strlen[wobjectgetphysicscoordinates[$1]]>0,coordinatedistanceflat[getplayercoordinates[],wobjectgetphysicscoordinates[$1]],1000]<iif[strlen[wobjectgetphysicscoordinates[$2]]>0,coordinatedistanceflat[getplayercoordinates[],wobjectgetphysicscoordinates[$2]],1000],-1,iif[iif[strlen[wobjectgetphysicscoordinates[$1]]>0,coordinatedistanceflat[getplayercoordinates[],wobjectgetphysicscoordinates[$1]],1000]>iif[strlen[wobjectgetphysicscoordinates[$2]]>0,coordinatedistanceflat[getplayercoordinates[],wobjectgetphysicscoordinates[$2]],1000],1,0]]`]]}
+				DoExpr {setvar[tm_cache_candidates,listsort[listfilter[wobjectfindalllandscapebynamerx[`^Unearthed Cache$`],`isfalse[listcontains[getpvar[mh_cache_before_dig],wobjectgetid[$1]]] && isfalse[listcontains[getvar[tm_cache_tried],wobjectgetid[$1]]] && isfalse[listcontains[getvar[mh_cache_open_failed],wobjectgetid[$1]]] && isfalse[listcontains[getvar[tm_cache_rejected],wobjectgetid[$1]]] && iif[getvar[mh_side_cache]==1,strlen[wobjectgetphysicscoordinates[$1]]>0 && coordinatedistanceflat[getplayercoordinates[],wobjectgetphysicscoordinates[$1]]<=3,strlen[wobjectgetphysicscoordinates[$1]]==0 || coordinatedistanceflat[getvar[tm_cache_anchor],wobjectgetphysicscoordinates[$1]]<=55]`],`iif[iif[strlen[wobjectgetphysicscoordinates[$1]]>0,coordinatedistanceflat[getplayercoordinates[],wobjectgetphysicscoordinates[$1]],1000]<iif[strlen[wobjectgetphysicscoordinates[$2]]>0,coordinatedistanceflat[getplayercoordinates[],wobjectgetphysicscoordinates[$2]],1000],-1,iif[iif[strlen[wobjectgetphysicscoordinates[$1]]>0,coordinatedistanceflat[getplayercoordinates[],wobjectgetphysicscoordinates[$1]],1000]>iif[strlen[wobjectgetphysicscoordinates[$2]]>0,coordinatedistanceflat[getplayercoordinates[],wobjectgetphysicscoordinates[$2]],1000],1,0]]`]]}
 				SetState {CACHE_CHOOSE}
 ~~ }
 
@@ -962,6 +968,8 @@ STATE: {CACHE_CHOOSE} ~~ {
 		DO: SetState {CACHE_TRY_NEXT}
 	IF: Expr {getvar[mh_side_cache]==0 && getvar[mh_cache_return_checked]==0 && getvar[tm_cache_anchor]!=0 && strlen[getvar[tm_cache_anchor]]>0 && coordinatedistanceflat[getplayercoordinates[],getvar[tm_cache_anchor]]>3}
 		DO: SetState {CACHE_RETURN}
+	IF: Expr {getvar[mh_side_cache]==1 && listcount[getvar[mh_cache_open_failed]]>0}
+		DO: SetState {SIDE_CACHE_DONE}
 	IF: Expr {getvar[mh_side_cache]==1}
 		DO: DoAll
 				DoExpr {setvar[tm_cache_retry_at,getunixtime[]+1]}
@@ -995,6 +1003,7 @@ STATE: {CACHE_TRY_NEXT} ~~ {
 	IF: Always
 		DO: DoAll
 				DoExpr {setvar[tm_cache_probe_id,wobjectgetid[listgetitem[getvar[tm_cache_candidates],0]]]}
+				DoExpr {setvar[mh_cache_open_attempt,0]}
 				DoExpr {listadd[getvar[tm_cache_tried],getvar[tm_cache_probe_id]]}
 				SetState {CACHE_APPROACH_CHECK}
 ~~ }
@@ -1004,9 +1013,14 @@ STATE: {CACHE_REOPEN_BOUND} ~~ {
 		DO: SetState {MAP_DEATH}
 	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
 		DO: SetState {SIDE_CACHE_DONE}
+	IF: Expr {listcontains[getvar[mh_cache_open_failed],getvar[tm_cache_id]]==1}
+		DO: DoAll
+				DoExpr {setvar[tm_cache_probe_id,getvar[tm_cache_id]]}
+				SetState {CACHE_OPEN_FAILED}
 	IF: Always
 		DO: DoAll
 				DoExpr {setvar[tm_cache_probe_id,getvar[tm_cache_id]]}
+				DoExpr {setvar[mh_cache_open_attempt,iif[listcontains[getvar[mh_cache_open_tried],getvar[tm_cache_probe_id]]==1,1,0]]}
 				SetState {CACHE_APPROACH_CHECK}
 ~~ }
 
@@ -1145,20 +1159,14 @@ STATE: {CACHE_OPEN_SELECTED} ~~ {
 		DO: SetState {MAP_DEATH}
 	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
 		DO: SetState {SIDE_CACHE_DONE}
-	IF: Death
-		DO: SetState {MAP_DEATH}
 	IF: Expr {getvar[mh_side_cache]==0 && getunixtime[]>=getvar[tm_cache_deadline]}
 		DO: SetState {MISSION_ERROR}
-	IF: Expr {getvar[mh_side_cache]==1 && (isfalse[listcontains[listmap[wobjectfindalllandscapebynamerx[`^Unearthed Cache$`],`wobjectgetid[$1]`],getvar[tm_cache_probe_id]]] || strlen[wobjectgetphysicscoordinates[wobjectfindbyid[getvar[tm_cache_probe_id]]]]==0 || coordinatedistanceflat[getplayercoordinates[],wobjectgetphysicscoordinates[wobjectfindbyid[getvar[tm_cache_probe_id]]]]>3)}
-		DO: SetState {CACHE_SKIP_SELECTED}
 	IF: Always
 		DO: DoAll
-				SetOpt {EnableNav} {False}
 				Chat {/ub clearmotion}
-				DoExpr {setvar[tm_cache_probe_until,getunixtime[]+iif[getvar[mh_side_cache]==1,3,8]]}
-				DoExpr {setvar[mh_status,`Waiting for the selected cache to open`]}
-				DoExpr {actiontryuseitem[wobjectfindbyid[getvar[tm_cache_probe_id]]]}
-				SetState {CACHE_SEARCH}
+				SetOpt {EnableNav} {False}
+				DoExpr {setvar[mh_status,`Settling before opening the selected cache`]}
+				SetState {CACHE_OPEN_SETTLE}
 ~~ }
 
 STATE: {MAP_MESH_PREP} ~~ {
@@ -1964,7 +1972,7 @@ STATE: {SIDE_CACHE_START} ~~ {
 				DoExpr {setvar[mh_side_cache,1]}
 				DoExpr {setvar[mh_corpse_paid,0]}
 				DoExpr {setvar[mh_reward_at,-1]}
-				DoExpr {setvar[tm_cache_deadline,getunixtime[]+12]}
+				DoExpr {setvar[tm_cache_deadline,getunixtime[]+20]}
 				SetState {CACHE_PREP}
 ~~ }
 
@@ -1990,5 +1998,62 @@ STATE: {SIDE_CACHE_DONE} ~~ {
 STATE: {CACHE_PICKUP_EXPIRED} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+~~ }
+
+STATE: {CACHE_OPEN_SETTLE} ~~ {
+	IF: Death
+		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
+		DO: SetState {SIDE_CACHE_DONE}
+	IF: Expr {getvar[mh_side_cache]==0 && getunixtime[]>=getvar[tm_cache_deadline]}
+		DO: SetState {MISSION_ERROR}
+	IF: Expr {isfalse[listcontains[listmap[wobjectfindalllandscapebynamerx[`^Unearthed Cache$`],`wobjectgetid[$1]`],getvar[tm_cache_probe_id]]] || (strlen[wobjectgetphysicscoordinates[wobjectfindbyid[getvar[tm_cache_probe_id]]]]>0 && coordinatedistanceflat[getplayercoordinates[],wobjectgetphysicscoordinates[wobjectfindbyid[getvar[tm_cache_probe_id]]]]>3) || (getvar[mh_side_cache]==1 && strlen[wobjectgetphysicscoordinates[wobjectfindbyid[getvar[tm_cache_probe_id]]]]==0)}
+		DO: SetState {CACHE_OPEN_FAILED}
+	IF: All
+			SecsInStateGE 1
+			Expr {getbusystate[]==0}
+		DO: SetState {CACHE_OPEN_USE}
+	IF: SecsInStateGE 4
+		DO: SetState {CACHE_OPEN_FAILED}
+~~ }
+
+STATE: {CACHE_OPEN_USE} ~~ {
+	IF: Death
+		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
+		DO: SetState {SIDE_CACHE_DONE}
+	IF: Expr {getvar[mh_side_cache]==0 && getunixtime[]>=getvar[tm_cache_deadline]}
+		DO: SetState {MISSION_ERROR}
+	IF: Expr {isfalse[listcontains[listmap[wobjectfindalllandscapebynamerx[`^Unearthed Cache$`],`wobjectgetid[$1]`],getvar[tm_cache_probe_id]]] || (strlen[wobjectgetphysicscoordinates[wobjectfindbyid[getvar[tm_cache_probe_id]]]]>0 && coordinatedistanceflat[getplayercoordinates[],wobjectgetphysicscoordinates[wobjectfindbyid[getvar[tm_cache_probe_id]]]]>3) || (getvar[mh_side_cache]==1 && strlen[wobjectgetphysicscoordinates[wobjectfindbyid[getvar[tm_cache_probe_id]]]]==0)}
+		DO: SetState {CACHE_OPEN_FAILED}
+	IF: Always
+		DO: DoAll
+				DoExpr {setvar[mh_cache_open_attempt,getvar[mh_cache_open_attempt]+1]}
+				DoExpr {if[getvar[mh_cache_open_attempt]==1,listadd[getvar[mh_cache_open_tried],getvar[tm_cache_probe_id]],listadd[getvar[mh_cache_open_failed],getvar[tm_cache_probe_id]]]}
+				DoExpr {setvar[mh_cache_trace_open,`Open requested for cache `+getvar[tm_cache_probe_id]+` (attempt `+getvar[mh_cache_open_attempt]+`, range `+coordinatedistanceflat[getplayercoordinates[],wobjectgetphysicscoordinates[wobjectfindbyid[getvar[tm_cache_probe_id]]]]+`) at `+stopwatchelapsedseconds[getvar[mh_reward_clock]]]}
+				DoExpr {setvar[tm_cache_probe_until,getunixtime[]+iif[getvar[mh_side_cache]==1,3,4]]}
+				DoExpr {setvar[mh_status,`Waiting for the selected cache to open`]}
+				DoExpr {actiontryuseitem[wobjectfindbyid[getvar[tm_cache_probe_id]]]}
+				SetState {CACHE_SEARCH}
+~~ }
+
+STATE: {CACHE_OPEN_FAILED} ~~ {
+	IF: Death
+		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
+		DO: SetState {SIDE_CACHE_DONE}
+	IF: Expr {getvar[mh_side_cache]==0 && getunixtime[]>=getvar[tm_cache_deadline]}
+		DO: SetState {MISSION_ERROR}
+	IF: Expr {getvar[tm_cache_probe_id]==getvar[tm_cache_id] && (getvar[tm_cache_pickups]>0 || getvar[mh_pickup_expired]==1)}
+		DO: DoAll
+				DoExpr {setvar[mh_cache_trace_failure,`No open confirmation or cache unavailable for cache `+getvar[tm_cache_probe_id]+` at `+stopwatchelapsedseconds[getvar[mh_reward_clock]]]}
+				SetState {CACHE_FINISH}
+	IF: Always
+		DO: DoAll
+				DoExpr {setvar[mh_cache_trace_failure,`No open confirmation or cache unavailable for cache `+getvar[tm_cache_probe_id]+` at `+stopwatchelapsedseconds[getvar[mh_reward_clock]]]}
+				DoExpr {listadd[getvar[mh_cache_open_failed],getvar[tm_cache_probe_id]]}
+				DoExpr {if[getvar[tm_cache_probe_id]==getvar[tm_cache_id],setvar[tm_cache_id,0]]}
+				DoExpr {setvar[tm_cache_probe_id,0]}
+				SetState {CACHE_SCAN}
 ~~ }
 

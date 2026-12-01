@@ -124,6 +124,13 @@ Check(MapHuntGeometry.Approach("51.1|-84|0.2","51.1|-84|0.2")==null,"already-nea
 string folder=Path.Combine(Path.GetTempPath(),"maphunt-app-tests-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(folder);
 try
 {
+ var diagnostics=new MapHuntDiagnostics();
+ for(int i=0;i<205;i++)diagnostics.Add("Cache diagnostic "+i.ToString("D3",CultureInfo.InvariantCulture));
+ string export=diagnostics.Export(folder,"test");string[] lines=File.ReadAllLines(export);
+ Check(lines.Length==203&&lines[3].EndsWith("005")&&lines[^1].EndsWith("204"),
+       "diagnostic export contains only the latest 200 records");
+ Check(diagnostics.Export(folder,"test")==export&&Directory.GetFiles(folder).Length==1,
+       "export replaces the latest file without accumulating copies");
  string meta=Path.Combine(folder,"MetaFiles","MapHunt App.af");string nav=Path.Combine(folder,"NavProfiles","maphunt.nav");Directory.CreateDirectory(Path.GetDirectoryName(nav)!);File.WriteAllText(nav,"my route");
  MapHuntWorkflow.Install(folder,"first workflow");MapHuntWorkflow.Install(folder,"next workflow");
  Check(File.ReadAllText(meta)=="next workflow"&&File.ReadAllText(meta+".previous")=="first workflow"&&File.ReadAllText(nav)=="my route","only the app's workflow is installed, with a bounded backup; user nav is untouched");

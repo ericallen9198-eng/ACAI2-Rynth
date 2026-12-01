@@ -57,6 +57,8 @@ internal sealed class MapHuntPanel
         if(ImGui.Button("Start / Resume",new(150,30)))command("start");
         ImGui.EndDisabled();
         ImGui.SameLine();if(ImGui.Button("Stop",new(85,30)))command("stop");
+        if(ImGui.SmallButton("Export beta diagnostics"))command("export");
+        ImGui.SameLine();
         if(ImGui.SmallButton(advanced?"Hide advanced":"Advanced"))advanced=!advanced;
         if(advanced)
         {

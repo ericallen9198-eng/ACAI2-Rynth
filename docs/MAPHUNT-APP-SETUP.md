@@ -7,7 +7,7 @@ Combat plugin is required. Any DreamWeave character can use it.
 
 ## Fresh installation
 
-1. Have RynthCore with RynthAi and RynthNav enabled. MapHunt v0.3.7 targets the
+1. Have RynthCore with RynthAi and RynthNav enabled. MapHunt v0.3.8 targets the
    stock **2026.11.29.1** release. Keep the RynthAi DLL installed by the launcher.
 2. Close all AC windows. Download the **MapHunt App Windows ZIP** and right-click
    it in Downloads, choose **Extract All**, then Extract.
@@ -66,6 +66,15 @@ Player routes and loot profiles stay in place.
   The app also uses Rynth pvars `meshnav`, `maphunt_close`, and `maphunt_far`; existing
   values are imported. No growing chat history is recorded.
 
+## Export beta diagnostics
+
+Click **Export beta diagnostics** in the MapHunt panel, or type
+`/acai2maphunt export`. MapHunt shows the path to `MapHunt-diagnostics.txt`.
+The export contains the latest 200 MapHunt entries for this login, including
+cache open requests and retries, exact-ID open confirmation, empty or unavailable
+cache contents, and currency pickup requests and outcomes. Export before
+logging out. The engine's per-client log also receives these entries.
+
 ## Expected behavior and recovery
 
 During map travel, the personal cache reward message can briefly pause the route
@@ -81,8 +90,8 @@ The existing tested meta handles map IDs/clues, dig confirmation, the absolute
 30-minute encounter budget, returning between fights, and the 55-yard outer digsite
 boundary. Only real reward completion/currency growth starts cache handling; ordinary
 XP does not. On confirmed completion the character stops moving and fighting for two seconds
-while the cache spawns. It then rotates exact cache object IDs, stops short of the selected cache,
-waits for an actual open acknowledgment and moves currency serially. Notes are
+while the cache spawns. It then rotates exact cache object IDs and settles at a standstill before opening,
+waits for an actual open acknowledgment (with one retry for a cache still in reach) and moves currency serially. Notes are
 optional; doubloon-only/notes-only caches can finish. The Aun corpse reward path
 uses the native loot profile and confirmed doubloon growth. After a doubloon
 increase from either reward path, MapHunt waits at least five seconds before

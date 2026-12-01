@@ -7,6 +7,7 @@ ns={'__file__':str(lib),'sys':sys};exec(compile(lib.read_text().split('for zone,
 LegacyWorld,LegacySim,check,item=ns['World'],ns['Sim'],ns['check'],ns['item']
 app=any(r['State']=='HUNT_START_WAIT' for r in ns['rules'])
 afk_pickup=any(r['State']=='CACHE_PICKUP_EXPIRED' for r in ns['rules'])
+settled_open=any(r['State']=='CACHE_OPEN_SETTLE' for r in ns['rules'])
 class Sim(LegacySim):
  def act(self,r):
   if r["Action"]==3:self.w.route=r["ActionData"];return
@@ -129,7 +130,22 @@ else:
  w=World([item(10)]);s=Sim(w,'CACHE_PREP');s.until('CACHE_CONFIRM');s.tick(21);s.until('HOLD');check(len(w.moves)==1 and w.p['mh_mm_pickup_unresolved']==1,'unconfirmed item move requires review without blind resend')
  w=World([item(10)]);w.p['mh_mm_pickup_unresolved']=1;s=Sim(w,'Default');s.until('HOLD');check(not w.moves,'reconnect does not replay an unresolved move')
 w=World([item(10,container=4)],opened=0);w.caches={1:{'openable':False},2:{'openable':False},3:{'openable':False},4:{'openable':True}};s=Sim(w,'CACHE_PREP');s.until('CACHE_CONFIRM',200)
-check(w.used[:4]==[1,2,3,4] and w.v['tm_cache_id']==4,'tries all candidate IDs until the owned cache opens, including a single usable cache')
+expected=[1,1,2,2,3,3,4] if settled_open else [1,2,3,4]
+check(w.used==expected and w.v['tm_cache_id']==4,'tries cache candidates with a bounded open retry until the owned cache opens')
+if settled_open:
+ w=World([item(10)],opened=0);w.caches={1:{'distance':1,'openable':False}}
+ s=Sim(w,'CACHE_PREP');s.until('CACHE_OPEN_SETTLE');w.actionBusy=1;s.tick(2)
+ check(not w.used and w.options['EnableNav']==0,'cache waits at a standstill while the client is busy')
+ w.actionBusy=0;s.until('CACHE_SEARCH');check(w.used==[1],'opening starts only after the settle gate')
+ w.open=2;s.until('CACHE_OPEN_SETTLE');check(w.v['tm_cache_id']==0,'another container opening is not confirmation')
+ w.open=0;w.caches[1]['openable']=True;s.until('CACHE_CONFIRM',24)
+ check(w.used==[1,1] and w.v['tm_cache_id']==1 and 'attempt 2' in w.v['mh_cache_trace_open'] and
+       'Open confirmed for cache 1' in w.v['mh_cache_trace_bound'],'one retry opens the exact selected cache and emits diagnostics')
+ w=World(opened=0);w.caches={1:{'distance':1,'openable':True}}
+ s=Sim(w,'CACHE_PREP');s.until('CACHE_RELEASE_EMPTY',30);s.tick()
+ check('no eligible readable currency' in w.v['mh_cache_trace_failure'] and 'visible items 0' in w.v['mh_cache_trace_failure'],
+       'an open cache with no readable currency is diagnosed separately')
+
 w=World([item(10)],opened=0);w.caches={1:{'openable':True,'distance':24}};s=Sim(w,'CACHE_PREP');s.until('CACHE_APPROACH_WAIT');check(w.v['tm_walk_target']=='cache:1','a cache 24 yards away receives an approach instead of being hidden')
 w.caches[1]['distance']=2.9;s.until('CACHE_CONFIRM');check(w.used==[1],'stops short and uses selected cache once inside native interaction range')
 w=World();w.open=0;w.chat="You've earned 850,000,000 experience.";s=Sim(w,'ENCOUNTER');s.tick();check(s.state=='ENCOUNTER','ordinary XP and mob kills cannot trigger cache search')
@@ -184,7 +200,7 @@ if app and any(r['State']=='SIDE_CACHE_START' for r in ns['rules']):
   while not w.used:s.tick()
   if despawn:w.caches.clear()
   s.until('MAP_RESUME',20)
-  check(w.used==[1] and w.v['tm_map_id']==50 and not w.moves,'a locked or vanished side cache returns to the same map')
+  check(w.used and len(w.used)<=2 and set(w.used)=={1} and w.v['tm_map_id']==50 and not w.moves,'a locked or vanished side cache returns to the same map')
  w=World([item(10)],opened=0);w.caches={1:{'distance':1,'openable':True}}
  w.v['tm_map_id']=50;w.p['mh_tm_dig_active']=0;w.chat=cue
  s=Sim(w,'DIRECT_WAIT');s.tick();w.chat='';s.until('CACHE_CONFIRM',60)

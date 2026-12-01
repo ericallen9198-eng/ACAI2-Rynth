@@ -8,6 +8,8 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
     private bool blocked,recovering;
     private double deadline,nextCheckpoint;
     private MapHuntRecovery? deathRecovery;
+    private static readonly string[] CacheTraceChannels=["open","bound","failure"];
+    private readonly string[] cacheTraceSeen=new string[CacheTraceChannels.Length];
     private bool deathWatched,wasDead,deathPrepared;
     private long lastWalk=long.MinValue;
     private (long Token,double At)? direct;
@@ -168,6 +170,7 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
             Notice("Stopped","Press Start / Resume to continue.");return;
         }
         deathWatched=profile.Active;
+        if(log!=null&&state.StartsWith("CACHE_",StringComparison.Ordinal))ReadCacheDiagnostics();
         if(!recovering&&Num("getvar[mh_schema]")==2)
         {
             if(state=="CACHE_CONFIRM")HandlePickup();
@@ -250,6 +253,16 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
         if(current!=profile.Preferences){profile.Preferences=current;save();}
         Publish(Phase(state),bot.Evaluate("getvar[mh_status]"),state,true);
     }
+    private void ReadCacheDiagnostics()
+    {
+        for(int i=0;i<CacheTraceChannels.Length;i++)
+        {
+            string row=bot.Evaluate("getvar[mh_cache_trace_"+CacheTraceChannels[i]+"]");
+            if(row is "" or "0"||row==cacheTraceSeen[i])continue;
+            cacheTraceSeen[i]=row;
+            log?.Invoke(row);
+        }
+    }
     private void MoveToTarget(string state)
     {
         string target=bot.Evaluate("getvar[tm_walk_target]");
@@ -267,6 +280,7 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
             if(item!=pending.Item||!bot.SourceChanged(pending)||
                 (pending.Template==1004101&&Inventory(pending.Template)<=pending.InventoryBefore))return;
             Set("tm_cache_sent",1);
+            log?.Invoke($"Pickup confirmed for cache {pending.Container}, item {pending.Item}, template {pending.Template}.");
             profile.PendingPickup=null;
             save();
             return;
@@ -286,6 +300,7 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
             Num("getpvar[mh_mm_pickup_unresolved]")!=1||item!=Num("getpvar[mh_mm_pickup_item]")||
             container!=Num("getpvar[mh_mm_pickup_container]"))
         {
+            log?.Invoke($"Pickup not sent for cache {container}, item {item}, template {template}: source validation failed (open cache {bot.OpenContainer}).");
             Set("tm_cache_sent",0);
             return;
         }
@@ -293,7 +308,11 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
         Set("tm_cache_before_count",before);
         profile.PendingPickup=new(container,item,template,Math.Max(1,(int)Num("getvar[tm_cache_pending_amount]")),before);
         save();
-        if(bot.MoveCurrency(item))return;
+        if(bot.MoveCurrency(item))
+        {
+            log?.Invoke($"Pickup requested from cache {container}, item {item}, template {template}, stack {profile.PendingPickup.Amount}, inventory before {before:0}.");
+            return;
+        }
         log?.Invoke($"Cache {container} refused currency item {item} (template {template}). Continuing with other rewards.");
         profile.PendingPickup=null;
         save();

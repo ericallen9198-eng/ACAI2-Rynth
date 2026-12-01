@@ -10,7 +10,7 @@ namespace ACAI2.Rynth.MapHunt.Plugin;
 
 public sealed class MapHuntPlugin:RynthPluginBase
 {
-    public const string Version="0.3.7";
+    public const string Version="0.3.8";
     internal static readonly ToolbarWindow Toolbar=new("maphunt","MapHunt","\uEDE2",430,415);
     private readonly ToolbarVisibility toolbar=new(Toolbar);
     public override uint MinimumApiVersion=>92;
@@ -18,6 +18,7 @@ public sealed class MapHuntPlugin:RynthPluginBase
     private readonly ConcurrentQueue<Request> requests=new();
     private readonly ConcurrentQueue<(long Epoch,string Text)> recoveryChat=new();
     private readonly MapHuntPanel panel=new();
+    private MapHuntDiagnostics diagnostics=new();
     private MapHuntProfile? profile;
     private NativeMapHuntBot? bot;
     private MapHuntController? controller;
@@ -58,6 +59,7 @@ public sealed class MapHuntPlugin:RynthPluginBase
         // A Stop click arriving at logout still clears only that old character's intent, without native calls.
         while(requests.TryDequeue(out var r))if(r.Epoch==epoch&&r.Command=="stop"&&profile!=null&&profileReadable){profile.Active=false;profile.Event=null;try{Save();}catch{}}
         toolbar.Reset();
+        diagnostics=new MapHuntDiagnostics();
         Interlocked.Increment(ref epoch);controller=null;bot=null;profile=null;player=0;ready=false;deferredStop=false;path="";nextStep=0;nextProbe=0;renderFailed=false;
         Volatile.Write(ref view,MapHuntView.Idle);character="Waiting for login";
     }
@@ -88,7 +90,7 @@ public sealed class MapHuntPlugin:RynthPluginBase
                 path=Path.Combine(Root,key,"maphunt.json");profileReadable=true;
                 try{profile=MapHuntProfile.Load(path,world,name);}
                 catch(Exception ex){profileReadable=false;profile=new(){Server=world,Character=name};notice="Saved settings could not be read; existing file preserved. "+ex.Message;}
-                panel.Load(profile);bot=new(Host);controller=new(bot,profile,PrepareMeta,Save,line=>Host.Log("[ACAI2 MapHunt] "+line));
+                panel.Load(profile);bot=new(Host);controller=new(bot,profile,PrepareMeta,Save,RecordDiagnostic);
             }
         }
         if(player!=0&&Host.GetPlayerId()==player&&Host.TryGetPlayerVitals(out uint hp,out uint maxHp,out _,out _,out _,out _)&&maxHp>0)
@@ -110,6 +112,7 @@ public sealed class MapHuntPlugin:RynthPluginBase
                 continue;
             }
             if(request.Epoch!=epoch||controller==null||profile==null)continue;
+            if(request.Command=="export"){ExportDiagnostics();continue;}
             try
             {
                 if(!profileReadable)throw new InvalidOperationException("Saved profile is unreadable; preserve it for review before starting.");
@@ -140,6 +143,21 @@ public sealed class MapHuntPlugin:RynthPluginBase
             controller.Tick(time);Volatile.Write(ref view,controller.View);
         }
         catch(Exception ex){controller.Fault(ex.Message);Volatile.Write(ref view,controller.View);notice=ex.Message;}
+    }
+    private void RecordDiagnostic(string line)
+    {
+        diagnostics.Add(line);
+        Host.Log("[ACAI2 MapHunt] "+line);
+    }
+    private void ExportDiagnostics()
+    {
+        try
+        {
+            string exported=diagnostics.Export(Path.GetDirectoryName(path)!,Version);
+            notice="Diagnostics exported to "+exported;
+            Host.WriteToChat("[ACAI2 MapHunt] "+notice,1);
+        }
+        catch(Exception ex){notice="Diagnostics export failed: "+ex.Message;}
     }
     private void SetPanelVisibility(bool open)
     {
