@@ -7,7 +7,7 @@ Combat plugin is required. Any DreamWeave character can use it.
 
 ## Fresh installation
 
-1. Have RynthCore with RynthAi and RynthNav enabled. MapHunt v0.3.5 targets the
+1. Have RynthCore with RynthAi and RynthNav enabled. MapHunt v0.3.6 targets the
    stock **2026.11.29.1** release. Keep the RynthAi DLL installed by the launcher.
 2. Close all AC windows. Download the **MapHunt App Windows ZIP** and right-click
    it in Downloads, choose **Extract All**, then Extract.
@@ -56,8 +56,7 @@ Player routes and loot profiles stay in place.
   guessed running time. Cache approach and digsite return use RynthAi's native GoTo;
   the mesh checkbox controls clue travel rather than replacing native GoTo behavior.
 * The toolbar and chat visibility commands only open or close the panel. Use
-  **Start / Resume**, **Stop**, clear progress text and a conditional **Review complete**
-  button for a dispatched currency move whose outcome could not be confirmed.
+  **Start / Resume** and **Stop** to control the run.
 * Per-character saved panel position, preferences and bounded run checkpoint.
   The app also uses Rynth pvars `meshnav`, `maphunt_close`, and `maphunt_far`; existing
   values are imported. No growing chat history is recorded.
@@ -66,8 +65,8 @@ Player routes and loot profiles stay in place.
 
 During map travel, the personal cache reward message can briefly pause the route
 to try a fresh cache already within three yards. Locked or vanished side caches
-are skipped and MapHunt rereads the same map. A dispatched currency move whose
-outcome is uncertain still requires inventory review.
+are skipped and MapHunt rereads the same map. A currency move that stays
+unconfirmed is logged and skipped.
 
 For the map's own event, MapHunt checks new caches closest to the character
 before returning to the digsite. Cache IDs already visible before the dig are
@@ -91,15 +90,20 @@ The workflow enables native own-corpse recovery and disables Stop Macro On Death
 If you die while maps have paused Outdoor Hunt, MapHunt waits for respawn and
 asks RynthAi to recover your corpse if its native trip did not start. It waits for
 confirmed recovery or a no-drop death before restarting Outdoor Hunt from your
-current position. If recovery fails or a currency move is unresolved, the panel
-shows what needs attention. Set your lifestone and native recovery options for
+current position. If native corpse recovery fails, the panel shows what needs attention. Set your lifestone and native recovery options for
 the area where you hunt.
 
 An active app run has a small checkpoint and can resume after login. A still-live
 event near its anchor can resume without extending its deadline. An automatic
 resume will not interrupt a different running macro. **Stop** clears the saved
-active intent. A native macro Stop also clears it. Unconfirmed item moves remain
-persistently marked and require inventory review; the app never blindly replays them.
+active intent. A native macro Stop also clears it.
+
+Trade notes are best-effort and do not require a balance increase. Doubloons
+still require inventory growth and a change at the source. MapHunt lets each
+move settle while stationary, then skips and records an unconfirmed pickup
+without resending it. Timeout and interrupted pickup details go to the
+per-client `RynthCore.<pid>.log` under `C:\Games\RynthCore\Logs`. Search for
+`Pickup skipped without resend`.
 
 ## Updating from the older MapHunt Lua beta
 

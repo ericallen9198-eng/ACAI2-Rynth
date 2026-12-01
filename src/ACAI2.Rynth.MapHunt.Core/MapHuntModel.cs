@@ -33,6 +33,13 @@ public sealed class MapHuntProfile
     public string Character {get;set;}="";
     public MapHuntPreferences Preferences {get;set;}=new();
     public MapHuntPickup? PendingPickup {get;set;}
+    public List<MapHuntPickup> SkippedPickups {get;set;}=[];
+    public void SkipPickup(MapHuntPickup pickup)
+    {
+        SkippedPickups.RemoveAll(p=>p.Container==pickup.Container&&p.Item==pickup.Item);
+        if(SkippedPickups.Count>=64)SkippedPickups.RemoveAt(0);
+        SkippedPickups.Add(pickup);
+    }
     public bool Active {get;set;}
     public MapHuntEvent? Event {get;set;}
     public bool Visible {get;set;}=true;
@@ -46,6 +53,7 @@ public sealed class MapHuntProfile
         if(RynthAiFolder==null||RynthAiFolder.Length>1024)throw new InvalidDataException("Invalid RynthAi folder");
         if(!float.IsFinite(X)||X<0)X=260;if(!float.IsFinite(Y)||Y<0)Y=120;
         if(PendingPickup is { } p&&(p.Container==0||p.Item==0||p.Template==0||p.Amount<1||!double.IsFinite(p.InventoryBefore)||p.InventoryBefore<0))throw new InvalidDataException("Invalid currency checkpoint");
+        SkippedPickups=(SkippedPickups??[]).TakeLast(64).ToList();
         if(Event!=null&&(!MapHuntGeometry.TryCoordinates(Event.Anchor,out _,out _)||!double.IsFinite(Event.Deadline)||!double.IsFinite(Event.Doubloons)||Event.Doubloons<0||Event.State.Length>64))throw new InvalidDataException("Invalid encounter checkpoint");
     }
     public static MapHuntProfile Load(string path,string server,string character)
@@ -75,7 +83,7 @@ public static class MapHuntGeometry
         return yards>3?(ns+dn*2.5/yards,ew+de*2.5/yards):null;
     }
 }
-public sealed record MapHuntView(string Phase,string Detail,string State,bool Running,bool Review,MapHuntPreferences Preferences)
+public sealed record MapHuntView(string Phase,string Detail,string State,bool Running,MapHuntPreferences Preferences)
 {
-    public static MapHuntView Idle {get;}=new("Ready","Press Start / Resume to use Rynth Outdoor Hunt.","",false,false,new());
+    public static MapHuntView Idle {get;}=new("Ready","Press Start / Resume to use Rynth Outdoor Hunt.","",false,new());
 }

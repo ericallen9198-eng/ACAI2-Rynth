@@ -6,6 +6,7 @@ lib=Path(__file__).resolve().parents[1]/'ACAI2.MaraeMission/test_mission.py'
 ns={'__file__':str(lib),'sys':sys};exec(compile(lib.read_text().split('for zone,cell in ')[0],str(lib),'exec'),ns)
 LegacyWorld,LegacySim,check,item=ns['World'],ns['Sim'],ns['check'],ns['item']
 app=any(r['State']=='HUNT_START_WAIT' for r in ns['rules'])
+afk_pickup=any(r['State']=='CACHE_PICKUP_EXPIRED' for r in ns['rules'])
 class Sim(LegacySim):
  def act(self,r):
   if r["Action"]==3:self.w.route=r["ActionData"];return
@@ -17,12 +18,15 @@ class Sim(LegacySim):
   if getattr(self.w,'helper',True):self.w.v['mh_heartbeat']=self.w.now+seconds
   self.w.v['mh_recovery_busy']=int(self.w.busy)
   result=super().tick(seconds)
+  if self.state=='CACHE_PICKUP_EXPIRED':
+   self.w.v.update(mh_pickup_expired=1,tm_cache_sent=0)
+   self.state='CACHE_CONFIRM';self.entered=self.w.now;self.fired.clear()
   if self.state=='CACHE_CONFIRM' and self.w.v.get('tm_cache_sent')==-1 and not getattr(self.w,'moving',False):
    obj=self.w.v['tm_cache_pending']
    assert self.w.p['mh_mm_pickup_unresolved']==1 and self.w.open==self.w.v['tm_cache_id']
    self.w.moves.append((obj,999,0,self.w.v['tm_cache_stackmode']))
    self.w.moving=True
-   self.w.v['tm_cache_sent']=0 if obj in getattr(self.w,'refused_items',[]) else self.w.dispatch
+   self.w.v['tm_cache_sent']=0 if obj in getattr(self.w,'refused_items',[]) else -1 if obj in getattr(self.w,'unconfirmed_items',[]) else self.w.dispatch
   if self.state!='CACHE_CONFIRM':self.w.moving=False
   return result
 class World(LegacyWorld):
@@ -115,8 +119,15 @@ if app and any('mh_rejected_currency' in str(r) for r in ns['rules']):
  w.ack(10);s.tick();s.until('CACHE_CONFIRM',60);s.tick(2);s.until('CACHE_CONFIRM',60)
  check([m[0] for m in w.moves]==[10,11,12],'definitively refused currency does not block a later item')
  w.ack(12);s.until('CACHE_FINISH',60)
-w=World([item(10)]);s=Sim(w,'CACHE_PREP');s.until('CACHE_CONFIRM');s.tick(21);s.until('HOLD');check(len(w.moves)==1 and w.p['mh_mm_pickup_unresolved']==1,'unconfirmed item move requires review without blind resend')
-w=World([item(10)]);w.p['mh_mm_pickup_unresolved']=1;s=Sim(w,'Default');s.until('HOLD');check(not w.moves,'reconnect does not replay an unresolved move')
+if afk_pickup:
+ w=World([item(10)]);s=Sim(w,'CACHE_PREP');s.until('CACHE_CONFIRM');s.tick(21);s.until('MAP_RETURN',60)
+ check(len(w.moves)==1 and w.p['mh_mm_pickup_unresolved']==0,'unconfirmed doubloons leave cache collection without a replay or a hold')
+ w=World([item(11,20630,5,15),item(12,20630,1,15)]);w.unconfirmed_items=[11]
+ s=Sim(w,'CACHE_PREP');s.until('CACHE_CONFIRM');s.tick(5);s.until('CACHE_SEARCH');s.until('CACHE_CONFIRM')
+ check([m[0] for m in w.moves]==[11,12],'unconfirmed trade notes expire after five seconds and the next reward can be collected')
+else:
+ w=World([item(10)]);s=Sim(w,'CACHE_PREP');s.until('CACHE_CONFIRM');s.tick(21);s.until('HOLD');check(len(w.moves)==1 and w.p['mh_mm_pickup_unresolved']==1,'unconfirmed item move requires review without blind resend')
+ w=World([item(10)]);w.p['mh_mm_pickup_unresolved']=1;s=Sim(w,'Default');s.until('HOLD');check(not w.moves,'reconnect does not replay an unresolved move')
 w=World([item(10,container=4)],opened=0);w.caches={1:{'openable':False},2:{'openable':False},3:{'openable':False},4:{'openable':True}};s=Sim(w,'CACHE_PREP');s.until('CACHE_CONFIRM',200)
 check(w.used[:4]==[1,2,3,4] and w.v['tm_cache_id']==4,'tries all candidate IDs until the owned cache opens, including a single usable cache')
 w=World([item(10)],opened=0);w.caches={1:{'openable':True,'distance':24}};s=Sim(w,'CACHE_PREP');s.until('CACHE_APPROACH_WAIT');check(w.v['tm_walk_target']=='cache:1','a cache 24 yards away receives an approach instead of being hidden')
@@ -177,8 +188,13 @@ if app and any(r['State']=='SIDE_CACHE_START' for r in ns['rules']):
  w=World([item(10)],opened=0);w.caches={1:{'distance':1,'openable':True}}
  w.v['tm_map_id']=50;w.p['mh_tm_dig_active']=0;w.chat=cue
  s=Sim(w,'DIRECT_WAIT');s.tick();w.chat='';s.until('CACHE_CONFIRM',60)
- w.caches.clear();w.open=0;s.tick(21);s.until('HOLD',10)
- check(len(w.moves)==1 and w.p['mh_mm_pickup_unresolved']==1,'despawn after currency dispatch retains inventory review')
+ w.caches.clear();w.open=0;s.tick(21)
+ if afk_pickup:
+  s.until('MAP_RESUME',10)
+  check(len(w.moves)==1 and w.p['mh_mm_pickup_unresolved']==0,'despawn after currency dispatch logs and returns to the same map')
+ else:
+  s.until('HOLD',10)
+  check(len(w.moves)==1 and w.p['mh_mm_pickup_unresolved']==1,'despawn after currency dispatch retains inventory review')
 w=World();w.busy=True;s=Sim(w,'MAP_DEATH');s.tick();s.tick(60);check(s.state=='DEATH_WAIT' and '/ls' not in w.messages,'native corpse recovery keeps movement ownership and never issues a hardcoded recall')
 w.busy=False
 if app:

@@ -41,6 +41,24 @@ lootBot.Inventory=2;loot.Tick(3);
 Check(lootProfile.PendingPickup!=null,"inventory increase alone cannot confirm currency movement");
 lootBot.Changed=true;loot.Tick(4);
 Check(lootProfile.PendingPickup==null&&lootBot.Vars["tm_cache_sent"]=="1","original source change and inventory growth confirm the move");
+var noteBot=new FakeBot{Meta="MapHunt App",Running=true,State="CACHE_CONFIRM",Changed=true,Inventory=114};
+var noteProfile=Profile();noteProfile.PendingPickup=new(10,11,20630,5,114);
+var note=new MapHuntController(noteBot,noteProfile,()=>{},()=>{});
+noteBot.Vars["mh_schema"]="2";noteBot.Vars["tm_cache_pending"]="11";
+note.Tick(1);
+Check(noteProfile.PendingPickup==null&&noteBot.Vars["tm_cache_sent"]=="1","trade notes settle from source movement without requiring a balance increase");
+
+var expiredBot=new FakeBot{Meta="MapHunt App",Running=true,State="CACHE_PICKUP_EXPIRED",Inventory=114,OpenContainer=0};
+var expiredProfile=Profile();expiredProfile.PendingPickup=new(2149559920,2151255412,20630,5,114);
+var pickupLog=new List<string>();var expired=new MapHuntController(expiredBot,expiredProfile,()=>{},()=>{},pickupLog.Add);
+expiredBot.Vars["mh_schema"]="2";expiredBot.Vars["tm_cache_pending"]="2151255412";
+expired.Tick(1);
+Check(expiredProfile.PendingPickup==null&&expiredProfile.SkippedPickups.Single().Item==2151255412&&
+      expiredBot.State=="CACHE_CONFIRM"&&expiredBot.Vars["tm_cache_sent"]=="0"&&!expiredBot.Issued&&
+      pickupLog.Single().Contains("inventory 114 -> 114")&&pickupLog[0].Contains("cache visible False"),
+      "vanished five-note pickup is logged and skipped without replay or an AFK hold");
+expiredBot.Vars["tm_cache_sent"]="-1";expiredBot.Vars["tm_cache_id"]="2149559920";expired.Tick(2);
+Check(!expiredBot.Issued&&expiredBot.Vars["tm_cache_sent"]=="0","previously skipped item is rejected if the cached ID reappears");
 var deathBot=new FakeBot{Meta="MapHunt App",Running=true,State="DIRECT_WAIT"};
 var deathProfile=Profile();deathProfile.Active=true;
 var deathController=new MapHuntController(deathBot,deathProfile,()=>{},()=>{});
@@ -72,8 +90,8 @@ var stopDeath=new MapHuntController(stopDeathBot,stopDeathProfile,()=>{},()=>{})
 stopDeath.Tick(1);stopDeath.ObserveVitals(true);stopDeathBot.Running=false;stopDeath.Tick(2);
 stopDeath.ObserveRecovery("[RynthAi] You died — macro stopped (Stop Macro On Death is on).",2);
 stopDeath.ObserveVitals(false);stopDeath.Tick(5);stopDeath.Tick(13);stopDeath.Tick(14);
-Check(stopDeathBot.Commands.Count(s=>s=="/ra start")==1&&stopDeathProfile.Active&&stopDeathProfile.PendingPickup!=null&&
-      stopDeathBot.Pvars["mh_mm_pickup_unresolved"]=="1","confirmed death stop restarts once and preserves the uncertain currency checkpoint");
+Check(stopDeathBot.Commands.Count(s=>s=="/ra start")==1&&stopDeathProfile.Active&&stopDeathProfile.PendingPickup==null&&stopDeathProfile.SkippedPickups.Count==1&&
+      stopDeathBot.Pvars["mh_mm_pickup_unresolved"]=="0","confirmed death stop restarts once and retires the interrupted currency pickup");
 
 var userStopBot=new FakeBot{Meta="MapHunt App",Running=true,State="DIRECT_WAIT"};
 var userStopProfile=Profile();userStopProfile.Active=true;
@@ -99,7 +117,7 @@ var resume=new MapHuntController(eventBot,eventProfile,()=>{},()=>{});resume.Beg
 Check(eventBot.State=="ENCOUNTER"&&eventBot.Vars["tm_event_deadline"]=="5000"&&eventBot.Commands.Last()=="/ra start","nearby active event resumes after reconnect without extending its deadline");
 var reviewBot=new FakeBot();reviewBot.Pvars["mh_mm_pickup_unresolved"]="1";var reviewProfile=Profile();reviewProfile.Event=eventProfile.Event;
 var review=new MapHuntController(reviewBot,reviewProfile,()=>{},()=>{});review.Begin(0);reviewBot.Meta="MapHunt App";review.Tick(.5);reviewBot.Running=true;reviewBot.Vars["mh_schema"]="2";reviewBot.State="HOLD";review.Tick(1);
-Check(reviewBot.State=="HOLD"&&review.View.Review&&!reviewBot.Calls.Any(s=>s.StartsWith("maraecachepickup")),"unconfirmed currency move is never replayed on reconnect");
+Check(reviewBot.State=="ENCOUNTER"&&reviewBot.Pvars["mh_mm_pickup_unresolved"]=="0"&&!reviewBot.Issued,"legacy pickup marker clears and the event resumes without replay");
 reviewBot.Running=false;review.Tick(2);Check(!reviewProfile.Active,"native macro Stop also clears saved run intent");
 Check(!MapHuntGeometry.TryCoordinates("1|2|0`]/quit",out _,out _)&&!MapHuntGeometry.TryCoordinates("NaN|2|0",out _,out _),"malformed checkpoint coordinates cannot become expressions");
 Check(MapHuntGeometry.Approach("51.1|-84|0.2","51.1|-84|0.2")==null,"already-near cache does not create a route through its center");
@@ -131,7 +149,7 @@ sealed class FakeBot:IMapHuntBot
  public bool RecoveryBusy(double time)=>NativeRecoveryBusy;
  public void FinishMeshWalk(){}
  public string? MeshWalk(string folder,double north,double east){MeshRequests++;return MeshOk?"51.1|-84.0|0.2":null;}
- public uint OpenContainer=>10;
+ public uint OpenContainer{get;set;}=10;
  public uint Template(uint item)=>1004101;
  public bool IsCache(uint container)=>container==10;
  public bool Contains(uint container,uint item)=>container==10&&item==11;
@@ -150,6 +168,7 @@ sealed class FakeBot:IMapHuntBot
   if(s.StartsWith("getinventorycountbytemplatetype["))return Inventory.ToString(CultureInfo.InvariantCulture);
   if(s is "rasetsetting[EnableNavigation,0]" or "rasetsetting[EnableLooting,1]" or "rasetsetting[LootOwnCorpse,1]" or "rasetsetting[TravelToOwnCorpse,1]")return "1";
   if(s.StartsWith("setvar[tm_cache_before_count,"))return "1";
+  if(s.StartsWith("wobjectfindbyid[",StringComparison.Ordinal))return "0";
   if(s=="getunixtime[]")return "1000";
   if(s=="getcharvital_current[1]")return "100";
   if(s=="maraerecoverybusy[]")return "0";

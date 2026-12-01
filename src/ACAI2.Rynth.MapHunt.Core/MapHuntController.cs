@@ -23,7 +23,7 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
     {
         double Read(string key,double fallback)=>Num("testpvar["+key+"]")==1?Num("getpvar["+key+"]"):fallback;
         profile.Preferences=new(Read("meshnav",profile.Preferences.Mesh?1:0)==1,(int)Read("maphunt_close",profile.Preferences.Close),(int)Read("maphunt_far",profile.Preferences.Far),(int)Read("maphunt_threshold",profile.Preferences.Threshold));
-        profile.Preferences=profile.Preferences.Validated();Publish("Ready","Use Rynth Outdoor Hunt to collect treasure maps.","",false,false);
+        profile.Preferences=profile.Preferences.Validated();Publish("Ready","Use Rynth Outdoor Hunt to collect treasure maps.","",false);
     }
     public void Preferences(MapHuntPreferences value)
     {
@@ -50,11 +50,6 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
     public void Stop()
     {
         blocked=true;deathRecovery=null;deathWatched=false;profile.Active=false;profile.Event=null;save();startup="";Cleanup();if(Owns)bot.Command("/ra stop");Notice("Stopped","Preferences saved. This run will not restart after login.");
-    }
-    public void Review(double time)
-    {
-        if(!Owns)return;
-        profile.PendingPickup=null;profile.Event=null;save();bot.Evaluate("setpvar[mh_mm_pickup_unresolved,0]");Begin(time);
     }
     private void ClearMotion(){bot.Command("/ub clearmotion");direct=null;}
     public void Cleanup(bool clearMotion=true)
@@ -102,7 +97,7 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
         Set("mh_recovery_busy",1);
         if(wasDead||Num("getcharvital_current[1]")<=0)
         {
-            Publish("Recovering after death","Waiting for respawn.",state,bot.Running,false);
+            Publish("Recovering after death","Waiting for respawn.",state,bot.Running);
             return;
         }
         if(!deathPrepared)
@@ -114,7 +109,7 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
             bot.Evaluate("rasetsetting[EnableLooting,1]");
             bot.Evaluate("rasetsetting[LootOwnCorpse,1]");
             bot.Evaluate("rasetsetting[TravelToOwnCorpse,1]");
-            if(profile.PendingPickup!=null)bot.Evaluate("setpvar[mh_mm_pickup_unresolved,1]");
+            RetireInterruptedPickup("Interrupted before a confirmed pickup");
             if(state!="DEATH_WAIT")bot.Evaluate("vtsetmetastate[DEATH_WAIT]");
         }
         if(recovery.Advance(bot,time,recovering))
@@ -122,7 +117,7 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
             deathRecovery=null;
             Set("mh_recovery_busy",0);
             bot.Evaluate("vtsetmetastate[DEATH_READY]");
-            Publish("Recovering after death","Corpse recovery settled. Preparing Outdoor Hunt.",state,true,false);
+            Publish("Recovering after death","Corpse recovery settled. Preparing Outdoor Hunt.",state,true);
             return;
         }
         if(recovery.Failure is { } failure)
@@ -132,7 +127,7 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
             Notice("Corpse recovery needs attention",failure);
             return;
         }
-        Publish("Recovering after death","Waiting for RynthAi to finish recovering your corpse.",state,bot.Running,false);
+        Publish("Recovering after death","Waiting for RynthAi to finish recovering your corpse.",state,bot.Running);
     }
     public void Tick(double time)
     {
@@ -148,7 +143,7 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
             else if(startup=="load"&&Owns&&!bot.Running)
             {
                 Set("mh_recovery_busy",recovering?1:0);
-                if(profile.PendingPickup!=null)bot.Evaluate("setpvar[mh_mm_pickup_unresolved,1]");
+                RetireInterruptedPickup("Interrupted before a confirmed pickup");
                 bot.Evaluate("vtsetsetting[EnableMeta,1]");bot.Evaluate("vtsetmetastate[Default]");bot.Command("/ra start");startup="arm";deadline=time+15;
             }
             else if(startup=="arm"&&Owns&&bot.Running&&Num("getvar[mh_schema]")==2){startup="";RestoreEvent();}
@@ -170,7 +165,22 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
             Notice("Stopped","Press Start / Resume to continue.");return;
         }
         deathWatched=profile.Active;
-        if(!recovering&&state=="CACHE_CONFIRM"&&Num("getvar[mh_schema]")==2)HandlePickup();
+        if(!recovering&&Num("getvar[mh_schema]")==2)
+        {
+            if(state=="CACHE_CONFIRM")HandlePickup();
+            else if(state=="CACHE_PICKUP_EXPIRED")
+            {
+                if(profile.PendingPickup!=null)HandlePickup();
+                if(Num("getvar[tm_cache_sent]")!=1)
+                {
+                    if(profile.PendingPickup is { } pending)RetirePickup(pending,"Confirmation timed out");
+                    else log?.Invoke("Currency confirmation expired without a saved pickup. Original request skipped.");
+                    Set("mh_pickup_expired",1);
+                    Set("tm_cache_sent",0);
+                }
+                bot.Evaluate("vtsetmetastate[CACHE_CONFIRM]");
+            }
+        }
         if(state=="MAP_FAILURE_LOG"&&Num("getvar[mh_failure_pending]")==1)
         {
             double id=Num("getvar[mh_failure_id]");
@@ -233,10 +243,9 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
             string anchor=bot.Evaluate("getvar[tm_cache_anchor]");
             profile.Event=Num("getpvar[mh_tm_dig_active]")==1&&MapHuntGeometry.TryCoordinates(anchor,out _,out _)?new(anchor,Num("getvar[tm_event_deadline]"),Num("getvar[tm_doubloon_before]"),state):null;save();
         }
-        bool review=profile.PendingPickup!=null||Num("getpvar[mh_mm_pickup_unresolved]")==1;
         var current=new MapHuntPreferences(Num("getpvar[meshnav]")==1,(int)Num("getpvar[maphunt_close]"),(int)Num("getpvar[maphunt_far]"),(int)Num("getpvar[maphunt_threshold]")).Validated();
         if(current!=profile.Preferences){profile.Preferences=current;save();}
-        Publish(Phase(state,review),bot.Evaluate("getvar[mh_status]"),state,true,review);
+        Publish(Phase(state),bot.Evaluate("getvar[mh_status]"),state,true);
     }
     private void MoveToTarget(string state)
     {
@@ -252,7 +261,8 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
         uint item=(uint)Num("getvar[tm_cache_pending]");
         if(profile.PendingPickup is { } pending)
         {
-            if(item!=pending.Item||Inventory(pending.Template)<=pending.InventoryBefore||!bot.SourceChanged(pending))return;
+            if(item!=pending.Item||!bot.SourceChanged(pending)||
+                (pending.Template==1004101&&Inventory(pending.Template)<=pending.InventoryBefore))return;
             Set("tm_cache_sent",1);
             profile.PendingPickup=null;
             save();
@@ -261,6 +271,12 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
         if(Num("getvar[tm_cache_sent]")!=-1)return;
         uint container=(uint)Num("getvar[tm_cache_id]");
         uint template=(uint)Num("getvar[tm_cache_pending_template]");
+        if(profile.SkippedPickups.Any(p=>p.Container==container&&p.Item==item))
+        {
+            Set("mh_pickup_expired",1);
+            Set("tm_cache_sent",0);
+            return;
+        }
         if(item==0||container==0||template==0||bot.OpenContainer!=container||!bot.IsCache(container)||
             !bot.Contains(container,item)||bot.Template(item)!=template||
             (template is not (1004101 or 20630)&&Num($"wobjectgetobjectclass[wobjectfindbyid[{item}]]")!=15)||
@@ -280,6 +296,27 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
         save();
         Set("tm_cache_sent",0);
     }
+    private void RetirePickup(MapHuntPickup pickup,string reason)
+    {
+        string cache=bot.Evaluate($"wobjectfindbyid[{pickup.Container}]");
+        double current=Inventory(pickup.Template);
+        log?.Invoke($"{reason}. Cache {pickup.Container}, item {pickup.Item}, template {pickup.Template}, stack {pickup.Amount}, " +
+            $"inventory {pickup.InventoryBefore:0} -> {current:0}, cache visible {cache!="0"}, open cache {bot.OpenContainer}. Pickup skipped without resend.");
+        profile.SkipPickup(pickup);
+        profile.PendingPickup=null;
+        save();
+    }
+    private void RetireInterruptedPickup(string reason)
+    {
+        if(profile.PendingPickup is { } pickup)RetirePickup(pickup,reason);
+        else if(Num("getpvar[mh_mm_pickup_unresolved]")==1)
+        {
+            uint container=(uint)Num("getpvar[mh_mm_pickup_container]"),item=(uint)Num("getpvar[mh_mm_pickup_item]");
+            log?.Invoke($"Clearing a legacy currency marker for cache {container}, item {item}. Original request skipped without resend.");
+            if(container!=0&&item!=0){profile.SkipPickup(new(container,item,0,1,0));save();}
+        }
+        bot.Evaluate("setpvar[mh_mm_pickup_unresolved,0]");
+    }
     private void RestoreEvent()
     {
         var e=profile.Event;
@@ -296,9 +333,9 @@ public sealed class MapHuntController(IMapHuntBot bot,MapHuntProfile profile,Act
         try{Cleanup();if(Owns)bot.Command("/ra stop");}catch{}
         Notice("Needs attention",message.Length>240?message[..240]:message);
     }
-    private void Notice(string phase,string detail)=>Publish(phase,detail,"",false,false);
-    private void Publish(string phase,string detail,string state,bool running,bool review)=>View=new(phase,detail,state,running,review,profile.Preferences);
-    public static string Phase(string state,bool review)=>review?"Check inventory":state switch
+    private void Notice(string phase,string detail)=>Publish(phase,detail,"",false);
+    private void Publish(string phase,string detail,string state,bool running)=>View=new(phase,detail,state,running,profile.Preferences);
+    public static string Phase(string state)=>state switch
     {
         "HOLD"=>"Needs attention","HUNT" or "HUNT_COUNT"=>"Rynth Outdoor Hunt",
         _ when state.StartsWith("HUNT_",StringComparison.Ordinal)=>"Switching modes",

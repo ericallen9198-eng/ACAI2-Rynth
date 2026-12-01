@@ -10,7 +10,7 @@ namespace ACAI2.Rynth.MapHunt.Plugin;
 
 public sealed class MapHuntPlugin:RynthPluginBase
 {
-    public const string Version="0.3.5";
+    public const string Version="0.3.6";
     internal static readonly ToolbarWindow Toolbar=new("maphunt","MapHunt","\uEDE2",430,415);
     private readonly ToolbarVisibility toolbar=new(Toolbar);
     public override uint MinimumApiVersion=>92;
@@ -114,14 +114,13 @@ public sealed class MapHuntPlugin:RynthPluginBase
             {
                 if(!profileReadable)throw new InvalidOperationException("Saved profile is unreadable; preserve it for review before starting.");
                 bool safe=Host.GetPlayerId()==player&&Host.HasIsPortaling&&!Host.IsPortaling();
-                if(!safe&&request.Command is "start" or "review" or "preferences"){notice="Wait for login or portal travel to finish, then try again.";continue;}
+                if(!safe&&request.Command is "start" or "preferences"){notice="Wait for login or portal travel to finish, then try again.";continue;}
                 if(!safe&&request.Command=="stop"){profile.Active=false;profile.Event=null;deferredStop=true;Save();continue;}
                 switch(request.Command)
                 {
                     case "native-stop":controller.ObserveManualStop();break;
                     case "start":controller.Begin(time);break;
                     case "stop":controller.Stop();break;
-                    case "review":controller.Review(time);break;
                     case "preferences":controller.Preferences(request.Preferences!);break;
                     case "appearance":profile.Visible=request.Visible;profile.X=request.X;profile.Y=request.Y;profile.RynthAiFolder=request.Folder;Save();break;
                     case "status":Host.WriteToChat("[ACAI2 MapHunt] "+controller.View.Phase+": "+controller.View.Detail,1);break;

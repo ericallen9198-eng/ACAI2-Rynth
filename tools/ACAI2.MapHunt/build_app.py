@@ -413,6 +413,32 @@ states['CACHE_SEARCH'] = states['CACHE_SEARCH'].replace(
     '&& getunixtime[]>=getvar[tm_cache_pickup_retry_at] && (getvar[mh_side_cache]==0 || getunixtime[]<getvar[tm_cache_deadline])}',1,
 )
 
+# Currency confirmation is bounded. The pump logs and retires an expired
+# intent before the meta skips that item and considers the remaining rewards.
+for name in ('Default','MISSION_ERROR','DEATH_READY','SIDE_CACHE_DONE'):
+    states[name] = states[name].replace(
+        when('getpvar[mh_mm_pickup_unresolved]==1','INVENTORY_REVIEW'), '',
+    )
+confirm = states['CACHE_CONFIRM'].find('\tIF: SecsInStateGE 20')
+assert confirm>=0
+states['CACHE_CONFIRM'] = states['CACHE_CONFIRM'][:confirm].replace(
+    'getinventorycountbytemplatetype[getvar[tm_cache_pending_template]]>getvar[tm_cache_before_count]',
+    '(getvar[tm_cache_pending_template]!=1004101 || getinventorycountbytemplatetype[1004101]>getvar[tm_cache_before_count])',
+) + rule(
+    'All\n\t\t\tSecsInStateGE 5\n\t\t\tExpr {getvar[tm_cache_pending_template]!=1004101 && getvar[tm_cache_sent]==-1}',
+    goto('CACHE_PICKUP_EXPIRED'),
+) + rule('SecsInStateGE 20',goto('CACHE_PICKUP_EXPIRED'))
+states['CACHE_PICKUP_EXPIRED'] = death
+states['CACHE_PREP'] = states['CACHE_PREP'].replace(setvar('tm_cache_pickups',0),
+    setvar('tm_cache_pickups',0)+'\n\t\t\t\t'+setvar('mh_pickup_expired',0))
+states['CACHE_SEARCH'] = states['CACHE_SEARCH'].replace(
+    'getvar[tm_cache_pickups]==0 &&','getvar[tm_cache_pickups]==0 && getvar[mh_pickup_expired]==0 &&',1,
+).replace('&& getvar[tm_cache_pickups]>0}', '&& (getvar[tm_cache_pickups]>0 || getvar[mh_pickup_expired]==1)}',1)
+states['CACHE_SEARCH'] = states['CACHE_SEARCH'].replace(death,death+when(
+    f'getvar[mh_pickup_expired]==1 && getvar[tm_cache_id]!=0 && isfalse[listcontains[{live_ids},getvar[tm_cache_id]]]',
+    'CACHE_FINISH',
+),1)
+
 reachable = set()
 pending = ['Default']
 while pending:

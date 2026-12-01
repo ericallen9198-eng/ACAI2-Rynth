@@ -56,11 +56,6 @@ internal sealed class MapHuntPanel
         if(ImGui.Button("Start / Resume",new(150,30)))command("start");
         ImGui.EndDisabled();
         ImGui.SameLine();if(ImGui.Button("Stop",new(85,30)))command("stop");
-        if(view.Review)
-        {
-            ImGui.TextWrapped("A currency move was not confirmed. Check the inventory and cache before continuing.");
-            if(ImGui.Button("Review complete"))command("review");
-        }
         if(ImGui.SmallButton(advanced?"Hide advanced":"Advanced"))advanced=!advanced;
         if(advanced)
         {

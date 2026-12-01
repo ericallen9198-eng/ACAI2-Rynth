@@ -3,8 +3,6 @@ STATE: {Default} ~~ {
 		DO: DoAll
 				DoExpr {if[getpvar[mh_clear_held]==1,rasetsetting[MonsterRange,getpvar[mh_clear_old_range]]]}
 				DoExpr {setpvar[mh_clear_held,0]}
-	IF: Expr {getpvar[mh_mm_pickup_unresolved]==1}
-		DO: SetState {INVENTORY_REVIEW}
 	IF: Always
 		DO: DoAll
 				DoExpr {if[getpvar[mh_pt_cache_pickup_held]==1,rasetsetting[`LootChestsMacroOff`,getpvar[mh_pt_cache_old_pickup]]]}
@@ -692,6 +690,8 @@ STATE: {ENCOUNTER} ~~ {
 STATE: {CACHE_SEARCH} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_pickup_expired]==1 && getvar[tm_cache_id]!=0 && isfalse[listcontains[listmap[wobjectfindalllandscapebynamerx[`^Unearthed Cache$`],`wobjectgetid[$1]`],getvar[tm_cache_id]]]}
+		DO: SetState {CACHE_FINISH}
 	IF: Expr {getvar[mh_side_cache]==1 && getvar[tm_cache_id]!=0 && isfalse[listcontains[listmap[wobjectfindalllandscapebynamerx[`^Unearthed Cache$`],`wobjectgetid[$1]`],getvar[tm_cache_id]]]}
 		DO: SetState {SIDE_CACHE_DONE}
 	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
@@ -702,7 +702,7 @@ STATE: {CACHE_SEARCH} ~~ {
 		DO: DoAll
 				DoExpr {echo[`MapHunt: cache collection timed out; resuming hunting with a map backoff.`]}
 				SetState {MISSION_ERROR}
-	IF: Expr {getvar[tm_cache_id]!=0 && getvar[tm_cache_pending]==0 && getvar[tm_cache_pickups]==0 && getunixtime[]>=getvar[tm_cache_bound_at]+8 && (getvar[tm_cache_probe_id]==0 || getunixtime[]>=getvar[tm_cache_probe_until]) && (wobjectgetid[wobjectgetopencontainer[]]!=getvar[tm_cache_id] || listcount[listfilter[wobjectfindallbycontainer[wobjectgetopencontainer[]],`(wobjectgetintprop[$1,218103808]==1004101 || wobjectgetintprop[$1,218103808]==20630 || wobjectgetobjectclass[$1]==15) && isfalse[listcontains[getvar[mh_rejected_currency],wobjectgetid[$1]]]`]]==0)}
+	IF: Expr {getvar[tm_cache_id]!=0 && getvar[tm_cache_pending]==0 && getvar[tm_cache_pickups]==0 && getvar[mh_pickup_expired]==0 && getunixtime[]>=getvar[tm_cache_bound_at]+8 && (getvar[tm_cache_probe_id]==0 || getunixtime[]>=getvar[tm_cache_probe_until]) && (wobjectgetid[wobjectgetopencontainer[]]!=getvar[tm_cache_id] || listcount[listfilter[wobjectfindallbycontainer[wobjectgetopencontainer[]],`(wobjectgetintprop[$1,218103808]==1004101 || wobjectgetintprop[$1,218103808]==20630 || wobjectgetobjectclass[$1]==15) && isfalse[listcontains[getvar[mh_rejected_currency],wobjectgetid[$1]]]`]]==0)}
 		DO: SetState {CACHE_RELEASE_EMPTY}
 	IF: Expr {wobjectgetname[wobjectgetopencontainer[]]==`Unearthed Cache` && getvar[tm_cache_id]==0 && getvar[tm_cache_probe_id]!=0 && wobjectgetid[wobjectgetopencontainer[]]==getvar[tm_cache_probe_id] && listcontains[getvar[tm_cache_rejected],wobjectgetid[wobjectgetopencontainer[]]]==0}
 		DO: DoAll
@@ -719,7 +719,7 @@ STATE: {CACHE_SEARCH} ~~ {
 				DoExpr {setvar[tm_cache_pending_amount,iif[wobjectgetintprop[wobjectfindbyid[getvar[tm_cache_pending]],12]>1,wobjectgetintprop[wobjectfindbyid[getvar[tm_cache_pending]],12],1]]}
 				DoExpr {setvar[tm_cache_before_count,getinventorycountbytemplatetype[getvar[tm_cache_pending_template]]]}
 				SetState {CACHE_PICKUP}
-	IF: Expr {wobjectgetname[wobjectgetopencontainer[]]==`Unearthed Cache` && getvar[tm_cache_id]!=0 && wobjectgetid[wobjectgetopencontainer[]]==getvar[tm_cache_id] && listcount[listfilter[wobjectfindallbycontainer[wobjectgetopencontainer[]], `(wobjectgetintprop[$1,218103808]==1004101 || wobjectgetintprop[$1,218103808]==20630 || wobjectgetobjectclass[$1]==15) && isfalse[listcontains[getvar[mh_rejected_currency],wobjectgetid[$1]]]`]]==0 && getvar[tm_cache_pickups]>0}
+	IF: Expr {wobjectgetname[wobjectgetopencontainer[]]==`Unearthed Cache` && getvar[tm_cache_id]!=0 && wobjectgetid[wobjectgetopencontainer[]]==getvar[tm_cache_id] && listcount[listfilter[wobjectfindallbycontainer[wobjectgetopencontainer[]], `(wobjectgetintprop[$1,218103808]==1004101 || wobjectgetintprop[$1,218103808]==20630 || wobjectgetobjectclass[$1]==15) && isfalse[listcontains[getvar[mh_rejected_currency],wobjectgetid[$1]]]`]]==0 && (getvar[tm_cache_pickups]>0 || getvar[mh_pickup_expired]==1)}
 		DO: DoAll
 				SetState {CACHE_SETTLE}
 	IF: Expr {getvar[tm_cache_probe_id]!=0 && (getunixtime[]>=getvar[tm_cache_probe_until] || (getvar[mh_side_cache]==1 && isfalse[listcontains[listmap[wobjectfindalllandscapebynamerx[`^Unearthed Cache$`],`wobjectgetid[$1]`],getvar[tm_cache_probe_id]]]))}
@@ -815,6 +815,7 @@ STATE: {CACHE_PREP} ~~ {
 				DoExpr {setvar[tm_cache_pending,0]}
 				DoExpr {setvar[tm_cache_pickup_retry_at,0]}
 				DoExpr {setvar[tm_cache_pickups,0]}
+				DoExpr {setvar[mh_pickup_expired,0]}
 				DoExpr {setvar[mh_rejected_currency,listcreate[]]}
 				DoExpr {setvar[tm_cache_stackmode,1]}
 				DoExpr {setvar[tm_cache_retry_at,0]}
@@ -854,7 +855,7 @@ STATE: {CACHE_CONFIRM} ~~ {
 		DO: SetState {MAP_DEATH}
 	IF: Death
 		DO: SetState {MAP_DEATH}
-	IF: Expr {getvar[tm_cache_sent]==1 && getinventorycountbytemplatetype[getvar[tm_cache_pending_template]]>getvar[tm_cache_before_count] && (listcount[listfilter[wobjectfindallbycontainer[wobjectgetopencontainer[]], `wobjectgetid[$1]==getvar[tm_cache_pending]`]]==0 || wobjectgetintprop[wobjectfindbyid[getvar[tm_cache_pending]],12]<getvar[tm_cache_pending_amount])}
+	IF: Expr {getvar[tm_cache_sent]==1 && (getvar[tm_cache_pending_template]!=1004101 || getinventorycountbytemplatetype[1004101]>getvar[tm_cache_before_count]) && (listcount[listfilter[wobjectfindallbycontainer[wobjectgetopencontainer[]], `wobjectgetid[$1]==getvar[tm_cache_pending]`]]==0 || wobjectgetintprop[wobjectfindbyid[getvar[tm_cache_pending]],12]<getvar[tm_cache_pending_amount])}
 		DO: DoAll
 				DoExpr {if[getvar[tm_cache_pending_template]==1004101,setvar[mh_reward_at,stopwatchelapsedseconds[getvar[mh_reward_clock]]]]}
 				DoExpr {setvar[tm_cache_pickups,getvar[tm_cache_pickups]+1]}
@@ -874,10 +875,12 @@ STATE: {CACHE_CONFIRM} ~~ {
 				DoExpr {setvar[tm_cache_pending,0]}
 				DoExpr {setvar[tm_cache_pickup_retry_at,getunixtime[]+2]}
 				SetState {CACHE_SEARCH}
+	IF: All
+			SecsInStateGE 5
+			Expr {getvar[tm_cache_pending_template]!=1004101 && getvar[tm_cache_sent]==-1}
+		DO: SetState {CACHE_PICKUP_EXPIRED}
 	IF: SecsInStateGE 20
-		DO: DoAll
-				DoExpr {echo[`MapHunt: currency move was sent but not confirmed. Check pack space and the open cache. Holding; no blind resend.`]}
-				SetState {MISSION_ERROR}
+		DO: SetState {CACHE_PICKUP_EXPIRED}
 ~~ }
 
 STATE: {CACHE_SETTLE} ~~ {
@@ -898,8 +901,6 @@ STATE: {CACHE_SETTLE} ~~ {
 ~~ }
 
 STATE: {MISSION_ERROR} ~~ {
-	IF: Expr {getpvar[mh_mm_pickup_unresolved]==1}
-		DO: SetState {INVENTORY_REVIEW}
 	IF: Always
 		DO: DoAll
 				SetState {RECOVERY_CLEANUP}
@@ -1461,24 +1462,6 @@ STATE: {DIGSITE_RETURN_DONE} ~~ {
 				SetState {ENCOUNTER}
 ~~ }
 
-STATE: {INVENTORY_REVIEW} ~~ {
-	IF: Always
-		DO: DoAll
-				DoExpr {setvar[mh_schema,2]}
-				DoExpr {if[getpvar[mh_pt_cache_pickup_held]==1,rasetsetting[`LootChestsMacroOff`,getpvar[mh_pt_cache_old_pickup]]]}
-				DoExpr {setpvar[mh_pt_cache_pickup_held,0]}
-
-				Chat {/ub clearmotion}
-				SetOpt {EnableNav} {False}
-				SetOpt {EnableCombat} {True}
-				SetOpt {EnableBuffing} {True}
-				SetOpt {EnableLooting} {False}
-				DoExpr {setvar[mh_status,`Unconfirmed currency move: inspect inventory before using Review complete. No blind resend.`]}
-				DoExpr {echo[getvar[mh_status]]}
-				SetState {HOLD}
-
-~~ }
-
 STATE: {RECOVERY_CLEANUP} ~~ {
 	IF: Always
 		DO: DoAll
@@ -1601,8 +1584,6 @@ STATE: {DEATH_WAIT} ~~ {
 ~~ }
 
 STATE: {DEATH_READY} ~~ {
-	IF: Expr {getpvar[mh_mm_pickup_unresolved]==1}
-		DO: SetState {INVENTORY_REVIEW}
 	IF: Always
 		DO: DoAll
 				DoExpr {setvar[tm_map_id,0]}
@@ -1972,8 +1953,6 @@ STATE: {SIDE_CACHE_START} ~~ {
 STATE: {SIDE_CACHE_DONE} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
-	IF: Expr {getpvar[mh_mm_pickup_unresolved]==1}
-		DO: SetState {INVENTORY_REVIEW}
 	IF: Expr {getvar[mh_reward_at]<0 || stopwatchelapsedseconds[getvar[mh_reward_clock]]>=getvar[mh_reward_at]+5}
 		DO: DoAll
 				Chat {/ub clearmotion}
@@ -1988,5 +1967,10 @@ STATE: {SIDE_CACHE_DONE} ~~ {
 				DoExpr {setvar[mh_reward_at,-1]}
 				DoExpr {setvar[mh_status,`Resuming the same map after the nearby cache check`]}
 				SetState {MAP_RESUME}
+~~ }
+
+STATE: {CACHE_PICKUP_EXPIRED} ~~ {
+	IF: Death
+		DO: SetState {MAP_DEATH}
 ~~ }
 
