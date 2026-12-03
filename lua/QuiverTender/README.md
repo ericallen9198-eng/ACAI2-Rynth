@@ -10,6 +10,10 @@ Quiver Tender is a standalone RynthLua app for Asheron's Call. It checks Missile
 4. On stock RynthAi, click **Open RynthAi Combat settings**, turn off **Enable Missile Crafting**, then click **I turned off RynthAi crafting**. This acknowledgment is saved per character. If you switch RynthAi profiles, keep the setting off in the profile Quiver Tender runs with.
 5. In the panel, click **Show arrow HUD**. Drag the HUD by its title bar and click the small arrow icon to reopen settings. Both windows are also available from the Rynth toolbar's **Scripts** menu. The public RynthLua HUD API uses that menu for Lua apps and ignores custom toolbar icons.
 
+## Stacking and equipping
+
+In a quiet window, Quiver Tender consolidates matching carried arrow stacks when it can identify one compatible destination with room. It then equips the largest compatible stack when a bow is wielded and the ammo slot is empty. Existing equipped ammo stays in place.
+
 ## Crafting
 
 The app counts your configured arrows across packs and the equipped stack. It estimates consumption from recent inventory decreases in Missile mode and forecasts 60 seconds ahead. A forecast below 1,000 queues restocking. In peace mode it waits for a three-second quiet window, with the character free and no RynthAi targets while the macro is running. It then applies one wrapped head bundle to a wrapped shaft bundle. If your macro stays in Missile mode between fights, enable RynthAi's **Peace Mode When Idle** option or enter peace mode yourself. Each additional batch requires confirmation of the prior craft and a new quiet window.

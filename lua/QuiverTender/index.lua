@@ -7,6 +7,11 @@ local reserve, horizon, quietTime = 1000, 60, 3000
 local shaftsName = 'Wrapped Bundle of Arrowshafts'
 local defaultHeads = 'Wrapped Bundle of Arrowheads'
 local setting = 'EnableMissileCrafting'
+local weaponSlot, ammoSlot = 0x00400000, 0x00800000
+local function hasSlot(mask, slot)
+    return math.floor((mask or 0) / slot) % 2 == 1
+end
+
 local profileKey = 'quiver-v1'
 local missileSkill = SkillId.MissileWeapons or SkillId.MissleWeapons
 
@@ -61,9 +66,9 @@ end
 
 -- The same stack can be visible in both inventory and equipment during a move.
 local function inventory(profile, selectedId)
-    local result = {arrows = 0, heads = 0, shafts = 0, valid = true}
+    local result = {arrows = 0, heads = 0, shafts = 0, valid = true, stacks = {}}
     local seen = {}
-    local function add(items)
+    local function add(items, equipped)
         for _, item in ipairs(items) do
             if not seen[item.Id] then
                 seen[item.Id] = true
@@ -78,7 +83,14 @@ local function inventory(profile, selectedId)
                         result.valid = false
                     else
                         result[key] = result[key] + size
-                        if key ~= 'arrows' and not result[key .. 'Id'] then
+                        if key == 'arrows' and not equipped and hasSlot(item.ValidWieldedLocations, ammoSlot) then
+                            local stack = {id = item.Id, count = size, kind = item.WeenieClassId,
+                                pack = item.ContainerId, max = item:IntValue(11), ammo = item.AmmoType}
+                            result.stacks[#result.stacks + 1] = stack
+                            if stack.ammo == result.launcher and (not result.best or size > result.best.count) then
+                                result.best = stack
+                            end
+                        elseif key ~= 'arrows' and not result[key .. 'Id'] then
                             result[key .. 'Id'] = item.Id
                         end
                     end
@@ -86,8 +98,14 @@ local function inventory(profile, selectedId)
             end
         end
     end
-    add(game.Character.Inventory)
-    add(game.Character.Equipment)
+    local equipment = game.Character.Equipment
+    for _, item in ipairs(equipment) do
+        local slot = item.CurrentWieldedLocation
+        if hasSlot(slot, ammoSlot) or item.CombatUse == 3 then result.ammoEquipped = true end
+        if hasSlot(slot, weaponSlot) and item.AmmoType == 1 then result.launcher = item.AmmoType end
+    end
+    add(equipment, true)
+    add(game.Character.Inventory, false)
     return result
 end
 
@@ -109,6 +127,7 @@ local function takeRequest(s)
         p.pending, p.enabled = nil, false
         save(s)
     elseif not p.pending and r.kind == 'enable' then
+        s.equipTried, s.lastMerge = nil, nil
         p.enabled = true
         save(s)
     elseif not p.pending and r.kind == 'heads' then
@@ -152,6 +171,30 @@ local function peaceful()
         and (not ai.MacroRunning or tonumber(ai.Evaluate('ratargetcount[]')) == 0)
 end
 
+-- The move expression selects the matching stack by name within its pack.
+-- Require an unambiguous destination and verify its template and capacity.
+local function mergePlan(stacks)
+    local perPack = {}
+    for _, stack in ipairs(stacks) do
+        if stack.pack then perPack[stack.pack] = (perPack[stack.pack] or 0) + 1 end
+    end
+    local from, into
+    for _, source in ipairs(stacks) do
+        if source.kind and source.kind > 0 and source.pack and source.pack > 0 then
+            for _, dest in ipairs(stacks) do
+                if dest ~= source and dest.kind == source.kind and dest.pack and dest.pack > 0
+                    and perPack[dest.pack] == (dest.pack == source.pack and 2 or 1)
+                    and dest.count >= source.count and dest.max > dest.count
+                    and (source.count > 1 or dest.count > 1)
+                    and (not from or source.count < from.count) then
+                    from, into = source, dest
+                end
+            end
+        end
+    end
+    return from, into
+end
+
 local function update()
     local now, identity = clock(), currentIdentity()
     if not identity then
@@ -191,6 +234,7 @@ local function update()
     if s.quietSince and (not peaceful() or game.Character.Busy or game.ActionQueue.Count ~= 0) then
         s.quietSince = nil
     end
+    if now < (s.stackUntil or 0) then return end
     if now < s.nextScan then return end
     s.nextScan = now + 1000
 
@@ -223,15 +267,19 @@ local function update()
     if p.pending then status = 'Check the last craft in game, then acknowledge below.'; return end
     if not p.enabled then status = 'Paused'; s.quietSince = nil; return end
     if not inv.valid then status = 'Waiting for complete stack counts'; s.quietSince = nil; return end
-    if not s.target then status = 'Reserve on track'; s.quietSince = nil; return end
+    if inv.ammoEquipped then s.equipTried = nil end
+    local equip = inv.launcher and not inv.ammoEquipped and inv.best and not s.equipTried
+    local source, dest = mergePlan(inv.stacks)
+    local mergeKey = source and table.concat({source.id, source.count, dest.id, dest.count}, '/')
+    local stack = mergeKey and mergeKey ~= s.lastMerge
+    if not s.target and not equip and not stack then
+        status = s.equipTried and not inv.ammoEquipped and 'Arrow equip unconfirmed. Check ammo slot.' or 'Reserve on track'
+        s.quietSince = nil
+        return
+    end
     if not peaceful() or game.Character.Busy or game.ActionQueue.Count ~= 0 then
         s.quietSince = nil
         status = 'Restock queued. Waiting for an out-of-combat window.'
-        return
-    end
-    if not inv.headsId or not inv.shaftsId then
-        s.quietSince = nil
-        status = 'Restock queued. Missing a saved wrapped bundle.'
         return
     end
     s.quietSince = s.quietSince or now
@@ -258,6 +306,26 @@ local function update()
         return
     end
 
+    if stack then
+        s.lastMerge, s.quietSince = mergeKey, nil
+        ai.Evaluate(('actiontrymove[%.0f,%.0f,0,1]'):format(source.id, dest.pack))
+        s.stackUntil = now + 2000
+        status = 'Stacking matching arrows'
+        return
+    end
+    if equip then
+        -- Use the chosen arrow stack immediately while the ammo slot is empty.
+        -- This meta returns no equip acknowledgment; equipment is checked on the next scan.
+        s.equipTried, s.quietSince = true, nil
+        ai.Evaluate(('actiontryuseitem[%.0f]'):format(inv.best.id))
+        status = 'Waiting for arrows to equip'
+        return
+    end
+    if not inv.headsId or not inv.shaftsId then
+        s.quietSince = nil
+        status = 'Restock queued. Missing a saved wrapped bundle.'
+        return
+    end
     p.pending = {arrows = inv.arrows, heads = inv.heads, shafts = inv.shafts}
     if not save(s) then return end
     -- Recheck live state after the durable checkpoint and before applying a bundle.
