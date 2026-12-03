@@ -9,7 +9,7 @@ on:
       - '.github/workflows/publish-quiver-tender.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   package:
@@ -43,3 +43,10 @@ jobs:
           name: QuiverTender-Windows
           path: QuiverTender-v1.0.1-Windows.zip
           if-no-files-found: error
+      - name: Publish the installer ZIP
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create quiver-tender-v1.0.1 QuiverTender-v1.0.1-Windows.zip --target "$env:GITHUB_SHA" --title 'Quiver Tender v1.0.1' --notes-file lua/QuiverTender/README.md --latest=false
+          if ($LASTEXITCODE) { throw 'Could not publish the Quiver Tender release.' }
