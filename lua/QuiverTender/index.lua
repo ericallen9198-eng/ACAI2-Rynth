@@ -368,6 +368,9 @@ game.Character.OnCombatModeChanged.Add(function()
     end
 end)
 game.RegisterCommand('/quiver', function() hud.Visible = true end)
+game.RegisterCommand('/quiverhud', function()
+    if meter then meter.Visible = true end
+end)
 
 hud.OnRender.Add(function()
     imgui.TextWrapped(status)

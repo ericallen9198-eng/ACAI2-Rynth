@@ -8,7 +8,11 @@ Quiver Tender is a standalone RynthLua app for Asheron's Call. It checks Missile
 2. In game, type `/lua start QuiverTender` and `/quiver`. The app defaults to global autostart. To apply that choice to an existing installation, type `/lua autostart QuiverTender global` once.
 3. Standard wrapped arrowhead and arrowshaft bundles work automatically. For a different arrow type, select your wrapped arrowhead bundle in the pack and click **Use selected heads**. The app saves the recipe per server and character and finds fresh stacks by name on subsequent logins. Wrapped Bundle of Arrowshafts is the fixed shaft ingredient.
 4. On stock RynthAi, click **Open RynthAi Combat settings**, turn off **Enable Missile Crafting**, then click **I turned off RynthAi crafting**. This acknowledgment is saved per character. If you switch RynthAi profiles, keep the setting off in the profile Quiver Tender runs with.
-5. In the panel, click **Show arrow HUD**. Drag the HUD by its title bar and click the small arrow icon to reopen settings. Both windows are also available from the Rynth toolbar's **Scripts** menu. The public RynthLua HUD API uses that menu for Lua apps and ignores custom toolbar icons.
+5. In the panel, click **Show arrow HUD**. Drag the HUD by its title bar and click the small arrow icon to reopen settings. Both windows are also available from the Rynth toolbar's **Scripts** menu.
+
+### Dedicated toolbar icon on Windows
+
+If you use the Windows package, keep its **Plugin** folder together. In **RynthCore → Plugins → Add Plugin**, select `Plugin\ACAI2.Rynth.QuiverToolbar.dll`. Enable the plugin if needed. This requires RynthCore engine API 92 or later with the ImGui bar. The **Quiver Tender** arrow icon opens a small launcher for the app and arrow HUD. Keep the Lua folder installed and running for these controls.
 
 ## Stacking and equipping
 

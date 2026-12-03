@@ -1,0 +1,44 @@
+name: Build Quiver Tender for Windows
+
+on:
+  push:
+    branches: [quiver-tender]
+    paths:
+      - 'lua/QuiverTender/**'
+      - 'src/ACAI2.Rynth.QuiverToolbar/**'
+      - '.github/workflows/publish-quiver-tender.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build package and check native toolbar metadata
+        shell: pwsh
+        run: |
+          $package = Join-Path $env:RUNNER_TEMP 'QuiverTender'
+          $plugin = Join-Path $package 'Plugin'
+          dotnet publish src/ACAI2.Rynth.QuiverToolbar -c Release --no-self-contained -o $plugin
+          if ($LASTEXITCODE) { throw 'Toolbar build failed.' }
+          dotnet publish tools/ACAI2.ToolbarSmoke -c Release -r win-x86 --self-contained true -o "$env:RUNNER_TEMP/toolbar-smoke"
+          if ($LASTEXITCODE) { throw 'Toolbar smoke build failed.' }
+          & "$env:RUNNER_TEMP/toolbar-smoke/ACAI2.ToolbarSmoke.exe" "$plugin/ACAI2.Rynth.QuiverToolbar.dll" 'Quiver Tender'
+          if ($LASTEXITCODE) { throw 'Toolbar metadata check failed.' }
+          if ((Test-Path "$plugin/ImGui.NET.dll") -or (Test-Path "$plugin/cimgui.dll")) { throw 'The toolbar must share the engine ImGui bindings.' }
+          Copy-Item lua/QuiverTender "$package/QuiverTender" -Recurse
+          Copy-Item lua/QuiverTender/README.md "$package/README.md"
+          Copy-Item external/RynthCore/LICENSE "$package/RynthCore-LICENSE.txt"
+          Compress-Archive -Path "$package/*" -DestinationPath QuiverTender-v1.0.1-Windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QuiverTender-Windows
+          path: QuiverTender-v1.0.1-Windows.zip
+          if-no-files-found: error
