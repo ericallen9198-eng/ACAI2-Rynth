@@ -1,0 +1,337 @@
+local ai = require('rynth.ai')
+local storage = require('storage').Character
+local views = require('views')
+local imgui = require('imgui')
+
+local reserve, horizon, quietTime = 1000, 60, 3000
+local shaftsName = 'Wrapped Bundle of Arrowshafts'
+local defaultHeads = 'Wrapped Bundle of Arrowheads'
+local setting = 'EnableMissileCrafting'
+local profileKey = 'quiver-v1'
+local missileSkill = SkillId.MissileWeapons or SkillId.MissleWeapons
+
+local session, request
+local hud = views.Huds.CreateHud('Quiver Tender')
+hud.Title, hud.ShowInBar = 'Quiver Tender', true
+hud.RefreshRate = 4
+hud.DefaultSize = {390, 300}
+
+local meter
+local arrowIcon = 0x060010E6 -- AC's standard Arrow icon.
+
+local function ensureMeter()
+    if meter then return meter end
+    meter = views.Huds.CreateHud('Arrow HUD')
+    meter.Title, meter.ShowInBar, meter.NoPopOut = 'Arrow HUD', true, true
+    meter.DefaultSize, meter.RefreshRate = {116, 62}, 4
+    meter.OnRender.Add(function()
+        if not session or not session.trained then return end
+        if imgui.ImageButton('Open Quiver Tender', arrowIcon, {16, 16}) then hud.Visible = true end
+        imgui.SameLine()
+        local inv = session.inv
+        imgui.Text(inv and inv.valid and tostring(inv.arrows) or '--')
+    end)
+    return meter
+end
+
+local function closeMeter()
+    if meter then
+        meter.Dispose()
+        meter = nil
+    end
+end
+
+local status = 'Waiting for character'
+
+local function currentIdentity()
+    if game.State ~= 'InGame' or not game.Character.Id or game.Character.Id <= 0
+        or not game.ServerName or game.ServerName == '' then return end
+    return game.ServerName .. '|' .. game.Character.Id .. '|' .. game.Character.Name
+end
+
+local function save(s)
+    storage.Set(profileKey, s.profile)
+    if storage.Save() ~= true then
+        s.storageFailed = true
+        status = 'Save failed. Restart after checking RynthLua storage.'
+        return false
+    end
+    return true
+end
+
+-- The same stack can be visible in both inventory and equipment during a move.
+local function inventory(profile, selectedId)
+    local result = {arrows = 0, heads = 0, shafts = 0, valid = true}
+    local seen = {}
+    local function add(items)
+        for _, item in ipairs(items) do
+            if not seen[item.Id] then
+                seen[item.Id] = true
+                if item.Id == selectedId then result.selected = item end
+                local name = item.Name
+                local key = name == profile.arrows and 'arrows'
+                    or name == profile.heads and 'heads'
+                    or name == shaftsName and 'shafts'
+                if key then
+                    local size = item.StackSize
+                    if type(size) ~= 'number' or size < 1 then
+                        result.valid = false
+                    else
+                        result[key] = result[key] + size
+                        if key ~= 'arrows' and not result[key .. 'Id'] then
+                            result[key .. 'Id'] = item.Id
+                        end
+                    end
+                end
+            end
+        end
+    end
+    add(game.Character.Inventory)
+    add(game.Character.Equipment)
+    return result
+end
+
+local function takeRequest(s)
+    local r = request
+    request = nil
+    if not r or r.session ~= s or s.storageFailed then return end
+    local p = s.profile
+    if r.kind == 'settings' and ai.Available then
+        ai.Command('/rc settings Combat')
+    elseif r.kind == 'confirm' and not p.pending then
+        p.nativeDisabledConfirmed = true
+        save(s)
+    elseif r.kind == 'pause' then
+        p.enabled = false
+        save(s)
+    elseif r.kind == 'review' and not s.confirmUntil and p.pending then
+        -- Explicit acknowledgment after the player checks inventory and any open prompt.
+        p.pending, p.enabled = nil, false
+        save(s)
+    elseif not p.pending and r.kind == 'enable' then
+        p.enabled = true
+        save(s)
+    elseif not p.pending and r.kind == 'heads' then
+        local item = inventory(p, r.id).selected
+        local name = item and item.Name or ''
+        local prefix = name:match('^Wrapped Bundle of (.*)Arrowheads$')
+        if not prefix then
+            s.selectionError = 'Select a wrapped arrowhead bundle you carry.'
+            return
+        end
+        p.heads, p.arrows = name, prefix .. 'Arrow'
+        s.selectionError, s.sample, s.target, s.rate, s.lastShot = nil, nil, nil, 0, nil
+        save(s)
+    end
+end
+
+local function observe(s, inv, now)
+    local inMissile = game.Character.CombatMode == CombatMode.Missile
+    local previous = s.sample
+    s.sample = {count = inv.arrows, time = now, missile = inMissile}
+    if s.lastShot and now - s.lastShot >= horizon * 1000 then s.rate = 0 end
+    if previous and previous.missile and inMissile then
+        local seconds = (now - previous.time) / 1000
+        local spent = previous.count - inv.arrows
+        if seconds > 0 and seconds <= 4 and spent >= 0 and spent <= math.ceil(3 * seconds) then
+            local weight = 1 - math.exp(-seconds / 12)
+            s.rate = s.rate + weight * (spent / seconds - s.rate)
+            if spent > 0 then s.lastShot = now end
+        end
+    end
+    s.forecast = math.floor(inv.arrows - s.rate * horizon)
+    if s.target and inv.arrows >= s.target then s.target = nil end
+    if s.forecast < reserve then
+        s.target = math.max(s.target or reserve, math.ceil(reserve + s.rate * horizon))
+    end
+end
+
+local function peaceful()
+    return ai.Available and game.Character.CombatMode == CombatMode.NonCombat
+        and not game.Character.InPortalSpace and (game.Character.Health or 0) > 0
+        and (not ai.MacroRunning or tonumber(ai.Evaluate('ratargetcount[]')) == 0)
+end
+
+local function update()
+    local now, identity = clock(), currentIdentity()
+    if not identity then
+        session, request = nil, nil
+        closeMeter()
+        status = 'Waiting for character'
+        return
+    end
+    if not session or session.identity ~= identity then
+        closeMeter()
+        session = {identity = identity, nextScan = 0, rate = 0}
+        request = nil
+    end
+    local s = session
+    -- Untrained characters do no inventory scans or crafting. Recheck for training changes.
+    if now >= (s.nextSkill or 0) then
+        s.nextSkill = now + 4000
+        local ok, skill = pcall(game.Character.Skill, missileSkill)
+        local training = ok and skill and skill.Training
+        s.trained = training == 2 or training == 3
+    end
+    if not s.trained then
+        closeMeter()
+        s.quietSince, s.sample, s.target, s.inv = nil, nil, nil, nil
+        s.rate, s.lastShot = 0, nil
+        status = 'Idle. Missile Weapons is untrained or unavailable.'
+        return
+    end
+    ensureMeter()
+    if not s.profile then
+        s.profile = storage.Get(profileKey) or {enabled = true, heads = defaultHeads, arrows = 'Arrow'}
+    end
+    takeRequest(s)
+    if s.storageFailed then return end
+
+    local p = s.profile
+    if s.quietSince and (not peaceful() or game.Character.Busy or game.ActionQueue.Count ~= 0) then
+        s.quietSince = nil
+    end
+    if now < s.nextScan then return end
+    s.nextScan = now + 1000
+
+    if game.Character.InPortalSpace or (game.Character.Health or 0) <= 0 then
+        s.sample = nil
+        status = 'Waiting for character to recover'
+        return
+    end
+    local native = ai.Available and ai.GetSetting(setting)
+    s.manualControl = ai.Available and native == nil
+    local inv = inventory(p)
+    s.inv = inv
+    if inv.valid then observe(s, inv, now) else s.sample = nil end
+
+    if s.confirmUntil then
+        local before = p.pending
+        if inv.valid and inv.arrows > before.arrows
+            and inv.heads == before.heads - 1 and inv.shafts == before.shafts - 1 then
+            s.confirmUntil, p.pending, s.quietSince = nil, nil, nil
+            if save(s) then status = 'Crafted ' .. (inv.arrows - before.arrows) .. ' arrows' end
+        elseif now >= s.confirmUntil then
+            s.confirmUntil, p.enabled = nil, false
+            if save(s) then status = 'Check the last craft in game, then acknowledge below.' end
+        else
+            status = 'Waiting for inventory to confirm craft'
+        end
+        return
+    end
+
+    if p.pending then status = 'Check the last craft in game, then acknowledge below.'; return end
+    if not p.enabled then status = 'Paused'; s.quietSince = nil; return end
+    if not inv.valid then status = 'Waiting for complete stack counts'; s.quietSince = nil; return end
+    if not s.target then status = 'Reserve on track'; s.quietSince = nil; return end
+    if not peaceful() or game.Character.Busy or game.ActionQueue.Count ~= 0 then
+        s.quietSince = nil
+        status = 'Restock queued. Waiting for an out-of-combat window.'
+        return
+    end
+    if not inv.headsId or not inv.shaftsId then
+        s.quietSince = nil
+        status = 'Restock queued. Missing a saved wrapped bundle.'
+        return
+    end
+    s.quietSince = s.quietSince or now
+    if now - s.quietSince < quietTime then
+        status = 'Restock queued. Confirming the quiet window.'
+        return
+    end
+
+    if native == true or native == 1 then
+        s.quietSince = nil
+        if not ai.SetSetting(setting, 0) then
+            status = 'RynthAi missile crafting could not be disabled.'
+        else
+            status = 'Waiting for RynthAi missile crafting to turn off.'
+        end
+        return
+    end
+    if s.manualControl and not p.nativeDisabledConfirmed then
+        status = 'Turn off RynthAi missile crafting once, then confirm below.'
+        return
+    end
+    if not s.manualControl and native ~= false and native ~= 0 then
+        status = 'Cannot verify the RynthAi missile crafting setting.'
+        return
+    end
+
+    p.pending = {arrows = inv.arrows, heads = inv.heads, shafts = inv.shafts}
+    if not save(s) then return end
+    -- Recheck live state after the durable checkpoint and before applying a bundle.
+    if currentIdentity() ~= s.identity then return end
+    if not peaceful() or game.Character.Busy or game.ActionQueue.Count ~= 0 then
+        p.pending, s.quietSince = nil, nil
+        save(s)
+        return
+    end
+    -- The RynthAi expression dispatches synchronously from this pump callback.
+    local accepted = tonumber(ai.Evaluate(('actiontryapplyitem[%.0f,%.0f]'):format(inv.headsId, inv.shaftsId)))
+    if accepted == 1 then
+        s.confirmUntil = now + 10000
+        status = 'Crafting a batch'
+    else
+        p.enabled = false
+        if save(s) then status = 'Craft request refused. Check the game, then acknowledge below.' end
+    end
+end
+
+game.OnTick.Add(function()
+    local ok, err = pcall(update)
+    if not ok then
+        if session then session.storageFailed = true end
+        status = 'Quiver Tender stopped. See the RynthLua console.'
+        print(err)
+        stop()
+    end
+end)
+game.OnStateChanged.Add(function(e)
+    if e.NewState ~= 'InGame' then
+        session, request = nil, nil
+        closeMeter()
+    end
+end)
+game.Character.OnCombatModeChanged.Add(function()
+    if session then
+        session.quietSince = nil
+        if game.Character.CombatMode ~= CombatMode.Missile then session.sample = nil end
+    end
+end)
+game.RegisterCommand('/quiver', function() hud.Visible = true end)
+
+hud.OnRender.Add(function()
+    imgui.TextWrapped(status)
+    local s = session
+    if not s or not s.trained or not s.profile then return end
+    local p, inv = s.profile, s.inv
+    if meter and imgui.Button(meter.Visible and 'Hide arrow HUD' or 'Show arrow HUD') then
+        meter.Visible = not meter.Visible
+    end
+    if inv and inv.valid then
+        imgui.Text(('%d %s | %.1f used/min'):format(inv.arrows, p.arrows, s.rate * 60))
+        imgui.Text(('In 60 seconds: %d | Minimum: %d'):format(math.max(0, s.forecast or 0), reserve))
+        imgui.Text(('Bundles: %d heads / %d shafts'):format(inv.heads, inv.shafts))
+    end
+    imgui.TextWrapped('Heads: ' .. p.heads)
+    if s.selectionError then imgui.TextWrapped(s.selectionError) end
+    if p.pending then
+        if s.confirmUntil then
+            if p.enabled and imgui.Button('Pause') then request = {kind = 'pause', session = s} end
+        elseif imgui.Button('Acknowledge last craft') then
+            request = {kind = 'review', session = s}
+        end
+        return
+    end
+    if s.manualControl and not p.nativeDisabledConfirmed then
+        if imgui.Button('Open RynthAi Combat settings') then request = {kind = 'settings', session = s} end
+        if imgui.Button('I turned off RynthAi crafting') then request = {kind = 'confirm', session = s} end
+    end
+    if imgui.Button('Use selected heads') then
+        local item = game.World.Selected
+        request = {kind = 'heads', session = s, id = item and item.Id}
+    end
+    local kind = p.enabled and 'pause' or 'enable'
+    if imgui.Button(p.enabled and 'Pause' or 'Enable') then request = {kind = kind, session = s} end
+end)

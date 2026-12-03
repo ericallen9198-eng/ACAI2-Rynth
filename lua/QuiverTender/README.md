@@ -1,0 +1,21 @@
+# Quiver Tender
+
+Quiver Tender is a standalone RynthLua app for Asheron's Call. It checks Missile Weapons training on login and periodically afterward. Only trained or specialized characters scan their packs or craft. RynthAi stays in charge of combat.
+
+## Install
+
+1. Copy this whole `QuiverTender` folder into `C:\Games\RynthSuite\RynthLua\Scripts\` (or your active RynthLua Scripts folder).
+2. In game, type `/lua start QuiverTender` and `/quiver`. The app defaults to global autostart. To apply that choice to an existing installation, type `/lua autostart QuiverTender global` once.
+3. Standard wrapped arrowhead and arrowshaft bundles work automatically. For a different arrow type, select your wrapped arrowhead bundle in the pack and click **Use selected heads**. The app saves the recipe per server and character and finds fresh stacks by name on subsequent logins. Wrapped Bundle of Arrowshafts is the fixed shaft ingredient.
+4. On stock RynthAi, click **Open RynthAi Combat settings**, turn off **Enable Missile Crafting**, then click **I turned off RynthAi crafting**. This acknowledgment is saved per character. If you switch RynthAi profiles, keep the setting off in the profile Quiver Tender runs with.
+5. In the panel, click **Show arrow HUD**. Drag the HUD by its title bar and click the small arrow icon to reopen settings. Both windows are also available from the Rynth toolbar's **Scripts** menu. The public RynthLua HUD API uses that menu for Lua apps and ignores custom toolbar icons.
+
+## Crafting
+
+The app counts your configured arrows across packs and the equipped stack. It estimates consumption from recent inventory decreases in Missile mode and forecasts 60 seconds ahead. A forecast below 1,000 queues restocking. In peace mode it waits for a three-second quiet window, with the character free and no RynthAi targets while the macro is running. It then applies one wrapped head bundle to a wrapped shaft bundle. If your macro stays in Missile mode between fights, enable RynthAi's **Peace Mode When Idle** option or enter peace mode yourself. Each additional batch requires confirmation of the prior craft and a new quiet window.
+
+On RynthAi builds that expose the missile crafting setting to Lua, the app can turn it off in the active RynthAi profile and verify the change. That setting stays off when you pause or remove Quiver Tender.
+
+If a craft fails or loses confirmation, Quiver Tender pauses and saves the pending attempt. Check inventory and clear any open game prompt, then click **Acknowledge last craft** and **Enable** if you want to continue. A pending attempt from a disconnected session is never replayed.
+
+Requires RynthCore with RynthLua script windows and RynthAi loaded. See the [RynthLua reference](https://rynth.aelrynth.com/lua.html).
