@@ -28,6 +28,7 @@ jobs:
           $plugin = Join-Path $package 'Plugin'
           dotnet publish src/ACAI2.Rynth.QuiverToolbar -c Release --no-self-contained -o $plugin
           if ($LASTEXITCODE) { throw 'Toolbar build failed.' }
+          Remove-Item "$plugin/ImGui.NET.dll", "$plugin/cimgui.dll" -ErrorAction SilentlyContinue
           dotnet publish tools/ACAI2.ToolbarSmoke -c Release -r win-x86 --self-contained true -o "$env:RUNNER_TEMP/toolbar-smoke"
           if ($LASTEXITCODE) { throw 'Toolbar smoke build failed.' }
           & "$env:RUNNER_TEMP/toolbar-smoke/ACAI2.ToolbarSmoke.exe" "$plugin/ACAI2.Rynth.QuiverToolbar.dll" 'Quiver Tender'
