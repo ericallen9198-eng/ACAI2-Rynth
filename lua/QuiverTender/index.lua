@@ -28,7 +28,9 @@ local function ensureMeter()
     if meter then return meter end
     meter = views.Huds.CreateHud('Arrow HUD')
     meter.Title, meter.ShowInBar, meter.NoPopOut = 'Arrow HUD', true, true
-    meter.DefaultSize, meter.RefreshRate = {116, 62}, 4
+    if ImGuiWindowFlags then meter.WindowSettings = ImGuiWindowFlags.NoBackground end
+    meter.Chrome = 'none'
+    meter.DefaultSize, meter.RefreshRate = {100, 28}, 4
     meter.OnRender.Add(function()
         if not session or not session.trained then return end
         if imgui.ImageButton('Open Quiver Tender', arrowIcon, {16, 16}) then hud.Visible = true end
@@ -114,7 +116,15 @@ local function takeRequest(s)
     request = nil
     if not r or r.session ~= s or s.storageFailed then return end
     local p = s.profile
-    if r.kind == 'settings' and ai.Available then
+    if r.kind == 'native' then
+        s.nativeHud = not s.nativeHud
+        if s.nativeHud then
+            if meter then meter.Visible = false end
+            s.hudSentAt = nil
+        else
+            ai.Command('/quiverhudcount clear')
+        end
+    elseif r.kind == 'settings' and ai.Available then
         ai.Command('/rc settings Combat')
     elseif r.kind == 'confirm' and not p.pending then
         p.nativeDisabledConfirmed = true
@@ -247,6 +257,13 @@ local function update()
     s.manualControl = ai.Available and native == nil
     local inv = inventory(p)
     s.inv = inv
+    if s.nativeHud then
+        local text = inv.valid and ('%.0f'):format(inv.arrows) or 'clear'
+        if s.hudText ~= text or not s.hudSentAt or now - s.hudSentAt >= 4000 then
+            ai.Command('/quiverhudcount ' .. text)
+            s.hudText, s.hudSentAt = text, now
+        end
+    end
     if inv.valid then observe(s, inv, now) else s.sample = nil end
 
     if s.confirmUntil then
@@ -368,8 +385,8 @@ game.Character.OnCombatModeChanged.Add(function()
     end
 end)
 game.RegisterCommand('/quiver', function() hud.Visible = true end)
-game.RegisterCommand('/quiverhud', function()
-    if meter then meter.Visible = true end
+game.RegisterCommand('/quiverhudnative', function()
+    if session and session.trained then request = {kind = 'native', session = session} end
 end)
 
 hud.OnRender.Add(function()
