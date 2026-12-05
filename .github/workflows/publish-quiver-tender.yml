@@ -37,16 +37,16 @@ jobs:
           Copy-Item lua/QuiverTender "$package/QuiverTender" -Recurse
           Copy-Item lua/QuiverTender/README.md "$package/README.md"
           Copy-Item external/RynthCore/LICENSE "$package/RynthCore-LICENSE.txt"
-          Compress-Archive -Path "$package/*" -DestinationPath QuiverTender-v1.0.2-Windows.zip
+          Compress-Archive -Path "$package/*" -DestinationPath QuiverTender-v1.0.3-Windows.zip
       - uses: actions/upload-artifact@v4
         with:
           name: QuiverTender-Windows
-          path: QuiverTender-v1.0.2-Windows.zip
+          path: QuiverTender-v1.0.3-Windows.zip
           if-no-files-found: error
       - name: Publish the installer ZIP
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create quiver-tender-v1.0.2 QuiverTender-v1.0.2-Windows.zip --target "$env:GITHUB_SHA" --title 'Quiver Tender v1.0.2' --notes-file lua/QuiverTender/README.md --latest=false
+          gh release create quiver-tender-v1.0.3 QuiverTender-v1.0.3-Windows.zip --target "$env:GITHUB_SHA" --title 'Quiver Tender v1.0.3' --notes-file lua/QuiverTender/README.md --latest=false
           if ($LASTEXITCODE) { throw 'Could not publish the Quiver Tender release.' }

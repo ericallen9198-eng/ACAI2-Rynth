@@ -1,6 +1,6 @@
 {
   "name": "Quiver Tender",
   "description": "Predictive arrow restocking for trained Missile Weapons characters.",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "autostart": "global"
 }

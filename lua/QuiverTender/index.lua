@@ -178,7 +178,6 @@ end
 local function peaceful()
     return ai.Available and game.Character.CombatMode == CombatMode.NonCombat
         and not game.Character.InPortalSpace and (game.Character.Health or 0) > 0
-        and (not ai.MacroRunning or tonumber(ai.Evaluate('ratargetcount[]')) == 0)
 end
 
 -- The move expression selects the matching stack by name within its pack.
