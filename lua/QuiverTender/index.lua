@@ -204,6 +204,25 @@ local function mergePlan(stacks)
     return from, into
 end
 
+local nearbyMetres, emergencyReserve = 8 * 0.9144, 250
+
+local function nearbyMonster()
+    for _, mob in ipairs(game.World.GetLandscape(ObjectClass.Monster)) do
+        local distance = mob:DistanceTo(game.Character.Weenie)
+        if distance <= nearbyMetres then return true end
+    end
+    return false
+end
+
+local function resumeMacro(s)
+    if not s.breakUntil then return end
+    s.breakUntil = nil
+    if currentIdentity() == s.identity and peaceful() and not ai.MacroRunning then
+        ai.MacroRunning = true
+        if ai.MacroRunning then status = 'Restocked. RynthAi resumed.' end
+    end
+end
+
 local function update()
     local now, identity = clock(), currentIdentity()
     if not identity then
@@ -240,6 +259,13 @@ local function update()
     if s.storageFailed then return end
 
     local p = s.profile
+    if s.breakUntil and (now >= s.breakUntil or not p.enabled or not ai.Available
+        or ai.MacroRunning or game.Character.InPortalSpace or game.Character.Health < s.breakHealth) then
+        s.breakUntil, s.breakEquip = nil, nil
+        p.enabled = false
+        if save(s) then status = 'Restock break interrupted. Check RynthAi before continuing.' end
+        return
+    end
     if s.quietSince and (not peaceful() or game.Character.Busy or game.ActionQueue.Count ~= 0) then
         s.quietSince = nil
     end
@@ -265,12 +291,37 @@ local function update()
     end
     if inv.valid then observe(s, inv, now) else s.sample = nil end
 
+    if s.breakEquip then
+        if peaceful() and not game.Character.Busy and game.ActionQueue.Count == 0 then
+            if inv.ammoEquipped or not inv.best then
+                s.breakEquip = nil
+                resumeMacro(s)
+            elseif not s.breakEquipSent then
+                s.breakEquipSent = true
+                ai.Evaluate(('actiontryuseitem[%.0f]'):format(inv.best.id))
+            end
+        end
+        return
+    end
+
     if s.confirmUntil then
         local before = p.pending
         if inv.valid and inv.arrows > before.arrows
             and inv.heads == before.heads - 1 and inv.shafts == before.shafts - 1 then
             s.confirmUntil, p.pending, s.quietSince = nil, nil, nil
-            if save(s) then status = 'Crafted ' .. (inv.arrows - before.arrows) .. ' arrows' end
+            if not save(s) then return end
+            status = 'Crafted ' .. (inv.arrows - before.arrows) .. ' arrows'
+            if s.breakUntil and peaceful() and not game.Character.Busy and game.ActionQueue.Count == 0 then
+                if inv.best and not inv.ammoEquipped then
+                    s.breakEquip, s.breakEquipSent = true, true
+                    ai.Evaluate(('actiontryuseitem[%.0f]'):format(inv.best.id))
+                    status = 'Equipping arrows before resuming RynthAi.'
+                else
+                    resumeMacro(s)
+                end
+            elseif s.breakUntil then
+                s.breakEquip = true
+            end
         elseif now >= s.confirmUntil then
             s.confirmUntil, p.enabled = nil, false
             if save(s) then status = 'Check the last craft in game, then acknowledge below.' end
@@ -292,6 +343,21 @@ local function update()
         status = s.equipTried and not inv.ammoEquipped and 'Arrow equip unconfirmed. Check ammo slot.' or 'Reserve on track'
         s.quietSince = nil
         return
+    end
+    local ready = native == false or native == 0 or (s.manualControl and p.nativeDisabledConfirmed)
+    if s.target and not s.breakUntil and s.killedAt and now - s.killedAt <= 2500
+        and ready and inv.headsId and inv.shaftsId and ai.Available and ai.MacroRunning
+        and not peaceful() and not game.Character.Busy and game.ActionQueue.Count == 0
+        and (inv.arrows < emergencyReserve or not nearbyMonster()) then
+        s.killedAt = nil
+        ai.MacroRunning = false
+        if not ai.MacroRunning then
+            s.breakUntil, s.breakHealth, s.breakEquipSent = now + 18000, game.Character.Health, nil
+            game.Actions.SetCombatMode(CombatMode.NonCombat,
+                {TimeoutMilliseconds = 3000, MaxRetryCount = 0, Name = 'Quiver Tender peace mode'})
+            status = 'RynthAi paused for one arrow batch.'
+            return
+        end
     end
     if not peaceful() or game.Character.Busy or game.ActionQueue.Count ~= 0 then
         s.quietSince = nil
@@ -322,14 +388,14 @@ local function update()
         return
     end
 
-    if stack then
+    if stack and not s.breakUntil then
         s.lastMerge, s.quietSince = mergeKey, nil
         ai.Evaluate(('actiontrymove[%.0f,%.0f,0,1]'):format(source.id, dest.pack))
         s.stackUntil = now + 2000
         status = 'Stacking matching arrows'
         return
     end
-    if equip then
+    if equip and not s.breakUntil then
         -- Use the chosen arrow stack immediately while the ammo slot is empty.
         -- This meta returns no equip acknowledgment; equipment is checked on the next scan.
         s.equipTried, s.quietSince = true, nil
@@ -340,6 +406,11 @@ local function update()
     if not inv.headsId or not inv.shaftsId then
         s.quietSince = nil
         status = 'Restock queued. Missing a saved wrapped bundle.'
+        return
+    end
+    if inv.arrows >= emergencyReserve and nearbyMonster() then
+        status = 'Restock queued. Waiting for mobs to clear within 8 yards.'
+        if s.breakUntil then resumeMacro(s) end
         return
     end
     p.pending = {arrows = inv.arrows, heads = inv.heads, shafts = inv.shafts}
@@ -381,6 +452,14 @@ game.Character.OnCombatModeChanged.Add(function()
     if session then
         session.quietSince = nil
         if game.Character.CombatMode ~= CombatMode.Missile then session.sample = nil end
+    end
+end)
+on('kill', function()
+    if session then session.killedAt = clock() end
+end)
+game.World.OnChatInput.Add(function(e)
+    if session and session.breakUntil and e.Text:lower():match('^/ra%s+stop%s*$') then
+        request = {kind = 'pause', session = session}
     end
 end)
 game.RegisterCommand('/quiver', function() hud.Visible = true end)

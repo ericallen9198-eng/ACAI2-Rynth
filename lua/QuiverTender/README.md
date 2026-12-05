@@ -12,7 +12,7 @@ Quiver Tender is a standalone RynthLua app for Asheron's Call. It checks Missile
 
 ### Dedicated toolbar icon on Windows
 
-1. Extract `QuiverTender-v1.0.3-Windows.zip`. Copy its **QuiverTender** folder over the existing folder in RynthLua Scripts. This preserves saved settings in RynthLua's separate data folder.
+1. Extract `QuiverTender-v1.0.4-Windows.zip`. Copy its **QuiverTender** folder over the existing folder in RynthLua Scripts. This preserves saved settings in RynthLua's separate data folder.
 2. Move the entire **Plugin** folder to a permanent location, such as `C:\Games\RynthSuite\QuiverTender\Plugin`. In **RynthCore → Plugins → Add Plugin**, select `ACAI2.Rynth.QuiverToolbar.dll` in that folder and enable it. This requires RynthCore engine API 92 or later with the ImGui toolbar.
 3. In game, run `/lua start QuiverTender` after replacing the script. Click the **Quiver Tender** arrow icon on the Rynth toolbar and choose **Toggle quiver HUD**. Drag the quiver or count to move it. The native HUD displays only the illustrated quiver and your arrow count.
 
@@ -22,7 +22,9 @@ In a quiet window, Quiver Tender consolidates matching carried arrow stacks when
 
 ## Crafting
 
-The app counts your configured arrows across packs and the equipped stack. It estimates consumption from recent inventory decreases in Missile mode and forecasts 60 seconds ahead. A forecast below 1,000 queues restocking. In peace mode it waits for a three-second quiet window, with the character free. Nearby mobs or targets in RynthAi's scan do not block this window. It then applies one wrapped head bundle to a wrapped shaft bundle. If your macro stays in Missile mode between fights, enable RynthAi's **Peace Mode When Idle** option or enter peace mode yourself. Each additional batch requires confirmation of the prior craft and a new quiet window.
+The app counts your configured arrows across packs and the equipped stack. It estimates consumption from recent inventory decreases in Missile mode and forecasts 60 seconds ahead. A forecast below 1,000 queues restocking. In peace mode it waits for a three-second quiet window, with the character free. Above the emergency reserve, crafting waits for known mobs to clear within 8 yards. It then applies one wrapped head bundle to a wrapped shaft bundle. If your macro stays in Missile mode between fights, enable RynthAi's **Peace Mode When Idle** option or enter peace mode yourself. Each additional batch requires confirmation of the prior craft and a new quiet window.
+
+When a running macro gets a kill and the reserve is low, Quiver Tender can pause that macro, switch to Peace mode, and craft one batch. Below 250 arrows, it can take the break after a kill even with nearby mobs. Taking damage interrupts the break. After inventory confirms the batch and the empty ammo slot is filled if needed, Quiver Tender resumes only the macro it paused. If the break loses confirmation or is interrupted, check the game before resuming the macro.
 
 On RynthAi builds that expose the missile crafting setting to Lua, the app can turn it off in the active RynthAi profile and verify the change. That setting stays off when you pause or remove Quiver Tender.
 
