@@ -72,7 +72,7 @@ public static unsafe class PluginExports
 {
     private static readonly RynthPluginRuntime<QuiverLauncher> Runtime = new();
     private static readonly IntPtr Name = Marshal.StringToCoTaskMemUTF8("QuiverTender.Toolbar");
-    private static readonly IntPtr Version = Marshal.StringToCoTaskMemUTF8("1.0.4");
+    private static readonly IntPtr Version = Marshal.StringToCoTaskMemUTF8("1.0.5");
 
     [UnmanagedCallersOnly(EntryPoint = "RynthPluginGetSectionsJson", CallConvs = [typeof(CallConvCdecl)])]
     public static IntPtr Sections() => QuiverLauncher.Window.Manifest;

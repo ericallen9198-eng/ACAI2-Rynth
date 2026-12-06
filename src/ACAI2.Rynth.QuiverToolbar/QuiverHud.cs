@@ -41,9 +41,12 @@ internal static class QuiverHud
             var draw = ImGui.GetWindowDrawList();
 
             draw.AddQuadFilled(At(11, 16), At(33, 22), At(22, 39), At(12, 37), Shadow);
-            Shaft(draw, At(12, 8), At(18, 27), At(7, 12), At(15, 15), scale);
-            Shaft(draw, At(22, 3), At(23, 25), At(17, 11), At(26, 10), scale);
-            Shaft(draw, At(31, 6), At(25, 25), At(25, 11), At(34, 13), scale);
+            int arrows = Math.Clamp(count / 1000, 0, 5);
+            if (arrows >= 4) Shaft(draw, At(7, 4), At(17, 25), At(3, 8), At(10, 12), scale);
+            if (arrows >= 5) Shaft(draw, At(27, 0), At(24, 24), At(23, 6), At(31, 7), scale);
+            if (arrows >= 2) Shaft(draw, At(12, 8), At(18, 27), At(7, 12), At(15, 15), scale);
+            if (arrows >= 3) Shaft(draw, At(31, 6), At(25, 25), At(25, 11), At(34, 13), scale);
+            if (arrows >= 1) Shaft(draw, At(22, 3), At(23, 25), At(17, 11), At(26, 10), scale);
 
             draw.AddQuadFilled(At(10, 16), At(32, 20), At(21, 38), At(11, 34), Leather);
             draw.AddTriangleFilled(At(12, 18), At(22, 20), At(12, 33), LeatherLight);

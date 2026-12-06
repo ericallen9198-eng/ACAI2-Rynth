@@ -129,17 +129,10 @@ local function takeRequest(s)
     elseif r.kind == 'confirm' and not p.pending then
         p.nativeDisabledConfirmed = true
         save(s)
-    elseif r.kind == 'pause' then
-        p.enabled = false
-        save(s)
     elseif r.kind == 'review' and not s.confirmUntil and p.pending then
         -- Explicit acknowledgment after the player checks inventory and any open prompt.
-        p.pending, p.enabled = nil, false
-        save(s)
-    elseif not p.pending and r.kind == 'enable' then
-        s.equipTried, s.lastMerge = nil, nil
-        p.enabled = true
-        save(s)
+        p.pending = nil
+        if save(s) then s.interrupted = nil end
     elseif not p.pending and r.kind == 'heads' then
         local item = inventory(p, r.id).selected
         local name = item and item.Name or ''
@@ -253,17 +246,17 @@ local function update()
     end
     ensureMeter()
     if not s.profile then
-        s.profile = storage.Get(profileKey) or {enabled = true, heads = defaultHeads, arrows = 'Arrow'}
+        s.profile = storage.Get(profileKey) or {heads = defaultHeads, arrows = 'Arrow'}
     end
     takeRequest(s)
     if s.storageFailed then return end
 
     local p = s.profile
-    if s.breakUntil and (now >= s.breakUntil or not p.enabled or not ai.Available
+    if s.breakUntil and (now >= s.breakUntil or s.interrupted or not ai.Available
         or ai.MacroRunning or game.Character.InPortalSpace or game.Character.Health < s.breakHealth) then
         s.breakUntil, s.breakEquip = nil, nil
-        p.enabled = false
-        if save(s) then status = 'Restock break interrupted. Check RynthAi before continuing.' end
+        s.interrupted = true
+        status = 'Restock break interrupted. Check RynthAi, then restart Quiver Tender.'
         return
     end
     if s.quietSince and (not peaceful() or game.Character.Busy or game.ActionQueue.Count ~= 0) then
@@ -311,7 +304,7 @@ local function update()
             s.confirmUntil, p.pending, s.quietSince = nil, nil, nil
             if not save(s) then return end
             status = 'Crafted ' .. (inv.arrows - before.arrows) .. ' arrows'
-            if s.breakUntil and peaceful() and not game.Character.Busy and game.ActionQueue.Count == 0 then
+            if s.breakUntil and not s.interrupted and peaceful() and not game.Character.Busy and game.ActionQueue.Count == 0 then
                 if inv.best and not inv.ammoEquipped then
                     s.breakEquip, s.breakEquipSent = true, true
                     ai.Evaluate(('actiontryuseitem[%.0f]'):format(inv.best.id))
@@ -323,7 +316,7 @@ local function update()
                 s.breakEquip = true
             end
         elseif now >= s.confirmUntil then
-            s.confirmUntil, p.enabled = nil, false
+            s.confirmUntil, s.breakUntil = nil, nil
             if save(s) then status = 'Check the last craft in game, then acknowledge below.' end
         else
             status = 'Waiting for inventory to confirm craft'
@@ -332,7 +325,11 @@ local function update()
     end
 
     if p.pending then status = 'Check the last craft in game, then acknowledge below.'; return end
-    if not p.enabled then status = 'Paused'; s.quietSince = nil; return end
+    if s.interrupted then
+        status = 'Restock break interrupted. Check RynthAi, then restart Quiver Tender.'
+        s.quietSince = nil
+        return
+    end
     if not inv.valid then status = 'Waiting for complete stack counts'; s.quietSince = nil; return end
     if inv.ammoEquipped then s.equipTried = nil end
     local equip = inv.launcher and not inv.ammoEquipped and inv.best and not s.equipTried
@@ -428,7 +425,7 @@ local function update()
         s.confirmUntil = now + 10000
         status = 'Crafting a batch'
     else
-        p.enabled = false
+        s.breakUntil = nil
         if save(s) then status = 'Craft request refused. Check the game, then acknowledge below.' end
     end
 end
@@ -459,7 +456,7 @@ on('kill', function()
 end)
 game.World.OnChatInput.Add(function(e)
     if session and session.breakUntil and e.Text:lower():match('^/ra%s+stop%s*$') then
-        request = {kind = 'pause', session = session}
+        session.interrupted = true
     end
 end)
 game.RegisterCommand('/quiver', function() hud.Visible = true end)
@@ -483,9 +480,7 @@ hud.OnRender.Add(function()
     imgui.TextWrapped('Heads: ' .. p.heads)
     if s.selectionError then imgui.TextWrapped(s.selectionError) end
     if p.pending then
-        if s.confirmUntil then
-            if p.enabled and imgui.Button('Pause') then request = {kind = 'pause', session = s} end
-        elseif imgui.Button('Acknowledge last craft') then
+        if not s.confirmUntil and imgui.Button('Acknowledge last craft') then
             request = {kind = 'review', session = s}
         end
         return
@@ -498,6 +493,4 @@ hud.OnRender.Add(function()
         local item = game.World.Selected
         request = {kind = 'heads', session = s, id = item and item.Id}
     end
-    local kind = p.enabled and 'pause' or 'enable'
-    if imgui.Button(p.enabled and 'Pause' or 'Enable') then request = {kind = kind, session = s} end
 end)
