@@ -11,6 +11,7 @@ using(var stream=File.OpenRead(path))using(var pe=new PEReader(stream))
 }
 var asm=AssemblyLoadContext.Default.LoadFromAssemblyPath(path);
 var type=asm.GetType("ACAI2.Rynth.Scrolls.Plugin.ScrollsPlugin",true)!;var plugin=Activator.CreateInstance(type)!;
+if((string?)type.GetField("Version")!.GetRawConstantValue()!="0.1.4"||asm.GetName().Version!=new Version(0,1,4,0))throw new Exception("Wrong Scrollwork release version");
 if((uint)type.GetProperty("MinimumApiVersion")!.GetValue(plugin)!!=92)throw new Exception("Unexpected API floor");
 var core=AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.Combine(Path.GetDirectoryName(path)!,"ACAI2.Rynth.Scrolls.Core.dll"));
 using(var s=core.GetManifestResourceStream("Scrolls.catalog.json")!)using(var doc=JsonDocument.Parse(s))

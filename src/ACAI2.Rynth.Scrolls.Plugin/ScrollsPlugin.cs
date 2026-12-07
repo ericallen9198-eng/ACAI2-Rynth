@@ -11,7 +11,7 @@ internal sealed record ScrollView(long Epoch,string Character,string Status,Chec
 {public static ScrollView Empty=>new(0,"Waiting for login","Log in to scan learned level VIII spells.",[],[],[],"All","",true,false,false,0,0,[],90,90,true);}
 public sealed class ScrollsPlugin:RynthPluginBase
 {
-    public const string Version="0.1.3";
+    public const string Version="0.1.4";
     internal static readonly ToolbarWindow Toolbar=new("scrollwork","Scrollwork","\uEB7A",680,540);
     private readonly ToolbarVisibility toolbar=new(Toolbar);
     public override uint MinimumApiVersion=>92;
@@ -54,20 +54,23 @@ public sealed class ScrollsPlugin:RynthPluginBase
     }
     private InventoryItem[] Inventory()
     {
-        var found=new List<InventoryItem>();var seen=new HashSet<uint>();var containers=new Queue<uint>();containers.Enqueue(player);uint[] buf=new uint[2048];
-        while(containers.TryDequeue(out uint container))
+        if(!Host.HasGetContainerContents||!Host.HasGetObjectWcid||!Host.HasGetObjectIntProperty||!Host.HasGetObjectOwnershipInfo)
+            throw new InvalidOperationException("Update RynthCore: cached inventory APIs are required.");
+        return InventorySnapshot.Read(player,Host.GetContainerContents,id=>
         {
-            int n=Host.GetContainerContents(container,buf);if(n<0||n>=buf.Length)throw new InvalidOperationException("Inventory read incomplete; open your packs and rescan.");
-            for(int i=0;i<n;i++)
-            {
-                uint id=buf[i];if(!seen.Add(id))continue;if(seen.Count>2048)throw new InvalidOperationException("Inventory exceeds scan bound.");
-                if(!Host.TryGetObjectWcid(id,out uint template)||!Host.TryGetObjectName(id,out string name))throw new InvalidOperationException("Inventory metadata incomplete; wait and rescan.");
-                int count=Host.TryGetObjectIntProperty(id,12,out int stack)&&stack>0?stack:1;found.Add(new(id,template,name,count));
-                if(Host.GetNumContainedItems(id)>0)containers.Enqueue(id);
-            }
-        }
-        return found.ToArray();
+            if(!Host.TryGetObjectWcid(id,out uint template)||!Host.TryGetObjectName(id,out string name)||
+               !Host.TryGetObjectOwnershipInfo(id,out uint container,out uint wielder,out _))
+                throw new InvalidOperationException("Inventory metadata incomplete; wait and Rescan.");
+            int? stack=Host.TryGetObjectIntProperty(id,12,out int quantity)?quantity:null;
+            int? maximum=Host.TryGetObjectIntProperty(id,11,out int max)?max:null;
+            int count=InventorySnapshot.Quantity(stack,maximum);
+            bool itemsKnown=Host.TryGetObjectIntProperty(id,6,out int slots);
+            bool packsKnown=Host.TryGetObjectIntProperty(id,7,out int packSlots);
+            bool? mayContain=slots>0||packSlots>0?true:itemsKnown&&packsKnown?false:null;
+            return new InventoryObject(new(id,template,name,count),container,wielder,mayContain);
+        });
     }
+
     private SpellbookSnapshot ReadSpellbook()
     {
         if(!Host.HasReadKnownSpells)throw new InvalidOperationException("Update RynthCore: the learned-spell snapshot API is unavailable.");
@@ -75,6 +78,7 @@ public sealed class ScrollsPlugin:RynthPluginBase
     }
     private void Scan()
     {
+        inventory=[];rows=[];skillsAvailable=0;
         if(!Host.HasGetContainerContents||!Host.HasGetObjectWcid)throw new InvalidOperationException("Update RynthCore: inventory APIs are required.");
         var book=ReadSpellbook();var items=Inventory();
         // TryGetObjectSkill explicitly serves an owner-bound cached player-skill
@@ -165,6 +169,7 @@ public sealed class ScrollsPlugin:RynthPluginBase
                     case "unchoose":if(batch==null){profile.Selected.Remove(r.Value);Save();}break;
                     case "selection":if(batch==null){profile.Selected=(r.Keys??[]).Where(k=>catalog.Recipes.Any(x=>x.Key==k)).Take(250).ToHashSet();Save();}break;
                     case "print":
+                        if(batch==null)Scan();
                         Local("[ACAI2 Scrolls] Selected missing-spell components (need / owned / short):");
                         foreach(var supply in Planner.Shopping(rows.Where(r=>profile.Selected.Contains(r.Recipe.Key)&&!r.Known&&r.InPack==0).Select(r=>r.Recipe),inventory))
                             Local($"[ACAI2 Scrolls] {supply.Name}: {supply.Required} / {supply.Owned} / {supply.Missing}");

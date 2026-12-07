@@ -91,4 +91,52 @@ try
     for(int i=0;i<50;i++)profile.Record(i.ToString());Check(profile.Recent.Length==20,"activity remains bounded");
 }
 finally{Directory.Delete(folder,true);}
+// Real inventory scanner against a fake cached-host boundary. No live count API
+// exists on this boundary: backpack traversal cannot accidentally depend on it.
+var graph=new Dictionary<uint,uint[]> { [1]=[10,40], [10]=[20,30], [20]=[0x80200000], [30]=[], [40]=[] };
+var objects=new Dictionary<uint,InventoryObject>
+{
+    [10]=new(new(10,100,"Backpack",1),1,0,true),
+    [20]=new(new(20,101,"Inner pack",1),10,0,null),
+    [30]=new(new(30,37155,"Mana Scarab",12),10,0,false),
+    [40]=new(new(40,102,"Equipped wand",1),0,1,false),
+    [0x80200000]=new(new(0x80200000,37155,"Mana Scarab",8),20,0,false)
+};
+int inventoryReads=0;
+int Contents(uint id,uint[] buffer)
+{
+    inventoryReads++;var children=graph.GetValueOrDefault(id,[]);Array.Copy(children,buffer,Math.Min(buffer.Length,children.Length));return children.Length;
+}
+InventoryItem[] Snapshot()=>InventorySnapshot.Read(1,Contents,id=>objects[id]);
+Check(Planner.Count(Snapshot(),37155)==20,"closed and nested backpacks count full scarab stacks, including high object IDs");
+Check(inventoryReads==3,"known non-containers are not enumerated and unknown container capacity is safely probed");
+Check(Snapshot().Any(i=>i.Id==40),"wielded ownership remains in the inventory");
+// Split one stack into the main pack, then merge into the surviving pack object.
+graph[1]=[10,40,50];objects[50]=new(new(50,37155,"Mana Scarab",1),1,0,false);
+objects[30]=objects[30] with {Item=objects[30].Item with {Count=11}};
+Check(Planner.Count(Snapshot(),37155)==20,"splitting a stack across main inventory and a backpack preserves total");
+graph[1]=[10,40];objects[30]=objects[30] with {Item=objects[30].Item with {Count=12}};
+Check(Planner.Count(Snapshot(),37155)==20,"merging the split stack back into a backpack preserves total");
+Check(Planner.Shopping([aura,arc],Snapshot()).Single(i=>i.Template==37155).Owned==20,"component shopping uses the same full-stack inventory");
+graph[10]=[20,30,30];Check(Planner.Count(Snapshot(),37155)==20,"duplicate snapshot entries are not double-counted");graph[10]=[20,30];
+void InventoryRefuses(Action action,string message)
+{bool refused=false;try{action();}catch(InvalidOperationException){refused=true;}Check(refused,message);}
+objects[30]=objects[30] with {Container=999};InventoryRefuses(()=>Snapshot(),"ownership changes invalidate the whole scan instead of presenting shortages");objects[30]=objects[30] with {Container=10};
+objects[30]=objects[30] with {Item=objects[30].Item with {Template=0}};InventoryRefuses(()=>Snapshot(),"cold template metadata is not accepted as a missing component");objects[30]=objects[30] with {Item=objects[30].Item with {Template=37155}};
+graph[10]=[1];InventoryRefuses(()=>Snapshot(),"player ownership cycles are refused");graph[10]=[20,30];
+InventoryRefuses(()=>InventorySnapshot.Read(1,(_,_)=>-1,id=>objects[id]),"unavailable enumeration refuses incomplete totals");
+InventoryRefuses(()=>InventorySnapshot.Read(1,(_,_)=>2048,id=>objects[id]),"full enumeration buffers are refused as potentially truncated");
+InventoryRefuses(()=>InventorySnapshot.Read(1,Contents,id=>objects[id],3),"total inventory remains bounded across containers");
+Check(InventorySnapshot.Quantity(20,250)==20&&InventorySnapshot.Quantity(1,250)==1,"stack sizes and singleton stacks use native quantity");
+Check(InventorySnapshot.Quantity(0,0)==1&&InventorySnapshot.Quantity(null,null)==1,"ordinary non-stackable objects retain one-item quantity");
+InventoryRefuses(()=>InventorySnapshot.Quantity(null,250),"unavailable stack quantity is not silently assumed to be one");
+InventoryRefuses(()=>InventorySnapshot.Quantity(0,250),"zero quantity on a known stackable item is not silently assumed to be one");
+// Stack redistribution alone must never acknowledge a craft. Only real net
+// consumption of BOTH templates plus the expected output can advance a batch.
+var stacked=arc.Ingredients.Select((i,k)=>new InventoryItem((uint)(k+100),i.Template,i.Name,10)).ToArray();
+var stackBatch=new CraftBatch([arc]);var stackAction=stackBatch.Prepare(stacked);
+var redistributed=stacked.Select(i=>i.Id==stackAction.TargetId?i with {Count=9}:i).Append(new InventoryItem(500,stackAction.Step.Target,"split",1)).ToArray();
+Check(!Planner.Acknowledged(stackAction,redistributed),"splitting a crafting input cannot confirm a combine");
+var consumed=stacked.Select(i=>i.Template==stackAction.Step.Source||i.Template==stackAction.Step.Target?i with {Count=9}:i).Append(new InventoryItem(501,stackAction.Step.Result,"result",1)).ToArray();
+Check(Planner.Acknowledged(stackAction,consumed),"consuming one item from each large stack confirms the expected result");
 Console.WriteLine($"Scroll crafting checks passed: {checks}. No game or provider calls.");

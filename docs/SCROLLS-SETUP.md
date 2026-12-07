@@ -1,10 +1,22 @@
 # ACAI2 Scrollwork — level VIII scroll maker
 
-Version 0.1.3 beta. A separate RynthCore app; no RynthAi DLL replacement or Lua script.
+Version 0.1.4 beta. A separate RynthCore app; no RynthAi DLL replacement or Lua script.
 
-v0.1.3 adds a scroll icon to Rynth’s toolbar. Rynth hosts the window and owns its
-placement, resizing, text size, close button and pop-out. The existing Self / Others /
-Equipment lists, essentials, recipes and crafting checkpoints are retained.
+v0.1.4 fixes component detection inside backpacks, including combined stacks and
+nested packs. It uses cached inventory ownership/capacity snapshots rather than
+the live container-count API, which is unavailable on the plugin thread. Splitting
+or moving scarabs should no longer be necessary. Known stackable items with an
+unavailable quantity cause a retryable scan error instead of being counted as one.
+A failed rescan clears stale totals, and printing the component list first refreshes
+inventory. The scroll toolbar icon, Self / Others / Equipment tabs, essentials,
+verified recipes and durable crafting checkpoints remain.
+
+Updating: stop crafting and close all game clients, extract the complete ZIP, then
+run **INSTALL-SCROLLS.cmd**. If Scrollwork is already registered at that installation
+path, do not add it again. Restart the client and open `/acai2scrolls`; the panel
+should show **v0.1.4**. Per-character selections and interrupted-craft records remain.
+Click Rescan, check the Components tab with your supplies in their normal packs,
+and verify one scroll before starting a larger batch.
 
 ## Install
 
