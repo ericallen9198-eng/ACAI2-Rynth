@@ -1,6 +1,7 @@
-# Keyfer Luna trial — Bridge v0.20.4
+# Keyfer Luna trial — Bridge v0.20.5
 
-This update switches the Bridge's default model from GPT-5 mini to GPT-6 Luna.
+This update keeps GPT-6 Luna and improves casual banter and game-compatible text.
+See KEYFER-BANTER-UPDATE.md for the new behavior.
 It keeps your existing personality files, memories, chat history, moderation,
 chest awareness, Discord connection, wiki lookup, arena and treasure services.
 No game plugin or Rynth DLL replacement is needed for this model update.

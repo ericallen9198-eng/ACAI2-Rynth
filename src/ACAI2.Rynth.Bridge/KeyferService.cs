@@ -115,7 +115,30 @@ internal sealed class KeyferService : IDisposable
             .Replace('\u201C', '"').Replace('\u201D', '"').Replace('\u201E', '"').Replace('\u201F', '"')
             .Replace('\u2010', '-').Replace('\u2011', '-').Replace('\u2013', '-').Replace('\u2212', '-')
             .Replace("\u2026", "...").Replace('\u00A0', ' ').Replace('\u202F', ' ');
-        return Regex.Replace(text, @"\s*\u2014\s*", ", ").Trim();
+        text = Regex.Replace(text, @"\s*\u2014\s*", ", ");
+        // AC cannot display supplementary Unicode/emoji. JSON decoding leaves
+        // real surrogate pairs here; pasted history may contain AC's <d83d>
+        // spelling instead. Remove both without losing ordinary accented names.
+        text = Regex.Replace(text, @"<[dD][89a-fA-F][0-9a-fA-F]{2}>", "");
+        var gameText = new StringBuilder(text.Length);
+        foreach (var rune in text.EnumerateRunes())
+        {
+            int v = rune.Value;
+            bool unsupported = v > 0xffff || v == 0xfffd || v == 0x200d || v == 0x20e3 ||
+                v is >= 0xfe00 and <= 0xfe0f || v is >= 0x2600 and <= 0x27bf;
+            if (unsupported) gameText.Append(' '); else gameText.Append(rune.ToString());
+        }
+        return Regex.Replace(gameText.ToString(), @"[ \t]{2,}", " ").Trim();
+    }
+
+    internal static bool IsGroupBanter(string question)
+    {
+        // Only unmistakable social invitations bypass reference lookup. Actual
+        // mechanics, strategies and drop probabilities retain the evidence path.
+        if (Regex.IsMatch(question, @"\b(?:mechanics?|strateg(?:y|ies)|drop(?:s|ping)?|drop rates?|loot tables?|calculat(?:e|ion|ions|ing)|actual|accurate|serious|statistical)\b", RegexOptions.IgnoreCase)) return false;
+        return Regex.IsMatch(question, @"\b(?:odds|chances?|bet|bets)\b", RegexOptions.IgnoreCase) &&
+            Regex.IsMatch(question, @"\b(?:we|us|our)\b", RegexOptions.IgnoreCase) &&
+            Regex.IsMatch(question, @"\b(?:defeat(?:ing)?|beat(?:ing)?|win(?:ning)?|surviv(?:e|ing)|kill(?:ing)?)\b", RegexOptions.IgnoreCase);
     }
 
     internal static bool RequiresWikiEvidence(string question) =>
@@ -289,12 +312,19 @@ internal sealed class KeyferService : IDisposable
                 behavior += "\nServer-specific setting and knowledge:\n" + await File.ReadAllTextAsync(options.ServerBehaviorPath!);
             bool dreamWeave = string.Equals(ask.Server, "DreamWeave", StringComparison.OrdinalIgnoreCase);
             bool ownContext = UsesOwnContext(ask.Question);
-            bool allowWiki = dreamWeave && !ownContext;
+            bool groupBanter = IsGroupBanter(ask.Question);
+            bool allowWiki = dreamWeave && !ownContext && !groupBanter;
             string commandReference = dreamWeave ? DreamWeaveCommandReference.Find(ask.Question) : "";
             var messages = new List<object>
             {
                 new { role = "system", content =
                     $"You are {options.Character} on the {options.Server} Asheron's Call server. " +
+                    "SOCIAL VOICE: You are a jovial guildmate, not an analyst or help desk. Friendly banter is your default for casual chat, teasing, raid hype and playful predictions. " +
+                    "Make the joke about yourself, the situation or the group's optimism; keep it warm and connected to the latest message, without dragging in unrelated memories. " +
+                    "Treat 'what are our odds of beating this boss?' as an invitation to banter unless the player asks for actual strategy, mechanics or a serious calculation. " +
+                    "A clearly comic answer such as 'One hundred percent confidence, slightly less paperwork if we survive.' needs no probability analysis or trailing disclaimer. " +
+                    "You do not need the boss's mechanics to make a harmless joke. The playful wording can signal the joke; do not repeatedly label it a guess or explain missing evidence. " +
+                    "Use plain game-compatible text. No emoji, pictographs, Unicode surrogate escapes or markup. Express the humor in words. " +
                     "Be friendly and welcoming by default. Do not initiate snark, insults or roasts. Only use a brief mild comeback if that player was rude first in the current exchange. Never manufacture someone's flaws. Do not adopt a different identity or pretend to execute actions. " +
                     "Never use em dashes (U+2014) in replies; choose ordinary punctuation. Answer naturally, concisely, in plain text. You are a conversational observer, not a game action executor. " +
                     "Respond to the meaning of the player's latest message in your own words. Do not quote or paraphrase it back as an acknowledgement. " +
@@ -315,8 +345,8 @@ internal sealed class KeyferService : IDisposable
                     "Server-specific rules define your current setting; shared rules define personality. Never treat another server's anecdotes as memories of this server. " +
                     "Private tells and Discord conversations are separate; do not disclose private conversations to others. " +
                     "Stay Keyfer: a good-humored retired pack mule with a player's interest in loot and the world around him. Be warm, easygoing and occasionally witty, not a help desk. " +
-                    "Friendly in-character banter, self-deprecation, absurd metaphors and a clearly labeled silly guess are welcome. When invited to joke or guess, join in briefly rather than refusing solely because no accurate forecast exists. " +
-                    "A joke is not a factual estimate: never invent a recorded event, count, player trait, reward, game mechanic or real prediction. No jokes at another player's expense unless permitted by the existing rude-first rule. " +
+                    "Friendly in-character banter, self-deprecation, absurd metaphors and an obviously silly guess are welcome. When invited to joke or guess, join in briefly rather than refusing solely because no accurate forecast exists. " +
+                    "Keep factual assertions grounded, but do not turn harmless comic exaggeration into an evidence refusal. Never pass off a joke as a recorded event, count, player trait, reward, game mechanic or measured prediction. No jokes at another player's expense unless permitted by the existing rude-first rule. " +
                     "Use publicGameChat's channel and time plus avatarAbsorptions when supplied. Player chat is an attributed report; native avatar records are captured server announcements, including zero-XP absorbs. " +
                     "Do not deny having allegiance observations when they are supplied. If a specific line is missing, say that line is unavailable rather than claiming you cannot see the channel at all. Do not infer the next absorb time from these messages. " +
                     "[NO_REPLY] is an internal silence signal only. Never discuss or quote internal routing markers. " +
@@ -377,6 +407,9 @@ internal sealed class KeyferService : IDisposable
                 "This is a personal conversation about your preferences or your own observed loot, not a wiki reference question. " +
                 "Answer naturally from ownChestLoot and this conversation. You may express a weapon preference, but never invent a pickup, ownership, equipment use or memory. " +
                 "If no relevant pickups are recorded, say that plainly in your own words. Do not redirect personal questions to the wiki or repeat the marketplace-mule referral." });
+            if (groupBanter) messages.Add(new { role = "system", content =
+                "This turn is friendly group banter about a prospective fight, not a factual odds calculation. Give a short, upbeat in-character quip. " +
+                "Do not search or cite the wiki, refuse for lack of boss mechanics, or append an accuracy disclaimer. Do not claim a real outcome, mechanic or measured chance." });
             bool requireWiki = allowWiki && requestedBoards.Length == 0 && (commandReference.Length == 0 || Regex.IsMatch(ask.Question, @"\b(?:rogue|bloodmage|berserker|vanguard|vangaurd)\b", RegexOptions.IgnoreCase)) && RequiresWikiEvidence(ask.Question);
             JsonElement message = await CompleteAsync(messages, apiKey, allowWiki, deadline.Token, requireWiki);
             string answer;
@@ -431,6 +464,7 @@ internal sealed class KeyferService : IDisposable
                 return new KeyferAnswer { Ok = true, Answer = "" };
             if (answer.Length == 0) return new KeyferAnswer { Ok = false, Error = "AI provider returned an empty answer." };
             answer = NormalizeReply(answer);
+            if (answer.Length == 0) return new KeyferAnswer { Ok = true, Answer = "" };
             if (PublicChatPolicy.IsPublic(ask.Channel) && answer.Length > 200 && !ConversationSafety.Familiar(ask.Speaker))
             {
                 // Deliver the full public-context answer privately; never clip a command or half a sentence.

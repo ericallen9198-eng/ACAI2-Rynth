@@ -205,6 +205,15 @@ Check(ACAI2.Bridge.KeyferService.NormalizeReply("2\u00a0items\u202f- frost\u2013
 Check(ACAI2.Bridge.KeyferService.NormalizeReply("hello\u2014world") == "hello, world", "game punctuation retains the existing em dash style");
 Check(ACAI2.Bridge.KeyferService.NormalizeReply("Éowyn's Yari") == "Éowyn's Yari", "game punctuation preserves accented names and existing plain punctuation");
 Check(ACAI2.Bridge.KeyferService.NormalizeReply("Wiki: https://wiki.acdreamweave.com/A_B?x=1&y=2") == "Wiki: https://wiki.acdreamweave.com/A_B?x=1&y=2", "game punctuation preserves source URLs exactly");
+Check(ACAI2.Bridge.KeyferService.NormalizeReply("Just keeping my eyes on the loot. \U0001F604") == "Just keeping my eyes on the loot.", "game reply removes the reported smiling emoji rather than emitting surrogate markings");
+Check(ACAI2.Bridge.KeyferService.NormalizeReply("Loot <d83d><de04>") == "Loot", "game reply removes pasted AC surrogate markings");
+Check(ACAI2.Bridge.KeyferService.NormalizeReply("Éowyn \u2764\ufe0f loot \U0001f44d\U0001f3fd") == "Éowyn loot", "emoji hearts, modifiers and variation selectors are removed while accented names survive");
+Check(ACAI2.Bridge.KeyferService.NormalizeReply("Guild \U0001f469\u200d\U0001f4bb ready") == "Guild ready", "joined emoji do not leave invisible joiners or surrogate pairs");
+Check(ACAI2.Bridge.KeyferService.NormalizeReply("\ud83d") == "", "unpaired surrogate cannot reach game chat");
+foreach(string social in new[]{"Keyfer what are the odds of us defeating the drift curator?", "What are our chances of winning?", "Any bets on our group surviving?"})
+    Check(ACAI2.Bridge.KeyferService.IsGroupBanter(social), "friendly fight predictions are social rather than wiki reference questions");
+foreach(string factual in new[]{"What are the odds of a rare drop?", "What are our actual odds of defeating the Curator?", "What mechanics do we need to beat the boss?", "What strategy improves our chances of winning?", "Calculate our statistical chance of winning", "What does Legendary Defender do?"})
+    Check(!ACAI2.Bridge.KeyferService.IsGroupBanter(factual), "mechanics, serious calculations and drops retain factual lookup eligibility");
 
 Console.WriteLine($"All {count} checks passed. Only fake HTTP handlers were used; no AI, game chat or production Bridge calls.");
 

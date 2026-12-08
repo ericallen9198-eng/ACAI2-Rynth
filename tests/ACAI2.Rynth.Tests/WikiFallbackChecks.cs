@@ -51,6 +51,21 @@ internal static class WikiFallbackChecks
             check(missing.Ok && missing.Answer != KeyferService.WikiFallback && !last.TryGetProperty("tools", out _) &&
                 last.GetRawText().Contains("No own-loot observations supplied") && last.GetRawText().Contains("never invent a pickup"),
                 "personal question without recorded loot retains explicit uncertainty and no wiki referral");
+            var beforeWiki=wiki.Calls;var beforeModel=model.Requests.Count;
+            var banter=await service.AskAsync(Ask("group-banter", "Keyfer what are the odds of us defeating the drift curator?"));
+            var banterRequest=model.Requests.Last();
+            check(banter.Ok&&wiki.Calls==beforeWiki&&model.Requests.Count==beforeModel+1&&!banterRequest.TryGetProperty("tools",out _),
+                "reported raid-hype question bypasses wiki and requires just one model response");
+            var banterText=banterRequest.GetRawText();
+            check(banterText.Contains("jovial guildmate")&&banterText.Contains("not a factual odds calculation")&&banterText.Contains("No emoji")&&banterText.Contains("measured chance"),
+                "banter request welcomes humor and game-safe text without fabricated factual chances");
+            model.Text="Just keeping my eyes on the loot. \U0001f604";
+            var smile=await service.AskAsync(Ask("emoji", "That was sneaky, Keyfer."));
+            check(smile.Ok&&smile.Answer=="Just keeping my eyes on the loot.", "real conversation response boundary filters emoji before returning to the game");
+            model.Text="\U0001f604";
+            var emojiOnly=await service.AskAsync(Ask("emoji-only", "Keyfer, give us a smile."));
+            check(emojiOnly.Ok&&emojiOnly.Answer==""&&string.IsNullOrEmpty(emojiOnly.ConversationEmote), "emoji-only output is silent and does not cause an emote or invalid chat");
+
         }
         finally
         {
@@ -62,6 +77,7 @@ internal static class WikiFallbackChecks
     {
         internal readonly List<JsonElement> Requests = [];
         internal bool Direct;
+        internal string Text="I haven't observed enough to say yet.";
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             using var doc = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
@@ -69,7 +85,7 @@ internal static class WikiFallbackChecks
             object message = !Direct && body.TryGetProperty("tools", out _)
                 ? new { role="assistant", content=(string?)null, tool_calls=new[] { new { id="empty-wiki", type="function",
                     function=new { name="search_dreamweave_wiki", arguments="{\"query\":\"synthetic fixture\"}" } } } }
-                : (object)new { role="assistant", content="I haven't observed enough to say yet." };
+                : (object)new { role="assistant", content=Text };
             return new(HttpStatusCode.OK) { Content=new StringContent(JsonSerializer.Serialize(new { choices=new[] { new { message } } }), Encoding.UTF8, "application/json") };
         }
     }

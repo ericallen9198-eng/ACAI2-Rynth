@@ -46,7 +46,7 @@ internal static class ConversationContextChecks
             var absorption=context.GetProperty("avatarAbsorptions");
             check(absorption.GetProperty("observedCount").GetInt32()==1&&absorption.GetProperty("records")[0].GetProperty("AddedXp").GetInt64()==0&&
                 !absorption.GetProperty("completeHistory").GetBoolean(),"zero-XP server evidence is counted once and explicitly labeled incomplete history");
-            check(model.Body.Contains("clearly labeled silly guess")&&model.Body.Contains("Do not deny having allegiance observations"),
+            check(model.Body.Contains("obviously silly guess")&&model.Body.Contains("Do not deny having allegiance observations"),
                 "conversation prompt welcomes playful guesses while grounding live awareness in supplied evidence");
             foreach(var pair in new[]{("General","Toe"),("Tell","Visitor"),("Discord","DiscordUser")})
             {

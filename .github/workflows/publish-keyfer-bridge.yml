@@ -33,7 +33,7 @@ jobs:
           path: verified
           run-id: ${{ inputs.run_id }}
           github-token: ${{ github.token }}
-      - name: Package Bridge-only Luna trial
+      - name: Package Bridge-only banter update
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -45,7 +45,8 @@ jobs:
           test -f verified/KEYFER-LUNA-UPDATE.md
           mkdir package
           cp -a verified/Bridge package/Bridge
-          cp verified/Start-Keyfer-Luna.cmd verified/KEYFER-LUNA-UPDATE.md package/
+          test -f verified/KEYFER-BANTER-UPDATE.md
+          cp verified/Start-Keyfer-Luna.cmd verified/KEYFER-LUNA-UPDATE.md verified/KEYFER-BANTER-UPDATE.md package/
           cp verified/THIRD-PARTY-NOTICES.md verified/RynthCore-LICENSE.txt package/
           cp -a verified/THIRD-PARTY-NOTICES package/
           test ! -e package/ACAI2.Rynth.Plugin.dll
@@ -54,11 +55,11 @@ jobs:
           if find package -iname '.env' -o -iname 'keyfer.json' -o -iname '*.sqlite' -o -iname '*.jsonl' | grep -q .; then
             echo 'Unexpected runtime data in package'; exit 1
           fi
-          zip_name='ACAI2-Keyfer-Bridge-v0.20.3-Windows.zip'
+          zip_name='ACAI2-Keyfer-Bridge-v0.20.5-Windows.zip'
           (cd package && zip -qr "../$zip_name" .)
           sha256sum "$zip_name" > "$zip_name.sha256"
           cat > notes.md <<NOTES
-          Bridge v0.20.3 converts smart apostrophes, quotes, ellipses, nonbreaking spaces and common dash typography to plain game-compatible punctuation in conversation replies and treasure banter. This fixes the stray control-like marking in Yari’s. It also keeps personal weapon preferences and own-loot questions out of wiki fallback routing. Personal questions use existing loot evidence; optional empty lookups get a bounded conversational answer. Required game-reference evidence checks and safe provider diagnostics remain. GPT-6 Luna remains the default. Chat/wiki, memory review and arena commentary use compatible reasoning settings. The startup header displays the selected model. Behavior, moderation, memory paths and action permissions are unchanged.
+          Bridge v0.20.5 makes friendly guild banter, self-deprecation and raid hype more natural. Casual group fight predictions bypass wiki lookup; serious mechanics, strategy, drop rates and calculations retain factual/reference handling. Unsupported emoji and UTF-16 surrogate markings are removed before normalized replies reach the game, while ordinary accented names and punctuation remain. Emoji-only output becomes silence. GPT-6 Luna, memory, privacy, moderation and native action permissions are retained. See KEYFER-BANTER-UPDATE.md inside.
 
           **Bridge-only trial update.** Keep the installed Keyfer client plugin. Stop the old Bridge, back up its Bridge folder and copy the ZIP's Bridge folder over that existing folder. Preserve your API key, Data, Knowledge, Config and custom startup settings. Start normally and confirm the header says gpt-6-luna. An optional Start-Keyfer-Luna.cmd selects Luna for that launch only. See KEYFER-LUNA-UPDATE.md inside.
 
@@ -66,4 +67,4 @@ jobs:
 
           No Rynth engine, RynthAi DLL, Combat, Threads, Scrollwork, Marae or Keyfer client plugin is included or replaced.
           NOTES
-          gh release create keyfer-bridge-v0.20.3 "$zip_name" "$zip_name.sha256" --prerelease --target "$SOURCE_SHA" --title 'Keyfer Bridge v0.20.3 — Game chat punctuation' --notes-file notes.md
+          gh release create keyfer-bridge-v0.20.5 "$zip_name" "$zip_name.sha256" --prerelease --target "$SOURCE_SHA" --title 'Keyfer Bridge v0.20.5 — friendly banter and game-safe text' --notes-file notes.md
