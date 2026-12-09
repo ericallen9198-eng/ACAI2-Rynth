@@ -1,4 +1,29 @@
-# Keyfer on Rynth — plugin v0.3.6 / Bridge v0.20.4
+# Keyfer on Rynth — plugin v0.3.7 / Bridge v0.20.6
+
+## v0.3.7 Tulmada rally alert
+
+When the exact native Captain Tulmada / Drifted rituals announcement appears,
+Keyfer quotes it to allegiance, says **Head to Eastham and take the Patriarch's
+Valley portal in town**, and adds “Tulmada's borrowing cult rituals. What could
+possibly go wrong?” The quote and directions split across normal game-sized
+messages. This uses the existing local event dispatcher, without an AI request.
+
+Player quotes, tells and altered messages do not trigger it. Duplicate rally
+announcements are suppressed for 30 minutes, including after restarting Keyfer.
+A later fresh announcement can alert again. Quiet mode and `keyferWorldEvents`
+remain respected. No countdown, event-active claim or automatic travel is added.
+The route also reaches Bridge context as verified event data for later questions.
+Bridge v0.20.6 includes the friendly banter and game-safe text changes from v0.20.5.
+
+To update, stop the Bridge and close the game. Extract the full Windows ZIP and
+copy the plugin and its dependencies together over your active Keyfer plugin
+folder. Copy the included Bridge program files over your ACTIVE Bridge folder.
+Keep keyfer.json, Data, Knowledge, Config and API/environment settings. Do not
+replace your settings with keyfer.example.json or add a duplicate plugin entry.
+Start your usual launcher and confirm client v0.3.7 / Bridge v0.20.6. Existing
+KeyferChest Lua files are included; they do not need to run for event alerts.
+Watch the next actual server announcement to verify live delivery. The tests use
+fake game/HTTP interfaces and never send messages to the live allegiance.
 
 This release restores the existing Keyfer services through a Rynth client adapter.
 It does not ship combat rendering, combat parsing, DPS, floating text, attack power,
@@ -11,7 +36,7 @@ are excluded from the published plugin/dependency graph.
 Update both the client plugin and Bridge for the bare avatar-announcement capture.
 See [KEYFER-CONVERSATION-AUDIT.md](KEYFER-CONVERSATION-AUDIT.md) for findings, bounded
 recording and retained protections. The package uses Bridge v0.20.4 and GPT-6 Luna.
-The earlier installation links below are historical; use the v0.3.6 package for this update.
+The earlier installation links below are historical; use the v0.3.7 package for this update.
 
 ## What is restored
 

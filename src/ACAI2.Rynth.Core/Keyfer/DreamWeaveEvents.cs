@@ -17,6 +17,7 @@ namespace ACAI2.Protocol
         public string Phase { get; set; } = "";
         public string Place { get; set; } = "";
         public string Coordinates { get; set; } = "";
+        public string TravelDirections { get; set; } = "";
         public string Objective { get; set; } = "";
         public string Factions { get; set; } = "";
         public string Champion { get; set; } = "";
@@ -34,6 +35,8 @@ namespace ACAI2.Protocol
 
     public static class DreamWeaveEventParser
     {
+        public const string TulmadaRally = "[World Event] Captain Tulmada has taken the Drifted rituals and means to turn them against the cult. Make for Patriarch's Valley and stand with him when the Drift tears open!";
+        public const string TulmadaDirections = "Head to Eastham and take the Patriarch's Valley portal in town.";
         private const string Site = @"(?<place>.+?)\s+\((?<coords>\d+(?:\.\d+)?[NS],\s*\d+(?:\.\d+)?[EW])\)";
         private static Regex Rx(string pattern) => new Regex(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
         private static readonly Regex Warning = Rx(@"^(?:A low rumble can be felt coming from |Something is stirring at |Thunder rolls from the direction of |Birds have scattered from |Word is spreading of strange lights over |The stones underfoot are humming near |The ground will not settle near )" + Site + @".*?Roughly (?<eta>a minute|\d+ minutes?) out\.$");
@@ -63,6 +66,8 @@ namespace ACAI2.Protocol
             // A quoted player message or a Discord wrapper is not a native world announcement.
             const string prefix = "[World Event] ";
             if (!line.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || line.Length > 3000) return null;
+            if (string.Equals(line, TulmadaRally, StringComparison.OrdinalIgnoreCase))
+                return new DreamWeaveEvent { Raw = line, ObservedUtc = now, Phase = "Rally", Place = "Patriarch's Valley", Objective = "Stand with Captain Tulmada when the Drift tears open", TravelDirections = TulmadaDirections };
             string text = line.Substring(prefix.Length);
             var result = new DreamWeaveEvent { Raw = line, ObservedUtc = now };
             Match match = Warning.Match(text);
@@ -100,15 +105,16 @@ namespace ACAI2.Protocol
     public sealed class DreamWeaveEventTracker
     {
         private readonly Dictionary<string, DreamWeaveEvent> latest = new Dictionary<string, DreamWeaveEvent>(StringComparer.OrdinalIgnoreCase);
+        private static string SiteKey(DreamWeaveEvent e) => (e.Phase == "Rally" ? "Tulmada rally: " : "") + e.Place;
         public IEnumerable<DreamWeaveEvent> Snapshot() => latest.Values.ToArray();
         public void Restore(IEnumerable<DreamWeaveEvent> records, DateTime now)
         {
             foreach (var r in (records ?? Enumerable.Empty<DreamWeaveEvent>()).Take(64))
                 if (r != null && r.Server == "DreamWeave" && !string.IsNullOrWhiteSpace(r.Place) &&
                     Guid.TryParse(r.EventId, out _) &&
-                    new[] { "Warning", "Started", "Progress", "Completed", "Failed" }.Contains(r.Phase) &&
+                    new[] { "Warning", "Started", "Progress", "Completed", "Failed", "Rally" }.Contains(r.Phase) &&
                     now >= r.ObservedUtc.ToUniversalTime() && now - r.ObservedUtc.ToUniversalTime() < TimeSpan.FromMinutes(30))
-                { r.ObservedUtc = r.ObservedUtc.ToUniversalTime(); latest[r.Place] = r; }
+                { r.ObservedUtc = r.ObservedUtc.ToUniversalTime(); latest[SiteKey(r)] = r; }
         }
         public DreamWeaveEvent Observe(string server, string raw, DateTime now)
         {
@@ -116,7 +122,7 @@ namespace ACAI2.Protocol
             var next = DreamWeaveEventParser.Parse(raw, now);
             if (next == null) return null;
             DreamWeaveEvent previous;
-            if (latest.TryGetValue(next.Place, out previous) && now >= previous.ObservedUtc && now - previous.ObservedUtc < TimeSpan.FromMinutes(30))
+            if (latest.TryGetValue(SiteKey(next), out previous) && now >= previous.ObservedUtc && now - previous.ObservedUtc < TimeSpan.FromMinutes(30))
             {
                 bool ended = previous.Phase == "Completed" || previous.Phase == "Failed";
                 if (!(ended && next.Phase == "Warning"))
@@ -129,12 +135,15 @@ namespace ACAI2.Protocol
                 }
             }
             if (next.EventId.Length == 0) next.EventId = Guid.NewGuid().ToString("N");
-            latest[next.Place] = next;
+            latest[SiteKey(next)] = next;
             if (latest.Count > 64) latest.Remove(latest.OrderBy(x => x.Value.ObservedUtc).First().Key);
             return next;
         }
         public static string Announcement(DreamWeaveEvent e)
         {
+            if (e.Phase == "Rally" && e.Place == "Patriarch's Valley")
+                return "\"" + e.Raw + "\"\n" + DreamWeaveEventParser.TulmadaDirections + " " +
+                    "Tulmada's borrowing cult rituals. What could possibly go wrong?";
             string site = e.Place + " (" + e.Coordinates + ")";
             if (e.Phase == "Warning") return "[DW Event] " + site + ": starts in roughly " + e.Countdown + ".";
             if (e.Phase == "Started") return "[DW Event] ACTIVE: " + e.Objective + " at " + site + ". " + e.Factions + " pour in!";

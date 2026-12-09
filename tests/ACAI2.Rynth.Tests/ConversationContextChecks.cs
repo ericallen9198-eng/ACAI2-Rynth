@@ -37,12 +37,19 @@ internal static class ConversationContextChecks
             await service.AskAsync(Ask("Tell","Visitor","private-visitor","A private note about my hunt, PRIVATE_VISITOR_CONTEXT."));
             var notice=Chat("Allegiance",Absorb);notice.Speaker=AvatarAbsorptionParser.Speaker;notice.ObservationKind=AvatarAbsorptionParser.Kind;
             notice.ObservationId=Guid.NewGuid().ToString("N");notice.ObservedUtc=DateTime.UtcNow;
+            var rally=DreamWeaveEventParser.Parse(DreamWeaveEventParser.TulmadaRally,DateTime.UtcNow)!;
+            rally.EventId=Guid.NewGuid().ToString("N");rally.InstanceId="context-test";rally.Character="Keyfer Sutherland";
+            rally.TravelDirections="UNTRUSTED_ROUTE";
+            int eventCalls=model.Calls;service.ObserveWorldEvent(rally);
+            check(model.Calls==eventCalls,"Tulmada Bridge observation records evidence without calling AI");
             int calls=model.Calls;service.Observe(notice);service.Observe(notice);
             check(model.Calls==calls,"native receipt deduplication performs no AI calls");
             await service.AskAsync(Ask("Tell","Toe","owner-tell"));
             var context=Context(model.Body);string body=context.GetRawText();
             check(body.Contains("OBSERVED_ALLEGIANCE_REPORT")&&body.Contains("OBSERVED_GENERAL_REPORT")&&!body.Contains("OTHER_SESSION_REPORT")&&!model.Body.Contains("PRIVATE_VISITOR_CONTEXT"),
                 "owner tell sees recent public observations from its own session without another player's private history");
+            check(body.Contains("Captain Tulmada")&&body.Contains("Eastham")&&!body.Contains("UNTRUSTED_ROUTE"),
+                "Bridge reparses the native rally and supplies verified configured directions rather than caller-supplied route text");
             var absorption=context.GetProperty("avatarAbsorptions");
             check(absorption.GetProperty("observedCount").GetInt32()==1&&absorption.GetProperty("records")[0].GetProperty("AddedXp").GetInt64()==0&&
                 !absorption.GetProperty("completeHistory").GetBoolean(),"zero-XP server evidence is counted once and explicitly labeled incomplete history");

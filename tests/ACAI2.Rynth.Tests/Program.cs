@@ -192,6 +192,7 @@ if(Directory.Exists(sourceRoot)) {
 }
 await IsolatedBridgeChecks.Run(Check);
 await KeyferChecks.Run(Check);
+await TulmadaEventChecks.Run(Check);
 InsultChecks.Run(Check);
 OwnLootChecks.Run(Check);
 await BridgeLootChecks.Run(Check);
