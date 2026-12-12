@@ -151,6 +151,21 @@ var withdrawalTimeout=NoteMachine(true);withdrawalTimeout.Step(NoteWorld(1),0);w
 var withdrawalRestart=new PrepMachine();withdrawalRestart.Restore(new(){State="Awaiting bank withdrawal",WithdrawalCount=1,WithdrawalCurrency=12345});Check(!withdrawalRestart.Running&&withdrawalRestart.Data.State=="Needs review","restart never repeats an interrupted withdrawal");
 var failedBank=NoteMachine(true);failedBank.Step(NoteWorld(1),0);failedBank.Observe("[BANK] Insufficient funds.");Check(!failedBank.Running&&failedBank.Data.Notice.Contains("Bank withdrawal refused"),"insufficient bank funds stop the batch with the bank's reason");
 
+var voucher=new PrepItem(888,"Promissory Note",2,"",true,67890);
+PrepWorld PromissoryWorld(int count)=>World(blank,scarab,herb,powder,voucher with{Count=count}) with
+    {LureVendor=23,OpenVendor=23,Stock=[new(99,PrepPlan.ShrineLure,100,5,67890,"Promissory Notes")]};
+var promissory=new PrepMachine();
+promissory.Start(new(){BuyMissing=true,AutoWithdrawNotes=true,AddShrineLure=true,Reagent="",TaperCount=0},
+    PromissoryWorld(2),"DreamWeave","Toe",now,0);
+Check(promissory.Step(PromissoryWorld(2),0) is{Kind:"Withdraw promissory notes",Amount:3},"Teodric uses the promissory withdrawal for the exact shortage");
+promissory.Observe("[BANK] Withdrew 3 trade note(s) worth 750,000 pyreals.");
+promissory.Observe("[BANK] Withdrew 2 promissory notes.");
+Check(promissory.Step(PromissoryWorld(5),1)==null&&promissory.Data.State=="Awaiting bank withdrawal","wrong currency or amount cannot acknowledge the withdrawal");
+promissory.Observe("[BANK] Withdrew 3 promissory notes. Balance: 1,200.");
+Check(promissory.Step(PromissoryWorld(2),2)==null&&promissory.Data.State=="Awaiting bank withdrawal","bank acknowledgment still requires the quoted currency in inventory");
+promissory.Step(PromissoryWorld(5),3);
+Check(promissory.Step(PromissoryWorld(5),4) is{Kind:"Buy",Target:23,Amount:1},"confirmed Promissory Notes fund the original Teodric quote");
+
 var tenWorld=World(scarab with{Count=20},herb with{Count=20},powder with{Count=20},note with{Count=3}) with{OpenVendor=21,Stock=[new(999,"Raw Fragment (Level 325)",100,2,12345,"Trade Notes (250,000)")]};
 var tenBatch=new PrepMachine();tenBatch.Start(new(){Target=10,BuyMissing=true,AutoWithdrawNotes=true,Reagent="",TaperCount=0},tenWorld,"DreamWeave","Toe",now,0);
 Check(tenBatch.Step(tenWorld,0) is{Kind:"Withdraw notes",Amount:17},"ten gems at two notes each with three carried notes withdraw exactly seventeen once");

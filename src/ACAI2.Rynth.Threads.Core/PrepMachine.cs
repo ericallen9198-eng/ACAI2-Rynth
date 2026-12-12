@@ -61,6 +61,7 @@ public sealed class PrepCheckpoint
     public int Dose {get;set;}
     public uint Fragment {get;set;}
     public int WithdrawalCount {get;set;}
+    public bool WithdrawPromissoryNotes {get;set;}
     public uint WithdrawalCurrency {get;set;}
     public int ReservedSpend {get;set;}
     public Dictionary<uint,int> ReservedCurrency {get;set;}=[];
@@ -110,9 +111,17 @@ public sealed class PrepMachine
         if(Data.State=="Awaiting press"&&line=="Pressed. It holds.")pressAck=true;
         if(Data.State=="Awaiting bank withdrawal"&&line.StartsWith("[BANK]",StringComparison.Ordinal))
         {
-            var match=Regex.Match(line,@"^\[BANK\] Withdrew (?<n>\d+) trade note\(s\) worth (?<p>[\d,]+) pyreals\.(?:\s*Balance: [\d,]+\.?)?\s*$");
-            if(match.Success&&int.TryParse(match.Groups["n"].Value,out int n)&&n==Data.WithdrawalCount&&long.TryParse(match.Groups["p"].Value.Replace(",",""),out long value)&&value==(long)n*250000)bankAck=true;
-            else if(Regex.IsMatch(line,@"(?i)insufficient|not enough|cannot|failed|unable"))Refused("Bank withdrawal refused: "+line);
+            if(Data.WithdrawPromissoryNotes)
+            {
+                var match=Regex.Match(line,@"^\[BANK\]\s+(?:You )?Withdrew (?<n>[\d,]+) promissory note(?:s|\(s\))?\.?\s*(?:Balance: [\d,]+\.?)?\s*$",RegexOptions.IgnoreCase);
+                if(match.Success&&int.TryParse(match.Groups["n"].Value.Replace(",",""),out int amount)&&amount==Data.WithdrawalCount)bankAck=true;
+            }
+            else
+            {
+                var match=Regex.Match(line,@"^\[BANK\] Withdrew (?<n>\d+) trade note\(s\) worth (?<p>[\d,]+) pyreals\.(?:\s*Balance: [\d,]+\.?)?\s*$");
+                if(match.Success&&int.TryParse(match.Groups["n"].Value,out int n)&&n==Data.WithdrawalCount&&long.TryParse(match.Groups["p"].Value.Replace(",",""),out long value)&&value==(long)n*250000)bankAck=true;
+            }
+            if(!bankAck&&Regex.IsMatch(line,@"(?i)insufficient|not enough|cannot|failed|unable"))Refused("Bank withdrawal refused: "+line);
         }
     }
     public void Refused(string message){if(Running){Data.State="Needs review";Data.Notice=message+"; no automatic retry of a possibly issued action.";}}
@@ -126,7 +135,7 @@ public sealed class PrepMachine
         if(Data.State=="Awaiting bank withdrawal")
         {
             int notes=w.Inventory.Where(i=>i.Wcid==Data.WithdrawalCurrency).Sum(i=>i.Count);
-            if(bankAck&&notes>=notesBefore+Data.WithdrawalCount){Data.WithdrawalCount=0;Data.WithdrawalCurrency=0;Advance("Supply check",now,1);}
+            if(bankAck&&notes>=notesBefore+Data.WithdrawalCount){Data.WithdrawalCount=0;Data.WithdrawalCurrency=0;Data.WithdrawPromissoryNotes=false;Advance("Supply check",now,1);}
             return null;
         }
         if(Data.State=="Awaiting purchase")
@@ -210,10 +219,12 @@ public sealed class PrepMachine
                     {
                         int shortage=checked((int)(cost-have));
                         if(!Data.Plan.AutoWithdrawNotes){Refused("Currency shortage: need "+cost+", have "+have+" "+stock.CurrencyName+". Enable Auto-withdraw notes or withdraw manually.");return null;}
-                        if(stock.CurrencyName is not ("Trade Notes (250,000)" or "Trade Note (250,000)")){Refused("Auto-withdraw supports only the confirmed 250,000-pyreal trade-note currency.");return null;}
+                        bool promissory=stock.CurrencyName is "Promissory Note" or "Promissory Notes";
+                        if(!promissory&&stock.CurrencyName is not ("Trade Notes (250,000)" or "Trade Note (250,000)")){Refused("Auto-withdraw does not support the quoted currency "+stock.CurrencyName+" for "+missing.Key);return null;}
                         notesBefore=have;bankAck=false;Data.WithdrawalCount=shortage;Data.WithdrawalCurrency=stock.CurrencyId;
-                        Advance("Awaiting bank withdrawal",now);Data.Notice="Withdrawing exactly "+shortage+" missing trade note(s); waiting for bank and inventory confirmation.";
-                        return new("Withdraw notes",Amount:shortage);
+                        Data.WithdrawPromissoryNotes=promissory;
+                        Advance("Awaiting bank withdrawal",now);Data.Notice="Withdrawing exactly "+shortage+" missing "+stock.CurrencyName+" for "+missing.Key+"; waiting for bank and inventory confirmation.";
+                        return new(promissory?"Withdraw promissory notes":"Withdraw notes",Amount:shortage);
                     }
                 }
                 if(stock.CurrencyId==0)Data.ReservedSpend+=(int)cost;else Data.ReservedCurrency[stock.CurrencyId]=spent+(int)cost;buyName=missing.Key;beforeCount=Count(w,buyName);DataAmount=amount;Advance("Awaiting purchase",now);

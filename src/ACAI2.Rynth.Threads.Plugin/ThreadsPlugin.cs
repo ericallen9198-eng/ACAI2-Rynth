@@ -8,7 +8,7 @@ namespace ACAI2.Rynth.Threads.Plugin;
 
 public sealed class ThreadsPlugin : RynthPluginBase
 {
-    public const string Version="0.1.8";
+    public const string Version="0.1.9";
     internal static readonly ToolbarWindow Toolbar=new("threads","Threads","\uE6A2",460,500);
     private readonly ToolbarVisibility toolbar=new(Toolbar);
     public override uint MinimumApiVersion=>92;
@@ -38,7 +38,7 @@ public sealed class ThreadsPlugin : RynthPluginBase
     private StationPosition? batchOrigin;
     private string Root=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ACAI2-Threads");
     private static double Now=>System.Diagnostics.Stopwatch.GetTimestamp()/(double)System.Diagnostics.Stopwatch.Frequency;
-    public override int Initialize(){Host.Log("[ACAI2 Threads] v0.1.8. /acai2threads opens the standalone panel. Gem preparation starts only from the panel.");return 0;}
+    public override int Initialize(){Host.Log("[ACAI2 Threads] v0.1.9. /acai2threads opens the standalone panel. Gem preparation starts only from the panel.");return 0;}
     public override void OnLoginComplete(){waiting=false;Interlocked.Exchange(ref lifecycle,1);}
     public override void OnLogout(){waiting=true;journal?.Dispose();Interlocked.Exchange(ref lifecycle,1);}
     public override void OnChatWindowText(string? text,int type,ref int eat)
@@ -275,7 +275,7 @@ public sealed class ThreadsPlugin : RynthPluginBase
         {prep.Refused("Journal could not retain the bound recipe; no press issued");SavePrep();return;}
         bool ok=a.Kind switch {
             "Identify"=>Host.RequestId(a.Source),
-            "Withdraw notes"=>a.Amount>0&&prep.Data.Plan.AutoWithdrawNotes&&Host.HasInvokeChatParser&&Host.InvokeChatParser("/b w n "+a.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+            "Withdraw notes" or "Withdraw promissory notes"=>a.Amount>0&&prep.Data.Plan.AutoWithdrawNotes&&Host.HasInvokeChatParser&&Host.InvokeChatParser((a.Kind=="Withdraw promissory notes"?"/b w pn ":"/b w n ")+a.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture)),
             "Open vendor"=>Host.UseObject(a.Source),
             "Buy"=>(pendingPurchase=Host.VendorBuy(a.Target,[new VendorTradeEntryNative(a.Source,a.Amount)]))!=0,
             "Dose" or "Load lure"=>Host.UseObjectOn(a.Source,a.Target),
