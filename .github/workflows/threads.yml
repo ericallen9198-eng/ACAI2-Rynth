@@ -3,6 +3,11 @@ on:
   push:
     paths: ['src/ACAI2.Rynth.Threads.*/**', 'tests/ACAI2.Rynth.Threads.Tests/**', 'scripts/*Threads*', 'scripts/test-threads.sh', 'docs/THREADS-SETUP.md', '.github/workflows/threads.yml']
   workflow_dispatch:
+    inputs:
+      publish_beta:
+        description: Publish the checked Windows package as a prerelease
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -10,6 +15,8 @@ jobs:
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest]
+    permissions:
+      contents: write
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -40,3 +47,17 @@ jobs:
         with:
           name: ACAI2-Threads-Windows
           path: artifacts/threads-managed/
+      - name: Publish Windows beta
+        if: runner.os == 'Windows' && inputs.publish_beta
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $dll = (Resolve-Path artifacts/threads-managed/ACAI2.Rynth.Threads.Plugin.dll).Path
+          $version = [Reflection.AssemblyName]::GetAssemblyName($dll).Version.ToString(3)
+          $zip = "ACAI2-Threads-v$version-Windows.zip"
+          Compress-Archive -Path artifacts/threads-managed/* -DestinationPath $zip
+          $hash = (Get-FileHash $zip).Hash.ToLowerInvariant()
+          "$hash  $zip" | Set-Content "$zip.sha256" -Encoding ascii
+          gh release create "threads-v$version" $zip "$zip.sha256" --target "$env:GITHUB_SHA" --prerelease --latest=false --title "Threads v$version beta" --notes-file docs/THREADS-SETUP.md
+          if ($LASTEXITCODE) { throw 'Threads beta publication failed' }
