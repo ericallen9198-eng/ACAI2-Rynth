@@ -44,7 +44,15 @@ internal static class BridgeLootChecks
                 Speaker="Toe", SpeakerId="punctuation", Channel="Tell", Question="What is your favorite weapon lately?", LootObservation=ledger.Snapshot(DateTime.UtcNow) });
             check(punctuation.Ok && punctuation.Answer == "I like the Yari's reach and \"quick\" feel...",
                 "real Bridge reply converts provider smart punctuation before returning game chat text");
-            foreach(var channel in new[]{"General","Allegiance","Tell"})
+            using var guildService=new KeyferService(new(),registry,http,new NoWiki());
+            fake.Reply="PRIVATE_REPLY_MARKER";
+            await guildService.AskAsync(new(){InstanceId="loot-test",Server="DreamWeave",Character="Keyfer Sutherland",Speaker="Guild Friend",SpeakerId="guild-friend",Channel="Tell",Question="PRIVATE_GUILD_NOTE"});
+            fake.Reply="A long friendly guild answer. "+new string('x',260);
+            var guild=await guildService.AskAsync(new(){InstanceId="loot-test",Server="DreamWeave",Character="Keyfer Sutherland",Speaker="Guild Friend",SpeakerId="guild-friend",Channel="Allegiance",Question="Keyfer how are things?"});
+            check(guild.Ok&&guild.Answer.Length>200&&guild.ReplyChannel!="Tell"&&string.IsNullOrEmpty(guild.GeneralNotice),"long non-owner allegiance answer stays public rather than automatically sending a tell");
+            check(!fake.Body.Contains("PRIVATE_GUILD_NOTE")&&!fake.Body.Contains("PRIVATE_REPLY_MARKER"),"keeping the guild response public never loads private Tell history");
+            check(fake.Body.Contains("friendly allegiance guild chat")&&fake.Body.Contains("fictional joke"),"allegiance prompt welcomes in-game jokes without treating them as a medical consultation");
+            foreach(var channel in new[]{"General"})
             {
                 int calls=fake.Calls;
                 var insult=await service.AskAsync(new(){InstanceId="loot-test",Server="DreamWeave",Character="Keyfer Sutherland",Speaker="Baiter"+channel,SpeakerId="baiter-"+channel,Channel=channel,Question="Keyfer, you are an idiot"});

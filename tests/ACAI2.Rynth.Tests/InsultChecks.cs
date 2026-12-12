@@ -17,7 +17,7 @@ internal static class InsultChecks
         {
             var policy=new PublicChatPolicy(root);
             KeyferAsk Ask(string player,string channel,string text)=>new(){Server="DreamWeave",Character="Keyfer Sutherland",Speaker=player,SpeakerId=player.ToLowerInvariant(),Channel=channel,Question=text};
-            foreach(var channel in new[]{"General","Allegiance","Tell","Discord"})
+            foreach(var channel in new[]{"General","Discord"})
             {
                 var ask=Ask("Baiter"+channel,channel,"Keyfer, you are stupid");
                 var result=policy.Gauge(ask,now);
@@ -26,6 +26,14 @@ internal static class InsultChecks
                 check(!repeat.Threshold&&repeat.Until==result.Until&&repeat.TellNotice==(channel=="Tell"),"Bridge repeat insult neither extends timeout nor repeats public notice");
                 check(new PublicChatPolicy(root).IsTimedOut(ask,now.AddHours(23)),"Bridge restores persisted insult timeout");
             }
+            foreach(var channel in new[]{"Allegiance","Tell"})
+            {
+                var ask=Ask("BaiterGeneral",channel,"Keyfer, you are stupid");
+                check(!policy.Gauge(ask,now.AddMinutes(1)).Blocked&&!policy.IsTimedOut(ask,now.AddMinutes(1)),"General penalties do not apply in "+channel);
+            }
+            var guildFollowup=Ask("Guild Friend","Allegiance","Keyfer continue");
+            check(!policy.Handoff(guildFollowup,now).Tell&&!policy.StartHandoff(guildFollowup,now),"guild continuations and long-answer handoffs cannot start private tells");
+            for(int i=0;i<5;i++)check(!policy.Gauge(Ask("Guild Teaser","Allegiance","Keyfer you are stupid"),now.AddSeconds(i)).Blocked,"guild teasing never accumulates timeout strikes");
             foreach(var owner in new[]{"Toe","Samm"})
                 check(!policy.Gauge(Ask(owner,"General","Keyfer, please respond from now on when I refer to you as Queefer."),now).Blocked,"new insult rule exempts "+owner);
             check(Directory.GetFiles(root).All(f=>!File.ReadAllText(f).Contains("you are stupid")),"new Bridge insult records store deadlines without raw offending chat");

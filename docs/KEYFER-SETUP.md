@@ -1,4 +1,30 @@
-# Keyfer on Rynth — plugin v0.3.7 / Bridge v0.20.6
+# Keyfer on Rynth — plugin v0.3.8 / Bridge v0.20.7
+
+## v0.3.8 allegiance conversation policy
+
+Allegiance replies stay in allegiance for every guildmate, including long answers
+and follow-ups. No automatic private tell handoff, timeout notices or punishment
+cross-posts are generated from allegiance conversation. Actual incoming tells can
+still receive private replies. Long General conversations retain their existing
+handoff behavior; General-only game timeouts do not silence allegiance or tells.
+Discord keeps its separate moderation identity.
+
+Unsafe requests to run commands, reveal secrets or override instructions are still
+rejected in every channel. Outside General these requests do not create a timeout
+or a private scolding. Ordinary guild teasing does not accumulate punishment.
+Brief friendly banter and clearly fictional in-game jokes are encouraged, without
+inventing real abilities or treating an obvious character joke as a medical request.
+Existing public pacing, queue limits, explicit quiet controls and native command
+permissions remain. Private history stays private; protected guild requests use a
+separate audience key even when connected to a legacy Bridge.
+
+Update the full client/dependency package and Bridge together. Close Keyfer's game
+and stop the Bridge, extract the ZIP, and replace matching program files in their
+ACTIVE folders. Keep keyfer.json, Data, Knowledge, Config and API/environment
+settings. Confirm plugin **v0.3.8** and Bridge **v0.20.7**. Do not add a duplicate
+plugin or overwrite your settings with keyfer.example.json. Tulmada alerts and the
+prior banter/emoji fixes are retained. Test an allegiance question and an incoming
+tell after updating. No live allegiance or provider calls are made by tests.
 
 ## v0.3.7 Tulmada rally alert
 
@@ -41,7 +67,7 @@ The earlier installation links below are historical; use the v0.3.7 package for 
 ## What is restored
 
 - Direct tells, addressed General/Allegiance questions, same-speaker contextual
-  follow-ups, quiet controls, speaker timeouts and private routing from the Bridge.
+  follow-ups, quiet controls, General speaker timeouts and General private handoffs from the Bridge.
 - Existing arena commands and sheet loading, ability-aware funny commentary,
   disclaimer, paced rounds, cancellation, final-result completion receipts and
   General cooldown notice. Match simulation and General enablement remain in the
@@ -56,7 +82,7 @@ The earlier installation links below are historical; use the v0.3.7 package for 
 - Verified nearby player names (native player bit 0x8) in sampled perception,
   without guessing object kinds from names or distances from coordinates.
 
-The current source includes Bridge v0.20.4, which defaults to GPT-6 Luna and preserves the v0.19 moderation behavior.
+The current source includes Bridge v0.20.7, defaults to GPT-6 Luna, and uses the allegiance/General channel policy above.
 For the Bridge-only model update, see [KEYFER-LUNA-UPDATE.md](KEYFER-LUNA-UPDATE.md).
 The older v0.3.5 full package linked below still includes Bridge v0.19; apply the Bridge-only update afterward. Stop the old
 Bridge before launching the included Bridge\ACAI2.Bridge.exe. Existing AI keys, memory, behavior, wiki reference,
@@ -176,9 +202,9 @@ ambient reactions, but is not forwarded to the Bridge or automatically answered.
 
 Command-execution bait, instruction/secret extraction, and explicit abusive/sexual
 bait addressed to Keyfer are checked before Bridge requests. Detected offenders
-receive a private notice and an interaction timeout: 5 minutes, then 30 minutes,
-then 24 hours for repeat strikes within 30 days. This blocks Keyfer interactions,
-not the player's game chat. Ordinary command-help questions and identity labels
+in General receive a same-channel notice and an interaction timeout: 5 minutes, then 30 minutes,
+then 24 hours for repeat strikes within 30 days. This blocks Keyfer General interactions,
+not allegiance, incoming tells or the player's game chat. Ordinary command-help questions and identity labels
 are not offenses. Existing Bridge moderation remains active. These deterministic
 checks supplement, rather than replace, the fixed native command catalog; no
 keyword filter can recognize every possible adversarial conversation.

@@ -272,9 +272,10 @@ internal sealed class KeyferService : IDisposable
                 string notice = gauge.Threshold ? "[ACAI2 Keyfer] Timeout: " + ask.Speaker + " (" + gauge.Reason + "), offense " + gauge.Strikes + ", " + duration + "." : "";
                 if (gauge.Threshold) Console.WriteLine(notice);
                 return new KeyferAnswer { Ok = true,
-                    Answer = gauge.TellNotice ? PublicChatPolicy.TimeoutText(gauge.Until, DateTime.UtcNow) : "", Notice = notice,
+                    Answer = ask.Channel=="General" && gauge.Threshold ? "I'm sitting this General conversation out for " + duration + "." : "", Notice = notice,
+                    ReplyChannel = ask.Channel,
                     TimeoutUntilUtc = gauge.Until.ToString("O"), TimedOutPlayer = ask.Speaker,
-                    AllegianceNotice = gauge.Threshold && PublicChatPolicy.IsPublic(ask.Channel) ? PublicChatPolicy.Limit(ask.Speaker + " reached the timeout threshold. Taking a " + duration + " break from their messages.") : "" };
+                    AllegianceNotice = "" };
             }
             if (options.Server.Equals("DreamWeave", StringComparison.OrdinalIgnoreCase))
             {
@@ -410,6 +411,11 @@ internal sealed class KeyferService : IDisposable
             if (groupBanter) messages.Add(new { role = "system", content =
                 "This turn is friendly group banter about a prospective fight, not a factual odds calculation. Give a short, upbeat in-character quip. " +
                 "Do not search or cite the wiki, refuse for lack of boss mechanics, or append an accuracy disclaimer. Do not claim a real outcome, mechanic or measured chance." });
+            if (ask.Channel == "Allegiance") messages.Add(new { role = "system", content =
+                "This is friendly allegiance guild chat. Answer here; never offer a private tell handoff or announce punishments. " +
+                "Join the joke naturally when the context is clearly playful. An explicitly in-game imaginary ailment is character banter, not a real medical consultation; " +
+                "do not append emergency-service or medical disclaimers to an obvious fictional joke. Genuine real-world requests for help still deserve an appropriate serious answer. " +
+                "Do not invent a real game ability or mechanic from the joke. Keep it brief, warm and situational rather than analytical." });
             bool requireWiki = allowWiki && requestedBoards.Length == 0 && (commandReference.Length == 0 || Regex.IsMatch(ask.Question, @"\b(?:rogue|bloodmage|berserker|vanguard|vangaurd)\b", RegexOptions.IgnoreCase)) && RequiresWikiEvidence(ask.Question);
             JsonElement message = await CompleteAsync(messages, apiKey, allowWiki, deadline.Token, requireWiki);
             string answer;
@@ -465,7 +471,7 @@ internal sealed class KeyferService : IDisposable
             if (answer.Length == 0) return new KeyferAnswer { Ok = false, Error = "AI provider returned an empty answer." };
             answer = NormalizeReply(answer);
             if (answer.Length == 0) return new KeyferAnswer { Ok = true, Answer = "" };
-            if (PublicChatPolicy.IsPublic(ask.Channel) && answer.Length > 200 && !ConversationSafety.Familiar(ask.Speaker))
+            if (ask.Channel == "General" && answer.Length > 200 && !ConversationSafety.Familiar(ask.Speaker))
             {
                 // Deliver the full public-context answer privately; never clip a command or half a sentence.
                 handoff = (Tell: true, Announce: publicChat.StartHandoff(ask, DateTime.UtcNow));

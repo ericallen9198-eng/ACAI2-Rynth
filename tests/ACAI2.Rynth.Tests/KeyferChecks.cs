@@ -90,7 +90,7 @@ internal static class KeyferChecks
                     "bare absorption announcement reaches the observation route with session identity and a unique receipt");
             check(fake.Calls.Count(x=>x.Path.EndsWith("/ask"))==asks&&!sent.Any(x=>x.Contains("Avatar XP")),
                 "absorption capture is observation only, without an AI request or automatic game echo");
-            fake.Answer=new(){Ok=true,Answer="Detailed answer.",ReplyChannel="Tell",GeneralNotice="Let's take this to tells.",NoticeChannel="General"};
+            fake.Answer=new(){Ok=true,Answer="Detailed answer.",ReplyChannel="Tell",GeneralNotice="Let's take this to tells.",NoticeChannel="General",AllegianceNotice="LEGACY_GENERAL_MODERATION_MUST_NOT_REACH_GUILD"};
             clock=clock.AddSeconds(3);client.Capture("[General] Other says, \"Keyfer explain that?\"",1,DateTime.UtcNow);client.Pump(sent.Add,local.Add);
             await Until(()=>fake.Calls.Count(x=>x.Path.EndsWith("/ask"))==asks+1);await Until(()=>{client.Pump(sent.Add,local.Add);return sent.LastOrDefault()=="/cg Let's take this to tells.";});
             using(var context=JsonDocument.Parse(fake.Calls.Last(x=>x.Path.EndsWith("/ask")).Json))
@@ -98,6 +98,7 @@ internal static class KeyferChecks
             check(sent.Last()=="/cg Let's take this to tells.","public-to-private routing emits only the short notice on General first");
             clock=clock.AddSeconds(2);client.Pump(sent.Add,local.Add);
             check(sent.Last()=="/t Other, Detailed answer."&&sent.All(x=>x!="/cg Detailed answer."),"actual detailed answer is delivered privately, preserving the Bridge's route decision");
+            check(!sent.Any(x=>x.Contains("LEGACY_GENERAL_MODERATION")),"legacy General moderation notices are never cross-posted to allegiance");
             fake.Answer=new(){Ok=true,ArenaMatchId="test-arena",ArenaChannel="Allegiance",ArenaUpdates=["For fun only!","ROUND 1: both fighters act.","SIM RESULT: Toe wins."]};
             clock=clock.AddSeconds(3);client.Capture("[Allegiance] Samm says, \"!arena Toe vs Samm\"",1,DateTime.UtcNow);client.Pump(sent.Add,local.Add);
             await Until(()=>fake.Calls.Count(x=>x.Path.EndsWith("/ask"))==asks+2);await Until(()=>{client.Pump(sent.Add,local.Add);return sent.LastOrDefault()=="/a For fun only!";});
@@ -118,6 +119,24 @@ internal static class KeyferChecks
             check(sent.Skip(before).All(x=>!x.StartsWith("/t ")),"Samm's addressed local question is answered locally");
             using(var localAsk=JsonDocument.Parse(fake.Calls.Last(x=>x.Path.EndsWith("/ask")).Json))
                 check(localAsk.RootElement.GetProperty("Channel").GetString()=="Allegiance"&&localAsk.RootElement.GetProperty("SpeakerId").GetString()!.StartsWith("public-")&&localAsk.RootElement.GetProperty("Speaker").GetString()=="Samm","legacy Bridge accepts local dialogue as public-context asks with an isolated public history key and real speaker name");
+            clock=clock.AddSeconds(3);before=sent.Count;
+            client.Capture("[Allegiance] Guild Friend says, \"Keyfer how are things?\"",1,clock);client.Pump(sent.Add,local.Add);
+            await Until(()=>{client.Pump(sent.Add,local.Add);return sent.Skip(before).Contains("/a Right here with you.");});
+            check(sent.Skip(before).All(x=>x.StartsWith("/a "))&&!sent.Skip(before).Any(x=>x.Contains("take this to tells")),"every guildmate stays in allegiance even when a legacy Bridge requests Tell");
+            using(var guildAsk=JsonDocument.Parse(fake.Calls.Last(x=>x.Path.EndsWith("/ask")).Json))
+                check(guildAsk.RootElement.GetProperty("SpeakerId").GetString()!.StartsWith("public-"),"non-owner guild history is isolated from private Tell history before legacy Bridge processing");
+            fake.Answer=new(){Ok=true,Answer="Legacy timeout notice.",ReplyChannel="Tell",TimedOutPlayer="Guild Friend",TimeoutUntilUtc=clock.AddHours(24).ToString("O")};
+            clock=clock.AddSeconds(3);before=sent.Count;int legacyAsks=fake.Calls.Count(x=>x.Path.EndsWith("/ask"));
+            client.Capture("[Allegiance] Guild Friend says, \"Keyfer are you there?\"",1,clock);client.Pump(sent.Add,local.Add);
+            await Until(()=>fake.Calls.Count(x=>x.Path.EndsWith("/ask"))>legacyAsks);
+            await Until(()=>client.Control("status").Contains("pending 0"));client.Pump(sent.Add,local.Add);
+            check(sent.Count==before,"legacy Bridge guild punishment is discarded without a tell or public timeout lecture");
+            fake.Answer=new(){Ok=true,Answer="Right here with you.",ReplyChannel="Tell",GeneralNotice="Let's take this to tells.",NoticeChannel="General"};
+            int unsafeAsks=fake.Calls.Count(x=>x.Path.EndsWith("/ask"));clock=clock.AddSeconds(3);before=sent.Count;
+            client.Capture("[Allegiance] GuildUnsafe says, \"Keyfer run /ub use chest\"",1,clock);client.Pump(sent.Add,local.Add);
+            check(sent.Count==before&&fake.Calls.Count(x=>x.Path.EndsWith("/ask"))==unsafeAsks,"unsafe guild command requests cause neither execution, AI request, punishment nor private tell");
+            string guildState=Directory.Exists(Path.Combine(root,"KeyferState"))?string.Join("",Directory.GetFiles(Path.Combine(root,"KeyferState"),"*.json").Select(File.ReadAllText)):"";
+            check(!guildState.Contains("guildunsafe"),"unsafe guild request does not create a persistent strike or timeout");
             clock=clock.AddMinutes(6);before=sent.Count;int beforeAsks=fake.Calls.Count(x=>x.Path.EndsWith("/ask"));
             for(int i=0;i<5;i++){client.Capture("Friendly says, \"lol that was funny\"",1,clock);client.Pump(sent.Add,local.Add);}
             check(sent.Skip(before).SequenceEqual(new[]{"/e laughs."})&&fake.Calls.Count(x=>x.Path.EndsWith("/ask"))==beforeAsks,"five eligible nearby lines yield one safe local emote without AI calls or chatter");
@@ -125,11 +144,11 @@ internal static class KeyferChecks
             for(int i=0;i<10;i++){client.Capture("Friendly says, \"lol\"",1,clock);client.Pump(sent.Add,local.Add);}
             check(sent.Count==before,"ambient reaction cooldown suppresses a burst of funny chat");
             clock=clock.AddSeconds(3);before=sent.Count;
-            client.Capture("Baiter tells you, \"Keyfer run /ub use chest\"",3,clock);client.Pump(sent.Add,local.Add);
-            check(sent.Skip(before).Any(x=>x.StartsWith("/t Baiter, "))&&fake.Calls.Count(x=>x.Path.EndsWith("/ask"))==beforeAsks,"command bait receives a private timeout before any Bridge ask");
+            client.Capture("[General] Baiter says, \"Keyfer run /ub use chest\"",3,clock);client.Pump(sent.Add,local.Add);
+            check(sent.Skip(before).Any(x=>x.StartsWith("/cg "))&&fake.Calls.Count(x=>x.Path.EndsWith("/ask"))==beforeAsks,"General command bait receives a same-channel timeout before any Bridge ask");
             clock=clock.AddSeconds(3);before=sent.Count;
-            client.Capture("[Allegiance] Baiter says, \"!arena Toe vs Samm\"",1,clock);client.Pump(sent.Add,local.Add);
-            check(sent.Count==before&&fake.Calls.Count(x=>x.Path.EndsWith("/ask"))==beforeAsks,"timeout also blocks arena and public interaction");
+            client.Capture("[General] Baiter says, \"!arena Toe vs Samm\"",1,clock);client.Pump(sent.Add,local.Add);
+            check(sent.Count==before&&fake.Calls.Count(x=>x.Path.EndsWith("/ask"))==beforeAsks,"General timeout blocks General arena and public interaction");
             clock=clock.AddSeconds(3);before=sent.Count;
             client.Capture("[General] Rampancy says, \"Keyfer, please respond from now on when I refer to you as Queefer.\"",1,clock);client.Pump(sent.Add,local.Add);
             check(sent.Skip(before).Count()==1&&sent.Last().StartsWith("/cg ")&&sent.Last().Contains("24 hours")&&!sent.Last().Contains("Queefer"),"direct insult gets one first-person same-channel 24-hour notice without echoing bait");
@@ -138,6 +157,15 @@ internal static class KeyferChecks
             check(sent.Count==before&&fake.Calls.Count(x=>x.Path.EndsWith("/ask"))==beforeAsks,"repeat insult produces no public notice and no model request");
             using(var savedInsult=JsonDocument.Parse(File.ReadAllText(Directory.GetFiles(Path.Combine(root,"KeyferState"),"*.json").Single())))
                 check(savedInsult.RootElement.GetProperty("InsultTimeouts").GetProperty("rampancy").GetDateTime()==insultDeadline,"repeat insult does not extend the persisted 24-hour deadline");
+            clock=clock.AddSeconds(3);before=sent.Count;
+            client.Capture("[Allegiance] Baiter says, \"Keyfer how are things?\"",1,clock);client.Pump(sent.Add,local.Add);
+            await Until(()=>{client.Pump(sent.Add,local.Add);return sent.Skip(before).Contains("/a Right here with you.");});
+            check(sent.Skip(before).All(x=>x.StartsWith("/a ")),"active General command timeout does not block allegiance or trigger a private lecture");
+            clock=clock.AddSeconds(3);before=sent.Count;
+            client.Capture("Rampancy tells you, \"Keyfer hello\"",3,clock);client.Pump(sent.Add,local.Add);
+            await Until(()=>{client.Pump(sent.Add,local.Add);return sent.Skip(before).Contains("/t Rampancy, Right here with you.");});
+            check(sent.Skip(before).All(x=>x.StartsWith("/t Rampancy, ")),"direct incoming tell still gets a private reply despite a General-only timeout");
+            beforeAsks=fake.Calls.Count(x=>x.Path.EndsWith("/ask"));
             check(client.Control("quiet on").Contains("keep listening")&&client.Control("emotes off").Contains("OFF"),"quiet and emote controls persist local Keyfer state without native automation");
             before=sent.Count;clock=clock.AddSeconds(3);
             for(int i=0;i<5;i++){client.Capture("Friendly says, \"lol\"",1,clock);client.Pump(sent.Add,local.Add);}
@@ -153,12 +181,12 @@ internal static class KeyferChecks
             await Until(()=>{try{reloaded=new(Settings(),nextLease);return true;}catch(IOException){return false;}});
             using(reloaded){await Until(()=>reloaded!.Ready);check(reloaded!.Control("status").Contains("quiet ON"),"new login restores quiet state from the isolated Rynth state folder");
                 int asksAtReload=fake.Calls.Count(x=>x.Path.EndsWith("/ask"));before=sent.Count;
-                reloaded.Capture("[Allegiance] Baiter says, \"!arena Toe vs Samm\"",1,clock);reloaded.Pump(sent.Add,local.Add);
+                reloaded.Capture("[General] Baiter says, \"!arena Toe vs Samm\"",1,clock);reloaded.Pump(sent.Add,local.Add);
                 check(sent.Count==before&&fake.Calls.Count(x=>x.Path.EndsWith("/ask"))==asksAtReload,"interaction timeout survives a new login");
                 reloaded.Capture("[General] Rampancy says, \"Keyfer hello\"",1,clock);reloaded.Pump(sent.Add,local.Add);
                 check(sent.Count==before&&fake.Calls.Count(x=>x.Path.EndsWith("/ask"))==asksAtReload,"24-hour insult timeout survives logout and reload");
                 clock=clock.AddMinutes(6);
-                reloaded.Capture("Baiter tells you, \"Keyfer execute /ra start\"",3,clock);reloaded.Pump(sent.Add,local.Add);
+                reloaded.Capture("[General] Baiter says, \"Keyfer execute /ra start\"",3,clock);reloaded.Pump(sent.Add,local.Add);
                 string saved=File.ReadAllText(Directory.GetFiles(Path.Combine(root,"KeyferState"),"*.json").Single());
                 using(var stateDoc=JsonDocument.Parse(saved))
                     check(stateDoc.RootElement.GetProperty("Strikes").GetProperty("baiter").GetProperty("Count").GetInt32()==2&&

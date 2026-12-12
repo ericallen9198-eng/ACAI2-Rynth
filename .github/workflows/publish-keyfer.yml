@@ -8,7 +8,7 @@ on:
       version:
         description: Package version (e.g. 0.3.1)
         required: true
-        default: '0.3.7'
+        default: '0.3.8'
       commit_sha:
         description: Full tested source commit SHA
         required: true
@@ -63,7 +63,7 @@ jobs:
           cd "$RUNNER_TEMP"
           sha256sum "$zip_name" > "$zip_name.sha256"
           cat > release-notes.md <<NOTES
-          v0.3.7 recognizes the native Captain Tulmada rally. Keyfer quotes the announcement to allegiance, directs players to Eastham and the Patriarch's Valley portal in town, and adds a short fixed joke. Native-only matching and persistent 30-minute deduplication prevent quoted-player triggers and repeated alerts. Existing quiet/world-event settings remain respected. No AI request, movement or timer inference is added. Bridge v0.20.6 validates the new event and retains the v0.20.5 banter and game-safe emoji filtering. Update client dependencies and Bridge together.
+          v0.3.8 / Bridge v0.20.7 keeps every allegiance conversation in allegiance, including long replies and continuations. It removes unsolicited guild tells and allegiance timeout penalties. Incoming tells still get private replies. Game moderation and automatic handoffs stay in General, and General penalties do not silence guild conversation. Discord's separate policy is retained. Command/secret/identity protections, private-history isolation, explicit quiet and bounded queues remain. Guild banter and clearly fictional in-game jokes are encouraged. Tulmada alerts and prior emoji fixes are retained. Update client dependencies and Bridge together.
 
           Keyfer-only Windows package, built and tested from source commit $SOURCE_SHA. No live game/AI calls were used in testing; in-game verification remains.
 
@@ -71,7 +71,7 @@ jobs:
 
           v0.3.3 adds own chest-loot awareness, completed-cycle vs confirmed-Keep tracking, native chest-to-inventory source confirmation and a capped notable-find journal. Typed findings reach the conversation model. No AI call per pull. Salvage messages and rule previews are excluded.
 
-          Requires RynthCore CoreCLR managed x86 support, API 92+. Keep your existing keyfer.json, API keys, environment settings and Data folder. Stop your old Bridge and run the included Bridge/ACAI2.Bridge.exe (v0.20.6) in its place. Do not run both listeners. Combat is excluded. Close the game before replacing all package DLLs together; do not overwrite your existing keyfer.json with the example. See KEYFER-SETUP.md in the ZIP.
+          Requires RynthCore CoreCLR managed x86 support, API 92+. Keep your existing keyfer.json, API keys, environment settings and Data folder. Stop your old Bridge and run the included Bridge/ACAI2.Bridge.exe (v0.20.7) in its place. Do not run both listeners. Combat is excluded. Close the game before replacing all package DLLs together; do not overwrite your existing keyfer.json with the example. See KEYFER-SETUP.md in the ZIP.
           NOTES
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" "$zip_name" "$zip_name.sha256" --clobber

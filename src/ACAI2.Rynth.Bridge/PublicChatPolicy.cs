@@ -6,8 +6,8 @@ using ACAI2.Protocol;
 
 namespace ACAI2.Bridge;
 
-// Shared conversation moderation. Silence is a successful empty answer.
-// Direct insults receive one boundary notice in their originating channel.
+// Game moderation and private handoffs belong to General, not allegiance/tells.
+// Discord retains its separate moderation identity. Silence is a successful empty answer.
 internal sealed class PublicChatPolicy
 {
     private sealed record Attempt(DateTime Utc, string Scope, string Channel, string Player, string Question);
@@ -51,11 +51,13 @@ internal sealed class PublicChatPolicy
     }
     internal bool IsTimedOut(KeyferAsk ask, DateTime now)
     {
+        if (ask.Channel is not ("General" or "Discord")) return false;
         lock (sync) return Get(Key(ask), now).Until > now;
     }
     internal static string TimeoutText(DateTime until, DateTime now) => PlayerTimeoutNotice.Format(until, now);
     internal ModerationDecision Gauge(KeyferAsk ask, DateTime now)
     {
+        if (ask.Channel is not ("General" or "Discord")) return new(false,false,0,"");
         string key = Key(ask);
         string q = Regex.Replace(ask.Question.ToLowerInvariant(), @"[^\p{L}\p{N}]+", " ").Trim();
         q = Regex.Replace(q, @"^keyfer\b\s*", "");
@@ -108,7 +110,7 @@ internal sealed class PublicChatPolicy
     private readonly Dictionary<string, DateTime> tellUntil = new(), handoffNoticeUntil = new();
     internal (bool Tell, bool Announce) Handoff(KeyferAsk ask, DateTime now)
     {
-        if(ConversationSafety.Familiar(ask.Speaker))return(false,false);
+        if(ask.Channel!="General"||ConversationSafety.Familiar(ask.Speaker))return(false,false);
         bool continuation = IsContinuation(ask.Question);
         if (!IsPublic(ask.Channel) || (!continuation && ask.Channel != "General") || (!continuation && !Regex.IsMatch(ask.Question, @"\?|\b(?:what|where|when|who|why|how|can|could|please|tell me|look up|check)\b", RegexOptions.IgnoreCase))) return (false, false);
         string key = Key(ask), scope = ask.Server.ToLowerInvariant() + "\0" + ask.Character.ToLowerInvariant();
@@ -125,6 +127,7 @@ internal sealed class PublicChatPolicy
     }
     internal bool StartHandoff(KeyferAsk ask, DateTime now)
     {
+        if (ask.Channel != "General") return false;
         lock (sync)
         {
             string key = Key(ask);
@@ -143,7 +146,7 @@ internal sealed class PublicChatPolicy
         lock (sync)
         {
             recent.RemoveAll(a => now - a.Utc >= TimeSpan.FromMinutes(2));
-            var own = recent.Where(a => a.Scope == scope && a.Player == player).ToList();
+            var own = recent.Where(a => a.Scope == scope && a.Player == player && a.Channel == ask.Channel).ToList();
             var channel = recent.Where(a => a.Scope == scope && a.Channel == ask.Channel && now - a.Utc < TimeSpan.FromMinutes(1)).ToList();
             if (own.Any(a => a.Question == question || now - a.Utc < TimeSpan.FromSeconds(20)) || own.Count >= 3 ||
                 channel.Count >= 6 || channel.Any(a => now - a.Utc < TimeSpan.FromSeconds(6))) return false;

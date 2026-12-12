@@ -34,7 +34,6 @@ namespace ACAI2.Rynth.Core.Keyfer
         private readonly TreasureClient treasure;
         private readonly LeaderboardClient leaderboards;
         private readonly ConcurrentDictionary<string, DateTime> playerTimeouts = new ConcurrentDictionary<string, DateTime>();
-        private readonly ConcurrentDictionary<string, DateTime> nextTimeoutNotice = new ConcurrentDictionary<string, DateTime>();
         private static string TimeoutKey(string server, string character, string speaker) => server + "::" + character + "::" + speaker.ToLowerInvariant();
         private bool TimedOut(string server, string character, string speaker, out DateTime until) =>
             playerTimeouts.TryGetValue(TimeoutKey(server, character, speaker), out until) && until > config.UtcNow;
@@ -246,33 +245,24 @@ namespace ACAI2.Rynth.Core.Keyfer
                 insultAddressUntil[insultKey]=config.UtcNow.AddSeconds(45);
                 foreach(var old in insultAddressUntil.OrderByDescending(x=>x.Value).Skip(256).Select(x=>x.Key).ToArray())insultAddressUntil.Remove(old);
             }
-            if(!InsultPolicy.Exempt(chat.Speaker,chat.Channel)&&InsultPolicy.Directed(chat.Message,chat.Channel,recentAddress)&&
+            if(chat.Channel=="General"&&!InsultPolicy.Exempt(chat.Speaker,chat.Channel)&&InsultPolicy.Directed(chat.Message,chat.Channel,recentAddress)&&
                 (!state.InsultTimeouts.TryGetValue(insultKey,out var insultUntil)||insultUntil<=config.UtcNow))
             {
                 var until=config.UtcNow.AddHours(24);
                 state.InsultTimeouts[insultKey]=until;playerTimeouts[TimeoutKey(server,character,chat.Speaker)]=until;
                 try{SaveState(server,character);}catch{timeoutStateDirty=true;deliveries.Enqueue(new Delivery{Server=server,Character=character,LocalOnly=true,Text="[ACAI2] Insult timeout active; persistence failed."});}
-                nextTimeoutNotice[TimeoutKey(server,character,chat.Speaker)]=config.UtcNow.AddMinutes(1);
                 deliveries.Enqueue(new Delivery{Server=server,Character=character,Channel=chat.Channel,Speaker=chat.Speaker,
                     Text=InsultPolicy.Notice(Random.Shared.Next(3)),TimeoutExplanation=true,Direct=true});
                 return;
             }
             DateTime existingTimeout;
-            if (TimedOut(server, character, chat.Speaker, out existingTimeout))
-            {
-                string key = TimeoutKey(server, character, chat.Speaker); DateTime next;
-                if (chat.Channel == "Tell" && (!nextTimeoutNotice.TryGetValue(key, out next) || config.UtcNow >= next))
-                {
-                    nextTimeoutNotice[key] = config.UtcNow.AddMinutes(1);
-                    deliveries.Enqueue(new Delivery { Server = server, Character = character, Channel = "Tell", Speaker = chat.Speaker,
-                        Text = PlayerTimeoutNotice.Format(existingTimeout, config.UtcNow), TimeoutExplanation = true });
-                }
-                return;
-            }
+            if (chat.Channel=="General" && TimedOut(server, character, chat.Speaker, out existingTimeout)) return;
             bool addressed=chat.Channel=="Tell"||GameChat.IsAddressed(chat.Message);
             string violation=addressed?ConversationSafety.Violation(chat.Message):"";
             if(violation.Length>0)
             {
+                // Reject unsafe actions/secrets everywhere; only General earns a penalty.
+                if(chat.Channel!="General")return;
                 string key=chat.Speaker.ToLowerInvariant();
                 state.Strikes.TryGetValue(key,out var strike);
                 int count=strike!=null&&config.UtcNow-strike.LastUtc<TimeSpan.FromDays(30)?Math.Min(3,strike.Count+1):1;
@@ -280,8 +270,7 @@ namespace ACAI2.Rynth.Core.Keyfer
                 var until=config.UtcNow.AddMinutes(count==1?5:count==2?30:1440);
                 playerTimeouts[TimeoutKey(server,character,chat.Speaker)]=until;
                 try{SaveState(server,character);}catch{timeoutStateDirty=true;deliveries.Enqueue(new Delivery{Server=server,Character=character,LocalOnly=true,Text="[ACAI2] Timeout active for this session; state could not be saved."});}
-                nextTimeoutNotice[TimeoutKey(server,character,chat.Speaker)]=config.UtcNow.AddMinutes(1);
-                deliveries.Enqueue(new Delivery{Server=server,Character=character,Channel="Tell",Speaker=chat.Speaker,Text="I'm sitting this conversation out. "+PlayerTimeoutNotice.Format(until,config.UtcNow),TimeoutExplanation=true});
+                deliveries.Enqueue(new Delivery{Server=server,Character=character,Channel="General",Speaker=chat.Speaker,Text="I'm sitting this conversation out. "+PlayerTimeoutNotice.Format(until,config.UtcNow),TimeoutExplanation=true});
                 return;
             }
             bool requestedQuiet;
@@ -335,13 +324,13 @@ namespace ACAI2.Rynth.Core.Keyfer
                 {
                     if (stopped || config.SessionToken.IsCancellationRequested) return;
                     DateTime queuedTimeout;
-                    if (TimedOut(server, character, chat.Speaker, out queuedTimeout)) return;
+                    if (chat.Channel=="General" && TimedOut(server, character, chat.Speaker, out queuedTimeout)) return;
                     if (observe) await PostAsync("/v1/keyfer/chat", chat).ConfigureAwait(false);
                     if (!ask) return;
-                    // Legacy Bridge handoff reads Tell history before answering. Give owner public
-                    // dialogue its own audience-scoped key so that reply can safely stay public.
-                    bool publicOwnerDialog=ConversationSafety.Familiar(chat.Speaker)&&chat.Channel!="Tell"&&!arenaCommand;
-                    string speakerId=publicOwnerDialog?"public-"+Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(chat.Channel+"\n"+chat.Speaker.ToLowerInvariant()))).ToLowerInvariant():chat.Speaker.ToLowerInvariant();
+                    // Legacy Bridges may read Tell history during handoff. Isolate
+                    // guild dialogue and owner public dialogue before keeping it public.
+                    bool protectedPublicDialog=(chat.Channel=="Allegiance"||ConversationSafety.Familiar(chat.Speaker)&&chat.Channel!="Tell")&&!arenaCommand;
+                    string speakerId=protectedPublicDialog?"public-"+Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(chat.Channel+"\n"+chat.Speaker.ToLowerInvariant()))).ToLowerInvariant():chat.Speaker.ToLowerInvariant();
                     var result = await PostAsync("/v1/keyfer/ask", new KeyferAsk
                     {
                         InstanceId = instance, Server = server, Character = character,
@@ -350,12 +339,13 @@ namespace ACAI2.Rynth.Core.Keyfer
                     }).ConfigureAwait(false);
                     var reply = new KeyferJson().Deserialize<KeyferAnswer>(result);
                     DateTime timeoutUntil;
-                    if (reply != null && !string.IsNullOrWhiteSpace(reply.TimedOutPlayer) && DateTime.TryParse(reply.TimeoutUntilUtc, null, System.Globalization.DateTimeStyles.RoundtripKind, out timeoutUntil))
+                    // Ignore legacy guild punishments rather than privately scolding anyone.
+                    if(chat.Channel=="Allegiance"&&reply!=null&&(!string.IsNullOrEmpty(reply.TimeoutUntilUtc)||!string.IsNullOrEmpty(reply.TimedOutPlayer)))return;
+                    if (chat.Channel=="General" && reply != null && !string.IsNullOrWhiteSpace(reply.TimedOutPlayer) && DateTime.TryParse(reply.TimeoutUntilUtc, null, System.Globalization.DateTimeStyles.RoundtripKind, out timeoutUntil))
                     {
                         string key = TimeoutKey(server, character, reply.TimedOutPlayer);
                         playerTimeouts[key] = playerTimeouts.TryGetValue(key,out var currentUntil)&&currentUntil>timeoutUntil?currentUntil:timeoutUntil;
                         timeoutStateDirty=true;
-                        if (chat.Channel == "Tell" && !string.IsNullOrWhiteSpace(reply.Answer)) nextTimeoutNotice[key] = config.UtcNow.AddMinutes(1);
                     }
                     if (reply != null && reply.Ok && !string.IsNullOrWhiteSpace(reply.ArenaCancelId))
                         cancelledArena[reply.ArenaCancelId] = config.UtcNow.AddMinutes(2);
@@ -375,12 +365,10 @@ namespace ACAI2.Rynth.Core.Keyfer
                     }
                     if (reply != null && !string.IsNullOrWhiteSpace(reply.Notice))
                         deliveries.Enqueue(new Delivery { Server = server, Character = character, LocalOnly = true, Text = reply.Notice });
-                    if (reply != null && reply.Ok && !string.IsNullOrWhiteSpace(reply.AllegianceNotice))
-                        deliveries.Enqueue(new Delivery { Server = server, Character = character, Channel = "Allegiance",
-                            Text = reply.AllegianceNotice });
-                    bool stayHere=publicOwnerDialog;
-                    if (reply != null && reply.Ok && !string.IsNullOrWhiteSpace(reply.GeneralNotice) && !(stayHere&&reply.ReplyChannel=="Tell"))
-                        deliveries.Enqueue(new Delivery { Server = server, Character = character, Channel = reply.NoticeChannel == "Allegiance" ? "Allegiance" : "General", Speaker = chat.Speaker,
+                    // Legacy General moderation notices must never spill into guild chat.
+                    bool stayHere=chat.Channel=="Allegiance"||protectedPublicDialog;
+                    if (chat.Channel=="General" && reply != null && reply.Ok && !string.IsNullOrWhiteSpace(reply.GeneralNotice) && !(stayHere&&reply.ReplyChannel=="Tell"))
+                        deliveries.Enqueue(new Delivery { Server = server, Character = character, Channel = "General", Speaker = chat.Speaker,
                             Text = reply.GeneralNotice, Direct = true });
                     deliveries.Enqueue(new Delivery { Server = server, Character = character, Channel = reply != null && reply.Ok && reply.ReplyChannel == "Tell" && !stayHere ? "Tell" : chat.Channel,
                         Speaker = chat.Speaker, Text = reply != null && reply.Ok ? reply.Answer : "[ACAI2] Keyfer: " + (reply == null ? "Empty Bridge response." : reply.Error),
@@ -448,7 +436,7 @@ namespace ACAI2.Rynth.Core.Keyfer
             while ((config.UtcNow >= nextArenaUtc && arenaSpeech.TryDequeue(out item)) || eventSpeech.TryDequeue(out item) || speech.TryDequeue(out item))
             {
                 DateTime until;
-                bool playerBlocked = !string.IsNullOrEmpty(item.Speaker) && playerTimeouts.TryGetValue(server + "::" + character + "::" + item.Speaker.ToLowerInvariant(), out until) && until > config.UtcNow;
+                bool playerBlocked = item.Channel=="General" && !string.IsNullOrEmpty(item.Speaker) && playerTimeouts.TryGetValue(server + "::" + character + "::" + item.Speaker.ToLowerInvariant(), out until) && until > config.UtcNow;
                 if ((item.Ambient && (!config.keyferAmbientReactions||!state.EmotesEnabled||quiet||config.UtcNow>item.EmoteExpires||config.UtcNow<arenaQuietUntil||pending>0)) ||
                     (item.EmoteOnly && (!state.EmotesEnabled || config.UtcNow > item.EmoteExpires)) ||
                     (!string.IsNullOrEmpty(item.ArenaId) && (config.UtcNow > item.ArenaExpires || cancelledArena.ContainsKey(item.ArenaId))) ||
