@@ -3,10 +3,13 @@ namespace ACAI2.Rynth.Threads.Core;
 
 public sealed record PrepItem(uint Id,string Name,int Count,string Description,bool Identified,uint Wcid=0,uint ItemType=0);
 public sealed record PrepStock(uint Id,string Name,int Amount,int UnitPrice,uint CurrencyId=0,string CurrencyName="",uint ItemType=0);
-public sealed record PrepWorld(uint PlayerId,bool Safe,bool Busy,PrepItem[] Inventory,uint PressId,uint FragmentVendor,uint ReagentVendor,uint OpenVendor,PrepStock[] Stock,string Problem="",string PressProblem="",string FragmentVendorProblem="",string ReagentVendorProblem="",IReadOnlyDictionary<string,string>? ComponentRoles=null);
+public sealed record PrepWorld(uint PlayerId,bool Safe,bool Busy,PrepItem[] Inventory,uint PressId,uint FragmentVendor,uint ReagentVendor,uint OpenVendor,PrepStock[] Stock,string Problem="",string PressProblem="",string FragmentVendorProblem="",string ReagentVendorProblem="",IReadOnlyDictionary<string,string>? ComponentRoles=null,uint LureVendor=0,string LureVendorProblem="");
 public sealed record PrepAction(string Kind,uint Source=0,uint Target=0,int Amount=0,string Detail="");
 public sealed class PrepPlan
 {
+    public const string ShrineLure = "Lure of the Wayfarer's Shrine";
+    public const uint ShrineLureWcid = 1008701;
+    public bool AddShrineLure {get;set;}
     public bool RandomRecipes {get;set;}
     public int Target {get;set;}=1;
     public int Level {get;set;}=325;
@@ -25,7 +28,10 @@ public sealed class PrepPlan
     public string SecondTaper {get;set;}="";
     public int SecondTaperCount {get;set;}
     public static readonly int[] BlankLevels=[300,325,350,375,400,450,500];
-    public string[] Doses()=>new[]{Scarab,Herb,Powder,Reagent,Talisman}.Where(s=>s.Length>0).Concat(Enumerable.Repeat(Taper,TaperCount)).Concat(Enumerable.Repeat(SecondTaper,SecondTaperCount)).ToArray();
+    private string[] Components()=>new[]{Scarab,Herb,Powder,Reagent,Talisman}.Where(s=>s.Length>0).Concat(Enumerable.Repeat(Taper,TaperCount)).Concat(Enumerable.Repeat(SecondTaper,SecondTaperCount)).ToArray();
+    public string[] Doses() => WithLure(Components());
+    public string[] WithLure(string[] components) => AddShrineLure ? [..components, ShrineLure] : components;
+
     public void Validate()
     {
         if(!BlankLevels.Contains(Level))throw new InvalidDataException("Choose blank level 300, 325, 350, 375, 400, 450 or 500.");
@@ -35,7 +41,8 @@ public sealed class PrepPlan
             if(!ThreadComponentCatalog.Scarabs.Contains(Scarab,StringComparer.Ordinal))throw new InvalidDataException("Choose a supported scarab for random recipes.");
             return;
         }
-        var doses=Doses();
+        var doses=Components();
+        if(doses.Contains(ShrineLure,StringComparer.OrdinalIgnoreCase))throw new InvalidDataException("Use the Wayfarer's Shrine lure checkbox to add the lure.");
         if(doses.Length is <1 or >9||new[]{Scarab,Herb,Powder,Reagent,Talisman,Taper,SecondTaper}.Any(n=>n.Length>100||n.Any(char.IsControl)||n.Contains(',')||n.Contains('`'))||Scarab.Length==0||TaperCount>0&&Taper.Length==0||SecondTaperCount>0&&SecondTaper.Length==0)
             throw new InvalidDataException("Use 1..9 exact component doses and a scarab; component names must be plain item names.");
     }
@@ -84,7 +91,8 @@ public sealed class PrepMachine
         if(!world.Safe||world.Busy||world.PressId==0)throw new InvalidOperationException(world.Problem.Length>0?world.Problem:"Pause RynthAi, stop other crafting, enter peace mode and stand beside one Fragment Press.");
         plan=System.Text.Json.JsonSerializer.Deserialize<PrepPlan>(System.Text.Json.JsonSerializer.Serialize(plan))!;
         initial.Clear();usedFragments.Clear();foreach(var i in world.Inventory)if(i.Name=="Thread Gem")initial.Add(i.Id);
-        int have=world.Inventory.Count(i=>i.Name=="Thread Gem"&&Usable(i));
+        int have=world.Inventory.Count(i=>i.Name=="Thread Gem"&&Usable(i)&&
+            (!plan.AddShrineLure||i.Description.Contains("Wayfarer's Shrine",StringComparison.OrdinalIgnoreCase)));
         if(plan.TopUp&&world.Inventory.Any(i=>i.Name=="Thread Gem"&&!i.Identified))throw new InvalidOperationException("Examine existing Thread Gems before top-up; unknown gems are not treated as usable or empty.");
         Data=new(){Plan=plan,Server=server,Character=character,StartedUtc=utc,Needed=plan.TopUp?Math.Max(0,plan.Target-have):plan.Target,State="Supply check"};
         next=now;deadline=now+30;newGem=0;
@@ -173,7 +181,7 @@ public sealed class PrepMachine
                 if(Data.Plan.BuyMissing&&w.Stock.Length==0)return null; // wait for the bound vendor catalogue; existing deadline still applies
                 Data.Recipes=RandomRecipes.Build(Data.Plan,w,Data.Needed);
                 Data.RecipePool=Data.Plan.BuyMissing?"Observed reagent vendor stock + carried spell components":"Carried spell components only";
-                Data.Notice="Frozen "+Data.Recipes.Count+" random recipes; blank level and scarab are fixed. Every recipe has 9 known doses.";
+                Data.Notice="Frozen "+Data.Recipes.Count+" random recipes; blank level and scarab are fixed. Each recipe has 9 component doses.";
             }
             var remaining=Data.Plan.RandomRecipes?Data.Recipes.Skip(Data.Done).SelectMany(x=>x):Enumerable.Repeat(Data.Plan.Doses(),Data.Needed-Data.Done).SelectMany(x=>x);
             var need=remaining.GroupBy(x=>x).ToDictionary(x=>x.Key,x=>x.Count());
@@ -181,8 +189,13 @@ public sealed class PrepMachine
             foreach(var missing in need.Where(p=>Count(w,p.Key)<p.Value))
             {
                 if(!Data.Plan.BuyMissing){Refused("Missing "+missing.Key+": need "+(missing.Value-Count(w,missing.Key)));return null;}
-                uint vendor=missing.Key.StartsWith("Raw Fragment",StringComparison.Ordinal)?w.FragmentVendor:w.ReagentVendor;
-                if(vendor==0){Refused(missing.Key.StartsWith("Raw Fragment",StringComparison.Ordinal)?(w.FragmentVendorProblem.Length>0?w.FragmentVendorProblem:"Required fragment vendor missing"):(w.ReagentVendorProblem.Length>0?w.ReagentVendorProblem:"Required reagent vendor missing"));return null;}
+                var (vendor, problem) = missing.Key switch
+                {
+                    PrepPlan.ShrineLure => (w.LureVendor, w.LureVendorProblem),
+                    _ when missing.Key==Data.Plan.BlankName => (w.FragmentVendor, w.FragmentVendorProblem),
+                    _ => (w.ReagentVendor, w.ReagentVendorProblem),
+                };
+                if(vendor==0){Refused(problem.Length>0?problem:"Required vendor missing for "+missing.Key);return null;}
                 if(w.OpenVendor!=vendor){waitingVendor=vendor;Advance("Awaiting vendor",now);return new("Open vendor",vendor);}
                 var rows=w.Stock.Where(s=>s.Name==missing.Key).ToArray();
                 if(rows.Length!=1){Refused("Vendor stock has no unique exact match for "+missing.Key);return null;}
@@ -214,7 +227,7 @@ public sealed class PrepMachine
         }
         if(Data.State=="Loading")
         {
-            if(Data.Plan.RandomRecipes&&CurrentDoses().Length!=9){Refused("Frozen random recipe missing or incomplete; no dosing or pressing");return null;}
+            if(Data.Plan.RandomRecipes&&CurrentDoses().Length!=(Data.Plan.AddShrineLure?10:9)){Refused("Frozen random recipe missing or incomplete; no dosing or pressing");return null;}
             if(Data.Dose>=CurrentDoses().Length)
             {
                 if(w.PressId==0){Refused(w.PressProblem.Length>0?w.PressProblem:"Fragment Press missing");return null;}
@@ -222,10 +235,12 @@ public sealed class PrepMachine
                 Advance("Awaiting press",now);return new("Press",Data.Fragment,w.PressId);
             }
             ingredient=CurrentDoses()[Data.Dose];
-            var stack=w.Inventory.FirstOrDefault(i=>i.Name==ingredient&&i.Count>0);
+            var stack=w.Inventory.FirstOrDefault(i=>Matches(i,ingredient)&&i.Count>0);
             if(stack==null||!w.Inventory.Any(i=>i.Id==Data.Fragment)){Refused("Fragment or component disappeared");return null;}
             beforeCount=Count(w,ingredient);loadAck=false;Advance("Awaiting dose",now);
-            // Raw Fragment is the source; component stack is the target, as in the game instructions.
+            if(ingredient==PrepPlan.ShrineLure)
+                return new("Load lure",stack.Id,Data.Fragment,1,ingredient);
+            // Ordinary components use the fragment as the source.
             return new("Dose",Data.Fragment,stack.Id,1,ingredient);
         }
         return null;
@@ -233,7 +248,8 @@ public sealed class PrepMachine
     private int DataAmount;
     private uint waitingVendor;
     private void Advance(string state,double now,double settle=0){Data.State=state;deadline=now+30;next=now+settle;}
-    private static int Count(PrepWorld w,string name)=>w.Inventory.Where(i=>i.Name==name).Sum(i=>i.Count);
+    private static int Count(PrepWorld w,string name)=>w.Inventory.Where(i=>Matches(i,name)).Sum(i=>i.Count);
+    private static bool Matches(PrepItem item,string name)=>item.Name==name&&(name!=PrepPlan.ShrineLure||item.Wcid==PrepPlan.ShrineLureWcid);
     public static bool Blank(PrepItem i,int level=325)=>i.Identified&&i.Name=="Raw Fragment (Level "+level+")"&&Regex.IsMatch(i.Description,@"(?m)^Level: "+level+@"\s*$")&&i.Description.Contains("Modifiers: none",StringComparison.Ordinal)&&i.Description.Contains("Pressed: nothing",StringComparison.Ordinal)&&i.Description.Contains("Unpressed.",StringComparison.Ordinal);
     private static bool Usable(PrepItem i)=>i.Identified&&!Regex.IsMatch(i.Description,@"(?m)^Stalwart\s*:")&&Regex.IsMatch(i.Description,@"(?m)^Entries: [1-9]\d* of \d+\s*$");
 }

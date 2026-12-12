@@ -1,4 +1,4 @@
-# Threads v0.1.7 — native Rynth toolbar panel
+# Threads v0.1.8 beta
 
 The sparkle icon in Rynth’s toolbar opens/closes Threads. `/acai2threads` still opens
 it, and `/acai2threads hide` closes it. Rynth owns the frame, placement, resizing,
@@ -116,10 +116,18 @@ and click START BATCH. Do not use other inventory tools during the batch.
 
 The builder identifies the fragment, applies each selected dose once, requires
 native acknowledgment plus inventory consumption, presses once, and freshly
-identifies the resulting gem. It does not navigate. Optional buying opens only
-the named nearby fragment/reagent vendors and buys shortages within the selected
+identifies the resulting gem. The client can walk into interaction range of a
+bound station within the 12 m batch area. Optional buying opens the required
+nearby vendor and buys shortages within the selected
 per-currency purchase cap; this excludes any server-imposed pressing fee. Funds,
 space and vendor availability must permit the transaction.
+
+Enable **Add Wayfarer's Shrine lure** to put one lure on each raw fragment
+after the ordinary components and before pressing. This works with manual and
+randomized recipes. With **Buy missing supplies** enabled, the app buys the
+shortage from **Lure-Steward Teodric Vane** using his live quote. Start by the
+Fragment Press with all needed vendors nearby. Try one gem while watching the
+first time and keep the native lure response if the app stops waiting for it.
 
 STOP prevents further actions; an already issued request can still finish.
 After normal completion or a user Stop between acknowledged actions, RynthAi resumes only if this

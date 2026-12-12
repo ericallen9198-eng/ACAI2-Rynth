@@ -25,6 +25,16 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: scripts/Publish-Threads.ps1
+      - name: Verify Windows manifest and toolbar exports
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $dll = (Resolve-Path artifacts/threads-managed/ACAI2.Rynth.Threads.Plugin.dll).Path
+          if (-not [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes($dll)).Contains('RYNTH_PLUGIN_MANIFEST')) { throw 'Native Windows manifest missing' }
+          dotnet publish tools/ACAI2.ToolbarSmoke -c Release -r win-x86 --self-contained true -o "$env:RUNNER_TEMP/threads-toolbar-smoke"
+          if ($LASTEXITCODE) { throw 'Toolbar smoke build failed' }
+          & "$env:RUNNER_TEMP/threads-toolbar-smoke/ACAI2.ToolbarSmoke.exe" $dll Threads
+          if ($LASTEXITCODE) { throw 'Threads toolbar exports failed' }
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Windows'
         with:

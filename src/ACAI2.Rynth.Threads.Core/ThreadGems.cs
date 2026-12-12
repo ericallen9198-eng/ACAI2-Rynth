@@ -317,6 +317,7 @@ namespace ACAI2.Rynth.Threads.Core
         }
         public static string Control(List<ThreadGemComponent> components, bool random)
         {
+            components = components.Where(x => x.Name != PrepPlan.ShrineLure).ToList();
             if (random || components.Sum(x => x.Count) < 9) return "Partial / Random Slots";
             var expected = new Dictionary<string, int> { { "Scarab", 1 }, { "Herb", 1 }, { "Powder", 1 }, { "Reagent", 1 }, { "Talisman", 1 }, { "Taper", 4 } };
             return components.All(x => x.Count > 0 && expected.ContainsKey(x.Role)) && components.Sum(x => x.Count) == 9 && expected.All(e => components.Where(x => x.Role == e.Key).Sum(x => x.Count) == e.Value) ? "Fully Controlled" : "Unknown / Invalid Slots";

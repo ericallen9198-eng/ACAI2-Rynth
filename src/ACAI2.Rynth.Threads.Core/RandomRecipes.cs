@@ -8,7 +8,7 @@ public static class ThreadComponentCatalog
     private static readonly HashSet<string> Herbs=new(StringComparer.OrdinalIgnoreCase){"Mugwort","Hyssop","Saffron","Amaranth","Damiana"};
     private static readonly HashSet<string> Reagents=new(StringComparer.OrdinalIgnoreCase){"Colcothar","Cinnabar","Cadmia","Brimstone","Realgar","Cobalt"};
     public static IReadOnlyList<string> Scarabs {get;}=Array.AsReadOnly(new[]{"Lead Scarab","Iron Scarab","Copper Scarab","Silver Scarab","Gold Scarab","Pyreal Scarab","Diamond Scarab","Platinum Scarab","Mana Scarab"});
-    public static string Role(string name)=>name.EndsWith(" Scarab",StringComparison.OrdinalIgnoreCase)?"Scarab":
+    public static string Role(string name)=>name==PrepPlan.ShrineLure?"Lure":name.EndsWith(" Scarab",StringComparison.OrdinalIgnoreCase)?"Scarab":
         name.EndsWith(" Taper",StringComparison.OrdinalIgnoreCase)?"Taper":name.EndsWith(" Talisman",StringComparison.OrdinalIgnoreCase)?"Talisman":
         name.StartsWith("Powdered ",StringComparison.OrdinalIgnoreCase)?"Powder":
         Herbs.Contains(name)?"Herb":
@@ -63,7 +63,7 @@ public static class RandomRecipes
             int firstCount=second==first?4:random.Next(Math.Max(1,4-(int)Math.Min(available[second],4)),Math.Min(3,(int)Math.Min(available[first],4))+1);
             Reserve(first,firstCount);if(firstCount<4)Reserve(second,4-firstCount);
             var tapers=Enumerable.Repeat(first,firstCount).Concat(Enumerable.Repeat(second,4-firstCount));
-            result.Add([plan.Scarab,herb,powder,reagent,talisman,..tapers]);
+            result.Add(plan.WithLure([plan.Scarab,herb,powder,reagent,talisman,..tapers]));
         }
         return result;
     }

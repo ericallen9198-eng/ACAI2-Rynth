@@ -99,11 +99,12 @@ internal sealed class ThreadPanel
                             bool withdraw=plan.AutoWithdrawNotes;if(ImGui.Checkbox("Auto-withdraw notes when needed",ref withdraw)){plan.AutoWithdrawNotes=withdraw;Dirty=true;}
                             ImGui.TextDisabled("Off: stop on a note shortage. On: withdraw only missing notes.");
                             int cap=plan.Budget;if(ImGui.InputInt("Purchase cap (per quoted currency)",ref cap)){plan.Budget=Math.Clamp(cap,0,10000000);Dirty=true;}
+                            bool lure=plan.AddShrineLure;if(ImGui.Checkbox("Add Wayfarer's Shrine lure",ref lure)){plan.AddShrineLure=lure;Dirty=true;}
                             if(plan.RandomRecipes)
                             {
                                 if(ImGui.BeginCombo("Scarab (fixed)",plan.Scarab))
                                 {foreach(string scarab in ThreadComponentCatalog.Scarabs)if(ImGui.Selectable(scarab,scarab==plan.Scarab)){plan.Scarab=scarab;Dirty=true;}ImGui.EndCombo();}
-                                ImGui.TextWrapped("A fresh herb, powder, reagent, talisman and taper color for each gem. Uses all 9 doses; blank level and scarab stay fixed.");
+                                ImGui.TextWrapped("A fresh herb, powder, reagent, talisman and taper color for each gem. Uses 9 component doses; blank level and scarab stay fixed.");
                                 ImGui.TextWrapped(plan.BuyMissing?"Choices use the reagent vendor's live spell-component stock plus your pack.":"Choices use only the spell components you carry; the whole batch must fit your supplies.");
                                 ImGui.TextDisabled("Known families only; learned component roles extend the choices.");
                             }

@@ -8,7 +8,7 @@ namespace ACAI2.Rynth.Threads.Plugin;
 
 public sealed class ThreadsPlugin : RynthPluginBase
 {
-    public const string Version="0.1.7";
+    public const string Version="0.1.8";
     internal static readonly ToolbarWindow Toolbar=new("threads","Threads","\uE6A2",460,500);
     private readonly ToolbarVisibility toolbar=new(Toolbar);
     public override uint MinimumApiVersion=>92;
@@ -38,7 +38,7 @@ public sealed class ThreadsPlugin : RynthPluginBase
     private StationPosition? batchOrigin;
     private string Root=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ACAI2-Threads");
     private static double Now=>System.Diagnostics.Stopwatch.GetTimestamp()/(double)System.Diagnostics.Stopwatch.Frequency;
-    public override int Initialize(){Host.Log("[ACAI2 Threads] v0.1.7. /acai2threads opens the standalone panel. Gem preparation starts only from the panel.");return 0;}
+    public override int Initialize(){Host.Log("[ACAI2 Threads] v0.1.8. /acai2threads opens the standalone panel. Gem preparation starts only from the panel.");return 0;}
     public override void OnLoginComplete(){waiting=false;Interlocked.Exchange(ref lifecycle,1);}
     public override void OnLogout(){waiting=true;journal?.Dispose();Interlocked.Exchange(ref lifecycle,1);}
     public override void OnChatWindowText(string? text,int type,ref int eat)
@@ -182,6 +182,7 @@ public sealed class ThreadsPlugin : RynthPluginBase
         var press=Nearby("Fragment Press");
         var fragmentVendor=Nearby("Fragment-Clerk Maren Idswold");
         var reagentVendor=Nearby("Reagent-Steward Aya Torimaru");
+        var lureVendor=Nearby("Lure-Steward Teodric Vane");
         uint vendor=0;PrepStock[] stock=[];
         if(Host.TryGetVendorInfo(out var info))
         {
@@ -190,7 +191,7 @@ public sealed class ThreadsPlugin : RynthPluginBase
             // native client handle bank funding; this plugin never manages notes.
             if(info.TradingAvailable&&!info.TradeInFlight)stock=Host.GetVendorItems().Select(i=>new PrepStock(i.ObjectId,i.Name,i.Amount,i.UnitPrice,info.AltCurrencyWcid,info.AltCurrencyName,i.ItemType)).ToArray();
         }
-        return new(player,safe,Host.GetBusyState()!=0,Inventory(),press.Id,fragmentVendor.Id,reagentVendor.Id,vendor,stock,blocker,press.Problem,fragmentVendor.Problem,reagentVendor.Problem,journal?.View.ComponentRoles);
+        return new(player,safe,Host.GetBusyState()!=0,Inventory(),press.Id,fragmentVendor.Id,reagentVendor.Id,vendor,stock,blocker,press.Problem,fragmentVendor.Problem,reagentVendor.Problem,journal?.View.ComponentRoles,lureVendor.Id,lureVendor.Problem);
     }
     private unsafe IntPtr BotInterface(string name,int pointers)
     {
@@ -277,7 +278,7 @@ public sealed class ThreadsPlugin : RynthPluginBase
             "Withdraw notes"=>a.Amount>0&&prep.Data.Plan.AutoWithdrawNotes&&Host.HasInvokeChatParser&&Host.InvokeChatParser("/b w n "+a.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture)),
             "Open vendor"=>Host.UseObject(a.Source),
             "Buy"=>(pendingPurchase=Host.VendorBuy(a.Target,[new VendorTradeEntryNative(a.Source,a.Amount)]))!=0,
-            "Dose"=>Host.UseObjectOn(a.Source,a.Target),
+            "Dose" or "Load lure"=>Host.UseObjectOn(a.Source,a.Target),
             "Press"=>Host.UseObjectOn(a.Source,a.Target),
             _=>false};
         if(!ok){string reason="Rynth refused the "+a.Kind+" request";if(a.Kind=="Buy"&&Host.TryGetVendorTradeStatus(out var status)&&status.Message.Length>0)reason+=": "+status.Message;prep.Refused(reason);SavePrep();}

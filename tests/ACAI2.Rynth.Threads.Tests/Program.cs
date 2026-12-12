@@ -54,6 +54,36 @@ var top=new PrepMachine();top.Start(new(){TopUp=true,Target=1},World(gem),"Dream
 var buy=new PrepMachine();var shopping=plan;shopping.BuyMissing=true;buy.Start(shopping,World(),"DreamWeave","Toe",now,0);var openVendor=buy.Step(World(),0);Check(openVendor is{Kind:"Open vendor",Source:22}||openVendor is{Kind:"Open vendor",Source:21},"missing supplies open only the required known vendor");
 var expensive=World() with{OpenVendor=openVendor!.Source,Stock=[new(99,openVendor.Source==21?"Raw Fragment (Level 325)":"Lead Scarab",100,9999999)]};buy.Step(expensive,.1);Check(buy.Step(expensive,.2)==null&&buy.Data.State=="Needs review","purchase cap rejects excessive quotes before any buy request");
 
+var lurePlan=new PrepPlan{AddShrineLure=true,BuyMissing=true,Herb="",Powder="",Reagent="",TaperCount=0};
+var lure=new PrepItem(14,PrepPlan.ShrineLure,1,"",true,PrepPlan.ShrineLureWcid);
+var wrongLure=lure with{Id=15,Wcid=123};
+var lureMachine=new PrepMachine();
+var lureWorld=World(blank,scarab,wrongLure) with{LureVendor=23};
+lureMachine.Start(lurePlan,lureWorld,"DreamWeave","Toe",now,0);
+Check(lureMachine.Step(lureWorld,0) is{Kind:"Open vendor",Source:23},"lure shortage ignores a wrong template and opens only Teodric");
+var openedLureVendor=lureWorld with{OpenVendor=23,Stock=[new(99,PrepPlan.ShrineLure,100,4)]};
+lureMachine.Step(openedLureVendor,1);
+Check(lureMachine.Step(openedLureVendor,2) is{Kind:"Buy",Source:99,Target:23,Amount:1},"lure purchase uses the bound vendor quote and exact shortage");
+var supplied=openedLureVendor with{Inventory=[blank,scarab,wrongLure,lure]};
+lureMachine.Step(supplied,3);
+Check(lureMachine.Step(supplied,4) is{Kind:"Identify",Source:10},"lure is in hand before any fragment work");
+lureMachine.Step(supplied,5);
+Check(lureMachine.Step(supplied,6) is{Kind:"Dose",Source:10,Target:11},"standard doses retain their item-use direction");
+lureMachine.Observe("The fragment takes the Lead Scarab.");
+var regularDosed=supplied with{Inventory=[blank,scarab with{Count=1},wrongLure,lure]};
+lureMachine.Step(regularDosed,7);
+Check(lureMachine.Step(regularDosed,8) is{Kind:"Load lure",Source:14,Target:10},"lure is applied to the raw fragment after ordinary components");
+var lured=regularDosed with{Inventory=[blank,scarab with{Count=1},wrongLure]};
+Check(lureMachine.Step(lured,9)==null&&lureMachine.Data.Dose==1,"lure consumption alone cannot trigger pressing");
+lureMachine.Observe("The fragment takes the "+PrepPlan.ShrineLure+".");
+lureMachine.Step(lured,10);
+Check(lureMachine.Step(lured,11) is{Kind:"Press",Source:10,Target:20}&&lureMachine.CurrentDoses().Last()==PrepPlan.ShrineLure,"confirmed lure reaches the press and remains in recipe provenance");
+var pressPosition=new StationPosition(0x00070134,61.674164,-78.039268,.005);
+var lurePosition=new StationPosition(0x00070133,56.999760,-73.391495,.005);
+Check(StationLocator.ExpectedApproach("Awaiting vendor",pressPosition,lurePosition)&&
+      StationLocator.ExpectedApproach("Awaiting press",lurePosition,pressPosition)&&
+      !StationLocator.ExpectedApproach("Loading",pressPosition,lurePosition),"provided press and vendor positions fit the bounded native approach across local cells");
+
 foreach(int level in PrepPlan.BlankLevels)
 {
  var levelPlan=new PrepPlan{Level=level,Reagent="",TaperCount=0};
