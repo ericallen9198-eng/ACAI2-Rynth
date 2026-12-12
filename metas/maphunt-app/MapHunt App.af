@@ -31,6 +31,8 @@ STATE: {Default} ~~ {
 				SetOpt {EnableCombat} {True}
 				SetOpt {EnableBuffing} {True}
 				SetOpt {EnableLooting} {True}
+				DoExpr {if[getpvar[mh_nearby_chests_held]==1,rasetsetting[LootNearbyChests,getpvar[mh_old_nearby_chests]]]}
+				DoExpr {setpvar[mh_nearby_chests_held,0]}
 				DoExpr {setvar[mh_last_heading,0]}
 				DoExpr {if[testpvar[maphunt_threshold]==0,setpvar[maphunt_threshold,3]]}
 				DoExpr {if[testvar[mh_reward_clock]==0,setvar[mh_reward_clock,stopwatchcreate[]]]}
@@ -56,6 +58,8 @@ STATE: {MAP_DEATH} ~~ {
 				SetOpt {EnableCombat} {True}
 				SetOpt {EnableBuffing} {True}
 				SetOpt {EnableLooting} {True}
+				DoExpr {if[getpvar[mh_nearby_chests_held]==1,rasetsetting[LootNearbyChests,getpvar[mh_old_nearby_chests]]]}
+				DoExpr {setpvar[mh_nearby_chests_held,0]}
 				DoExpr {setvar[mh_status,`Waiting for respawn and native corpse recovery`]}
 				DoExpr {setvar[mh_side_cache,0]}
 				SetState {DEATH_WAIT}
@@ -697,6 +701,8 @@ STATE: {ENCOUNTER} ~~ {
 STATE: {CACHE_SEARCH} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==0 && getvar[mh_cache_fallback_done]==0 && getvar[mh_reward_at]<0 && getinventorycountbytemplatetype[1004101]<=getvar[tm_doubloon_before] && getunixtime[]>=getvar[mh_cache_watch_at]}
+		DO: SetState {CACHE_NATIVE_START}
 	IF: Expr {getvar[mh_pickup_expired]==1 && getvar[tm_cache_id]!=0 && isfalse[listcontains[listmap[wobjectfindalllandscapebynamerx[`^Unearthed Cache$`],`wobjectgetid[$1]`],getvar[tm_cache_id]]]}
 		DO: SetState {CACHE_FINISH}
 	IF: Expr {getvar[mh_side_cache]==1 && getvar[tm_cache_id]!=0 && isfalse[listcontains[listmap[wobjectfindalllandscapebynamerx[`^Unearthed Cache$`],`wobjectgetid[$1]`],getvar[tm_cache_id]]]}
@@ -745,6 +751,8 @@ STATE: {CACHE_SEARCH} ~~ {
 STATE: {CACHE_FINISH} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==0 && getvar[mh_cache_fallback_done]==0 && getvar[mh_reward_at]<0 && getinventorycountbytemplatetype[1004101]<=getvar[tm_doubloon_before] && getvar[tm_cache_pickups]==0}
+		DO: SetState {CACHE_WATCH_WAIT}
 	IF:	Death
 		DO:	SetState {MAP_DEATH}
 	IF: Expr {getvar[mh_side_cache]==1 && (getvar[mh_reward_at]<0 || stopwatchelapsedseconds[getvar[mh_reward_clock]]>=getvar[mh_reward_at]+5)}
@@ -813,6 +821,8 @@ STATE: {CACHE_PREP} ~~ {
 				SetOpt {EnableNav} {False}
 				SetOpt {EnableCombat} {False}
 				DoExpr {setvar[tm_cache_id,0]}
+				DoExpr {setvar[mh_cache_watch_at,getunixtime[]+60]}
+				DoExpr {setvar[mh_cache_fallback_done,0]}
 				DoExpr {setvar[mh_cache_open_tried,listcreate[]]}
 				DoExpr {setvar[mh_cache_open_failed,listcreate[]]}
 				DoExpr {setvar[mh_cache_open_attempt,0]}
@@ -840,6 +850,8 @@ STATE: {CACHE_PREP} ~~ {
 STATE: {CACHE_PICKUP} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==0 && getvar[mh_cache_fallback_done]==0 && getvar[mh_reward_at]<0 && getinventorycountbytemplatetype[1004101]<=getvar[tm_doubloon_before] && getunixtime[]>=getvar[mh_cache_watch_at]}
+		DO: SetState {CACHE_NATIVE_START}
 	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
 		DO: SetState {SIDE_CACHE_DONE}
 	IF: Death
@@ -897,6 +909,8 @@ STATE: {CACHE_CONFIRM} ~~ {
 STATE: {CACHE_SETTLE} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==0 && getvar[mh_cache_fallback_done]==0 && getvar[mh_reward_at]<0 && getinventorycountbytemplatetype[1004101]<=getvar[tm_doubloon_before] && getunixtime[]>=getvar[mh_cache_watch_at]}
+		DO: SetState {CACHE_NATIVE_START}
 	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
 		DO: SetState {SIDE_CACHE_DONE}
 	IF: Death
@@ -921,6 +935,8 @@ STATE: {MISSION_ERROR} ~~ {
 STATE: {CACHE_RELEASE_EMPTY} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==0 && getvar[mh_cache_fallback_done]==0 && getvar[mh_reward_at]<0 && getinventorycountbytemplatetype[1004101]<=getvar[tm_doubloon_before] && getunixtime[]>=getvar[mh_cache_watch_at]}
+		DO: SetState {CACHE_NATIVE_START}
 	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
 		DO: SetState {SIDE_CACHE_DONE}
 	IF: Death
@@ -942,6 +958,8 @@ STATE: {CACHE_RELEASE_EMPTY} ~~ {
 STATE: {CACHE_SCAN} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==0 && getvar[mh_cache_fallback_done]==0 && getvar[mh_reward_at]<0 && getinventorycountbytemplatetype[1004101]<=getvar[tm_doubloon_before] && getunixtime[]>=getvar[mh_cache_watch_at]}
+		DO: SetState {CACHE_NATIVE_START}
 	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
 		DO: SetState {SIDE_CACHE_DONE}
 	IF: Death
@@ -958,6 +976,8 @@ STATE: {CACHE_SCAN} ~~ {
 STATE: {CACHE_CHOOSE} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==0 && getvar[mh_cache_fallback_done]==0 && getvar[mh_reward_at]<0 && getinventorycountbytemplatetype[1004101]<=getvar[tm_doubloon_before] && getunixtime[]>=getvar[mh_cache_watch_at]}
+		DO: SetState {CACHE_NATIVE_START}
 	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
 		DO: SetState {SIDE_CACHE_DONE}
 	IF: Death
@@ -994,6 +1014,8 @@ STATE: {CACHE_CHOOSE} ~~ {
 STATE: {CACHE_TRY_NEXT} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==0 && getvar[mh_cache_fallback_done]==0 && getvar[mh_reward_at]<0 && getinventorycountbytemplatetype[1004101]<=getvar[tm_doubloon_before] && getunixtime[]>=getvar[mh_cache_watch_at]}
+		DO: SetState {CACHE_NATIVE_START}
 	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
 		DO: SetState {SIDE_CACHE_DONE}
 	IF: Death
@@ -1011,6 +1033,8 @@ STATE: {CACHE_TRY_NEXT} ~~ {
 STATE: {CACHE_REOPEN_BOUND} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==0 && getvar[mh_cache_fallback_done]==0 && getvar[mh_reward_at]<0 && getinventorycountbytemplatetype[1004101]<=getvar[tm_doubloon_before] && getunixtime[]>=getvar[mh_cache_watch_at]}
+		DO: SetState {CACHE_NATIVE_START}
 	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
 		DO: SetState {SIDE_CACHE_DONE}
 	IF: Expr {listcontains[getvar[mh_cache_open_failed],getvar[tm_cache_id]]==1}
@@ -1027,6 +1051,8 @@ STATE: {CACHE_REOPEN_BOUND} ~~ {
 STATE: {CACHE_RETURN} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==0 && getvar[mh_cache_fallback_done]==0 && getvar[mh_reward_at]<0 && getinventorycountbytemplatetype[1004101]<=getvar[tm_doubloon_before] && getunixtime[]>=getvar[mh_cache_watch_at]}
+		DO: SetState {CACHE_NATIVE_START}
 	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
 		DO: SetState {SIDE_CACHE_DONE}
 	IF: Death
@@ -1047,6 +1073,8 @@ STATE: {CACHE_RETURN} ~~ {
 STATE: {CACHE_RETURN_WAIT} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==0 && getvar[mh_cache_fallback_done]==0 && getvar[mh_reward_at]<0 && getinventorycountbytemplatetype[1004101]<=getvar[tm_doubloon_before] && getunixtime[]>=getvar[mh_cache_watch_at]}
+		DO: SetState {CACHE_NATIVE_START}
 	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
 		DO: SetState {SIDE_CACHE_DONE}
 	IF: Death
@@ -1070,6 +1098,8 @@ STATE: {CACHE_RETURN_WAIT} ~~ {
 STATE: {CACHE_APPROACH_CHECK} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==0 && getvar[mh_cache_fallback_done]==0 && getvar[mh_reward_at]<0 && getinventorycountbytemplatetype[1004101]<=getvar[tm_doubloon_before] && getunixtime[]>=getvar[mh_cache_watch_at]}
+		DO: SetState {CACHE_NATIVE_START}
 	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
 		DO: SetState {SIDE_CACHE_DONE}
 	IF: Death
@@ -1086,6 +1116,8 @@ STATE: {CACHE_APPROACH_CHECK} ~~ {
 STATE: {CACHE_APPROACH} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==0 && getvar[mh_cache_fallback_done]==0 && getvar[mh_reward_at]<0 && getinventorycountbytemplatetype[1004101]<=getvar[tm_doubloon_before] && getunixtime[]>=getvar[mh_cache_watch_at]}
+		DO: SetState {CACHE_NATIVE_START}
 	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
 		DO: SetState {SIDE_CACHE_DONE}
 	IF: Death
@@ -1105,6 +1137,8 @@ STATE: {CACHE_APPROACH} ~~ {
 STATE: {CACHE_APPROACH_WAIT} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==0 && getvar[mh_cache_fallback_done]==0 && getvar[mh_reward_at]<0 && getinventorycountbytemplatetype[1004101]<=getvar[tm_doubloon_before] && getunixtime[]>=getvar[mh_cache_watch_at]}
+		DO: SetState {CACHE_NATIVE_START}
 	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
 		DO: SetState {SIDE_CACHE_DONE}
 	IF: Death
@@ -1140,6 +1174,8 @@ STATE: {CACHE_APPROACH_WAIT} ~~ {
 STATE: {CACHE_SKIP_SELECTED} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==0 && getvar[mh_cache_fallback_done]==0 && getvar[mh_reward_at]<0 && getinventorycountbytemplatetype[1004101]<=getvar[tm_doubloon_before] && getunixtime[]>=getvar[mh_cache_watch_at]}
+		DO: SetState {CACHE_NATIVE_START}
 	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
 		DO: SetState {SIDE_CACHE_DONE}
 	IF: Death
@@ -1157,6 +1193,8 @@ STATE: {CACHE_SKIP_SELECTED} ~~ {
 STATE: {CACHE_OPEN_SELECTED} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==0 && getvar[mh_cache_fallback_done]==0 && getvar[mh_reward_at]<0 && getinventorycountbytemplatetype[1004101]<=getvar[tm_doubloon_before] && getunixtime[]>=getvar[mh_cache_watch_at]}
+		DO: SetState {CACHE_NATIVE_START}
 	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
 		DO: SetState {SIDE_CACHE_DONE}
 	IF: Expr {getvar[mh_side_cache]==0 && getunixtime[]>=getvar[tm_cache_deadline]}
@@ -1950,6 +1988,8 @@ STATE: {MAP_STEP_RESUME} ~~ {
 STATE: {CACHE_SPAWN_WAIT} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==0 && getvar[mh_cache_fallback_done]==0 && getvar[mh_reward_at]<0 && getinventorycountbytemplatetype[1004101]<=getvar[tm_doubloon_before] && getunixtime[]>=getvar[mh_cache_watch_at]}
+		DO: SetState {CACHE_NATIVE_START}
 	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
 		DO: SetState {SIDE_CACHE_DONE}
 	IF: Expr {getvar[mh_side_cache]==0 && getunixtime[]>=getvar[tm_cache_deadline]}
@@ -2003,6 +2043,8 @@ STATE: {CACHE_PICKUP_EXPIRED} ~~ {
 STATE: {CACHE_OPEN_SETTLE} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==0 && getvar[mh_cache_fallback_done]==0 && getvar[mh_reward_at]<0 && getinventorycountbytemplatetype[1004101]<=getvar[tm_doubloon_before] && getunixtime[]>=getvar[mh_cache_watch_at]}
+		DO: SetState {CACHE_NATIVE_START}
 	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
 		DO: SetState {SIDE_CACHE_DONE}
 	IF: Expr {getvar[mh_side_cache]==0 && getunixtime[]>=getvar[tm_cache_deadline]}
@@ -2020,6 +2062,8 @@ STATE: {CACHE_OPEN_SETTLE} ~~ {
 STATE: {CACHE_OPEN_USE} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==0 && getvar[mh_cache_fallback_done]==0 && getvar[mh_reward_at]<0 && getinventorycountbytemplatetype[1004101]<=getvar[tm_doubloon_before] && getunixtime[]>=getvar[mh_cache_watch_at]}
+		DO: SetState {CACHE_NATIVE_START}
 	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
 		DO: SetState {SIDE_CACHE_DONE}
 	IF: Expr {getvar[mh_side_cache]==0 && getunixtime[]>=getvar[tm_cache_deadline]}
@@ -2040,6 +2084,8 @@ STATE: {CACHE_OPEN_USE} ~~ {
 STATE: {CACHE_OPEN_FAILED} ~~ {
 	IF: Death
 		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_side_cache]==0 && getvar[mh_cache_fallback_done]==0 && getvar[mh_reward_at]<0 && getinventorycountbytemplatetype[1004101]<=getvar[tm_doubloon_before] && getunixtime[]>=getvar[mh_cache_watch_at]}
+		DO: SetState {CACHE_NATIVE_START}
 	IF: Expr {getvar[mh_side_cache]==1 && getunixtime[]>=getvar[tm_cache_deadline]}
 		DO: SetState {SIDE_CACHE_DONE}
 	IF: Expr {getvar[mh_side_cache]==0 && getunixtime[]>=getvar[tm_cache_deadline]}
@@ -2055,5 +2101,62 @@ STATE: {CACHE_OPEN_FAILED} ~~ {
 				DoExpr {if[getvar[tm_cache_probe_id]==getvar[tm_cache_id],setvar[tm_cache_id,0]]}
 				DoExpr {setvar[tm_cache_probe_id,0]}
 				SetState {CACHE_SCAN}
+~~ }
+
+STATE: {CACHE_WATCH_WAIT} ~~ {
+	IF: Death
+		DO: SetState {MAP_DEATH}
+	IF: Expr {getinventorycountbytemplatetype[1004101]>getvar[tm_doubloon_before]}
+		DO: DoAll
+				DoExpr {setvar[mh_reward_at,stopwatchelapsedseconds[getvar[mh_reward_clock]]]}
+				SetState {CACHE_FINISH}
+	IF: Expr {getunixtime[]>=getvar[mh_cache_watch_at]}
+		DO: SetState {CACHE_NATIVE_START}
+~~ }
+
+STATE: {CACHE_NATIVE_START} ~~ {
+	IF: Death
+		DO: SetState {MAP_DEATH}
+	IF: Always
+		DO: DoAll
+				Chat {/ub clearmotion}
+				SetOpt {EnableNav} {False}
+				EmbedNav None {once}
+				DoExpr {if[getpvar[mh_nearby_chests_held]==0,listcreate[setpvar[mh_old_nearby_chests,ragetsetting[LootNearbyChests]],setpvar[mh_nearby_chests_held,1]]]}
+				DoExpr {setvar[mh_cache_fallback_done,1]}
+				DoExpr {setvar[mh_cache_fallback_before,getinventorycountbytemplatetype[1004101]]}
+				DoExpr {setvar[mh_cache_trace_failure,`Event reward watchdog: yielding to native chest looting for 30 seconds. Busy state `+getbusystate[]+`, open container `+wobjectgetid[wobjectgetopencontainer[]]+`.`]}
+				DoExpr {setvar[mh_status,`Trying Rynth Loot Nearby Chests`]}
+				SetOpt {EnableCombat} {True}
+				SetOpt {EnableLooting} {True}
+				DoExpr {rasetsetting[LootNearbyChests,1]}
+				SetState {CACHE_NATIVE_WAIT}
+~~ }
+
+STATE: {CACHE_NATIVE_WAIT} ~~ {
+	IF: Death
+		DO: SetState {MAP_DEATH}
+	IF: Expr {getvar[mh_reward_at]<0 && getinventorycountbytemplatetype[1004101]>getvar[mh_cache_fallback_before]}
+		DO: DoAll
+				DoExpr {setvar[mh_reward_at,stopwatchelapsedseconds[getvar[mh_reward_clock]]]}
+				DoExpr {setvar[mh_cache_trace_failure,`Native chest recovery observed a doubloon increase; resuming after five seconds.`]}
+	IF: Expr {getvar[mh_reward_at]>=0 && stopwatchelapsedseconds[getvar[mh_reward_clock]]>=getvar[mh_reward_at]+5}
+		DO: SetState {CACHE_NATIVE_END}
+	IF: SecsInStateGE 30
+		DO: DoAll
+				DoExpr {if[getvar[mh_reward_at]<0,setvar[mh_cache_trace_failure,`Native chest recovery timed out without a doubloon increase; continuing the map batch.`]]}
+				SetState {CACHE_NATIVE_END}
+~~ }
+
+STATE: {CACHE_NATIVE_END} ~~ {
+	IF: Death
+		DO: SetState {MAP_DEATH}
+	IF: Always
+		DO: DoAll
+				SetOpt {EnableLooting} {False}
+				DoExpr {if[getpvar[mh_nearby_chests_held]==1,rasetsetting[LootNearbyChests,getpvar[mh_old_nearby_chests]]]}
+				DoExpr {setpvar[mh_nearby_chests_held,0]}
+				DoExpr {setvar[mh_status,`Rechecking maps after cache recovery`]}
+				SetState {CACHE_FINISH}
 ~~ }
 

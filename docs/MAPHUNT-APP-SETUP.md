@@ -7,8 +7,8 @@ Combat plugin is required. Any DreamWeave character can use it.
 
 ## Fresh installation
 
-1. Have RynthCore with RynthAi and RynthNav enabled. MapHunt v0.3.8 targets the
-   stock **2026.11.29.1** release. Keep the RynthAi DLL installed by the launcher.
+1. Have RynthCore with RynthAi and RynthNav enabled. MapHunt v0.3.9 targets the
+   stock **2026.12.11.1** release. Keep the RynthAi DLL installed by the launcher.
 2. Close all AC windows. Download the **MapHunt App Windows ZIP** and right-click
    it in Downloads, choose **Extract All**, then Extract.
 3. Move the extracted folder somewhere permanent, for example
@@ -49,6 +49,12 @@ Player routes and loot profiles stay in place.
   local mob clears. Clue travel and returns to the digsite yield looting.
   MapHunt handles its cache separately and restores RynthAi's nearby-chest
   setting when Outdoor Hunt resumes.
+* **Beta reward recovery** gives normal event looting one minute. If the reward
+  stalls, MapHunt enables native combat and **Loot Nearby Chests** for at most
+  30 seconds, then restores the nearby-chest setting and scans the remaining
+  maps. Add doubloons and the desired MMDs to the active Rynth loot profile for
+  native recovery. A doubloon increase starts the usual five-second settle
+  window. A missing or locked chest can time out without stopping the run.
 * **Obstacle recovery** tries 12-yard detours on both sides. Mesh mode requires
   a complete path for each detour. Two failed detours skip the map ID for the
   current run and log the snag and final coordinates to the RynthCore log.

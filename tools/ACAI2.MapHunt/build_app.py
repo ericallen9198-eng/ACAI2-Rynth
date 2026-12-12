@@ -547,6 +547,59 @@ states['CACHE_REOPEN_BOUND'] = states['CACHE_REOPEN_BOUND'].replace(
 states['CACHE_RELEASE_EMPTY'] = insert_after(states['CACHE_RELEASE_EMPTY'],expr('listadd[getvar[tm_cache_rejected],getvar[tm_cache_id]]'),
     setvar('mh_cache_trace_failure',f'`Opened cache `+{opened}+` yielded no eligible readable currency; open ID `+wobjectgetid[wobjectgetopencontainer[]]+`, visible items `+listcount[wobjectfindallbycontainer[wobjectgetopencontainer[]]]+` at `+{clock}'),
     expr('listadd[getvar[mh_cache_open_failed],'+opened+']'))
+# Give the normal event reward path one minute. Let any already-issued
+# pickup finish its bounded confirmation before giving Rynth ownership.
+states['CACHE_PREP'] = insert_after(states['CACHE_PREP'],setvar('tm_cache_id',0),
+    setvar('mh_cache_watch_at','getunixtime[]+60'),setvar('mh_cache_fallback_done',0))
+unpaid_reward = ('getvar[mh_side_cache]==0 && getvar[mh_cache_fallback_done]==0 && '
+    'getvar[mh_reward_at]<0 && getinventorycountbytemplatetype[1004101]<=getvar[tm_doubloon_before]')
+for name in states:
+    if name.startswith('CACHE_') and name not in (
+        'CACHE_PREP','CACHE_FINISH','CACHE_CONFIRM','CACHE_PICKUP_EXPIRED',
+    ):
+        states[name] = states[name].replace(death,death+when(
+            unpaid_reward+' && getunixtime[]>=getvar[mh_cache_watch_at]', 'CACHE_NATIVE_START',
+        ),1)
+
+# An exhausted currency search can finish early without a confirmed reward.
+# If it collected nothing, keep the watchdog alive until the native fallback.
+states['CACHE_FINISH'] = states['CACHE_FINISH'].replace(death,death+when(
+    unpaid_reward+' && getvar[tm_cache_pickups]==0', 'CACHE_WATCH_WAIT',
+),1)
+states['CACHE_WATCH_WAIT'] = death + actions(
+    stamp_reward, goto('CACHE_FINISH'),
+    condition='Expr {getinventorycountbytemplatetype[1004101]>getvar[tm_doubloon_before]}',
+) + when('getunixtime[]>=getvar[mh_cache_watch_at]','CACHE_NATIVE_START')
+
+# Reuse the persistent nearby-chest setting snapshot so Stop, logout and death
+# use the same cleanup as ordinary map combat. No Outdoor Hunt or map movement
+# runs during the lease. Rynth chooses loot using the character's profile.
+states['CACHE_NATIVE_START'] = death + actions(
+    clear, nav_off, 'EmbedNav None {once}',
+    expr('if[getpvar[mh_nearby_chests_held]==0,listcreate['
+         'setpvar[mh_old_nearby_chests,ragetsetting[LootNearbyChests]],setpvar[mh_nearby_chests_held,1]]]'),
+    setvar('mh_cache_fallback_done',1),
+    setvar('mh_cache_fallback_before','getinventorycountbytemplatetype[1004101]'),
+    setvar('mh_cache_trace_failure','`Event reward watchdog: yielding to native chest looting for 30 seconds. Busy state `+getbusystate[]+`, open container `+wobjectgetid[wobjectgetopencontainer[]]+`.`'),
+    setvar('mh_status','`Trying Rynth Loot Nearby Chests`'),
+    'SetOpt {EnableCombat} {True}', 'SetOpt {EnableLooting} {True}',
+    expr('rasetsetting[LootNearbyChests,1]'), goto('CACHE_NATIVE_WAIT'),
+)
+states['CACHE_NATIVE_WAIT'] = death + actions(
+    stamp_reward,
+    setvar('mh_cache_trace_failure','`Native chest recovery observed a doubloon increase; resuming after five seconds.`'),
+    condition='Expr {getvar[mh_reward_at]<0 && getinventorycountbytemplatetype[1004101]>getvar[mh_cache_fallback_before]}',
+) + when('getvar[mh_reward_at]>=0 && '+reward_settled,'CACHE_NATIVE_END') + actions(
+    expr('if[getvar[mh_reward_at]<0,setvar[mh_cache_trace_failure,`Native chest recovery timed out without a doubloon increase; continuing the map batch.`]]'),
+    goto('CACHE_NATIVE_END'), condition='SecsInStateGE 30',
+)
+states['CACHE_NATIVE_END'] = death + actions(
+    'SetOpt {EnableLooting} {False}', *restore_chests,
+    setvar('mh_status','`Rechecking maps after cache recovery`'), goto('CACHE_FINISH'),
+)
+for name in ('Default','MAP_DEATH'):
+    states[name] = insert_after(states[name], 'SetOpt {EnableLooting} {True}', *restore_chests)
+
 reachable = set()
 pending = ['Default']
 while pending:

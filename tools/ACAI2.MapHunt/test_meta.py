@@ -7,6 +7,7 @@ ns={'__file__':str(lib),'sys':sys};exec(compile(lib.read_text().split('for zone,
 LegacyWorld,LegacySim,check,item=ns['World'],ns['Sim'],ns['check'],ns['item']
 app=any(r['State']=='HUNT_START_WAIT' for r in ns['rules'])
 afk_pickup=any(r['State']=='CACHE_PICKUP_EXPIRED' for r in ns['rules'])
+native_recovery=any(r['State']=='CACHE_NATIVE_WAIT' for r in ns['rules'])
 settled_open=any(r['State']=='CACHE_OPEN_SETTLE' for r in ns['rules'])
 class Sim(LegacySim):
  def act(self,r):
@@ -121,7 +122,7 @@ if app and any('mh_rejected_currency' in str(r) for r in ns['rules']):
  check([m[0] for m in w.moves]==[10,11,12],'definitively refused currency does not block a later item')
  w.ack(12);s.until('CACHE_FINISH',60)
 if afk_pickup:
- w=World([item(10)]);s=Sim(w,'CACHE_PREP');s.until('CACHE_CONFIRM');s.tick(21);s.until('MAP_RETURN',60)
+ w=World([item(10)]);s=Sim(w,'CACHE_PREP');s.until('CACHE_CONFIRM');s.tick(21);s.until('MAP_RETURN',80 if native_recovery else 60)
  check(len(w.moves)==1 and w.p['mh_mm_pickup_unresolved']==0,'unconfirmed doubloons leave cache collection without a replay or a hold')
  w=World([item(11,20630,5,15),item(12,20630,1,15)]);w.unconfirmed_items=[11]
  s=Sim(w,'CACHE_PREP');s.until('CACHE_CONFIRM');s.tick(5);s.until('CACHE_SEARCH');s.until('CACHE_CONFIRM')
@@ -129,9 +130,37 @@ if afk_pickup:
 else:
  w=World([item(10)]);s=Sim(w,'CACHE_PREP');s.until('CACHE_CONFIRM');s.tick(21);s.until('HOLD');check(len(w.moves)==1 and w.p['mh_mm_pickup_unresolved']==1,'unconfirmed item move requires review without blind resend')
  w=World([item(10)]);w.p['mh_mm_pickup_unresolved']=1;s=Sim(w,'Default');s.until('HOLD');check(not w.moves,'reconnect does not replay an unresolved move')
-w=World([item(10,container=4)],opened=0);w.caches={1:{'openable':False},2:{'openable':False},3:{'openable':False},4:{'openable':True}};s=Sim(w,'CACHE_PREP');s.until('CACHE_CONFIRM',200)
-expected=[1,1,2,2,3,3,4] if settled_open else [1,2,3,4]
-check(w.used==expected and w.v['tm_cache_id']==4,'tries cache candidates with a bounded open retry until the owned cache opens')
+if native_recovery:
+ w=World([item(10)],opened=0);w.caches={1:{'openable':False}}
+ w.options['LootNearbyChests']=0;w.v['pt_skipped']=[99]
+ s=Sim(w,'CACHE_PREP');s.tick()
+ deadline=w.v['mh_cache_watch_at']
+ while w.now<deadline-1:s.tick()
+ check(w.options['LootNearbyChests']==0,'normal cache collection owns the first minute')
+ s.until('CACHE_NATIVE_WAIT')
+ check(w.now>=deadline and w.options['EnableLooting']==1 and w.options['EnableCombat']==1
+       and w.options['EnableNav']==0 and w.options['LootNearbyChests']==1,'native recovery enables loot and combat with navigation parked')
+ w.inv[1004101]=2;s.tick();paid=w.v['mh_reward_at']
+ s.tick(4);check(w.options['LootNearbyChests']==1,'native looting can finish other currency during the five-second settle')
+ s.until('MAP_BATCH')
+ check(w.now>=paid+5 and w.options['LootNearbyChests']==0 and w.v['pt_skipped']==[99]
+       and '/ra hunt start' not in w.messages,'successful recovery restores setting and preserves skipped maps for the rescan')
+ w=World(opened=0);w.caches={};w.options['LootNearbyChests']=1
+ s=Sim(w,'CACHE_PREP');s.until('CACHE_NATIVE_WAIT',70)
+ began=w.now;s.tick(29)
+ check(s.state=='CACHE_NATIVE_WAIT','vanished cache still gives native recovery its bounded window')
+ s.until('MAP_BATCH')
+ check(w.now>=began+30 and w.options['LootNearbyChests']==1 and not w.moves,'timeout restores an already-enabled preference and resumes without sending pickups')
+ w=World(opened=0);w.caches={};w.options['LootNearbyChests']=0
+ s=Sim(w,'CACHE_PREP');s.until('CACHE_NATIVE_WAIT',70)
+ s.state='MAP_DEATH';s.tick()
+ check(w.options['LootNearbyChests']==0,'death cleanup restores the nearby chest preference')
+owned_cache=3 if native_recovery else 4
+w=World([item(10,container=owned_cache)],opened=0)
+w.caches={candidate:{'openable':candidate==owned_cache} for candidate in range(1,owned_cache+1)}
+s=Sim(w,'CACHE_PREP');s.until('CACHE_CONFIRM',200)
+expected=[candidate for candidate in range(1,owned_cache) for _ in range(2 if settled_open else 1)]+[owned_cache]
+check(w.used==expected and w.v['tm_cache_id']==owned_cache,'tries cache candidates with a bounded open retry until the owned cache opens')
 if settled_open:
  w=World([item(10)],opened=0);w.caches={1:{'distance':1,'openable':False}}
  s=Sim(w,'CACHE_PREP');s.until('CACHE_OPEN_SETTLE');w.actionBusy=1;s.tick(2)
