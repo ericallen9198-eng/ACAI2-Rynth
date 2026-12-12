@@ -9,6 +9,11 @@ public sealed class PrepPlan
 {
     public const string ShrineLure = "Lure of the Wayfarer's Shrine";
     public const uint ShrineLureWcid = 1008701;
+    public const string PathLure = "Lure of the Wayward Path";
+    public const uint PathLureWcid = 1008700;
+    public bool AddPathLure {get;set;}
+    internal string SelectedLure => AddPathLure ? PathLure : AddShrineLure ? ShrineLure : "";
+    internal static bool IsLure(string name) => name is ShrineLure or PathLure;
     public bool AddShrineLure {get;set;}
     public bool RandomRecipes {get;set;}
     public int Target {get;set;}=1;
@@ -30,19 +35,20 @@ public sealed class PrepPlan
     public static readonly int[] BlankLevels=[300,325,350,375,400,450,500];
     private string[] Components()=>new[]{Scarab,Herb,Powder,Reagent,Talisman}.Where(s=>s.Length>0).Concat(Enumerable.Repeat(Taper,TaperCount)).Concat(Enumerable.Repeat(SecondTaper,SecondTaperCount)).ToArray();
     public string[] Doses() => WithLure(Components());
-    public string[] WithLure(string[] components) => AddShrineLure ? [..components, ShrineLure] : components;
+    public string[] WithLure(string[] components) => SelectedLure.Length>0 ? [..components, SelectedLure] : components;
 
     public void Validate()
     {
         if(!BlankLevels.Contains(Level))throw new InvalidDataException("Choose blank level 300, 325, 350, 375, 400, 450 or 500.");
         if(Target is <1 or >50||Budget is <0 or >10000000||TaperCount is <0 or >4||SecondTaperCount is <0 or >4||TaperCount+SecondTaperCount>4)throw new InvalidDataException("Batch 1..50, total tapers 0..4, budget 0..10,000,000.");
+        if(AddPathLure&&AddShrineLure)throw new InvalidDataException("Choose one lure per recipe.");
         if(RandomRecipes)
         {
             if(!ThreadComponentCatalog.Scarabs.Contains(Scarab,StringComparer.Ordinal))throw new InvalidDataException("Choose a supported scarab for random recipes.");
             return;
         }
         var doses=Components();
-        if(doses.Contains(ShrineLure,StringComparer.OrdinalIgnoreCase))throw new InvalidDataException("Use the Wayfarer's Shrine lure checkbox to add the lure.");
+        if(doses.Contains(ShrineLure,StringComparer.OrdinalIgnoreCase)||doses.Contains(PathLure,StringComparer.OrdinalIgnoreCase))throw new InvalidDataException("Select a lure in the Lure menu.");
         if(doses.Length is <1 or >9||new[]{Scarab,Herb,Powder,Reagent,Talisman,Taper,SecondTaper}.Any(n=>n.Length>100||n.Any(char.IsControl)||n.Contains(',')||n.Contains('`'))||Scarab.Length==0||TaperCount>0&&Taper.Length==0||SecondTaperCount>0&&SecondTaper.Length==0)
             throw new InvalidDataException("Use 1..9 exact component doses and a scarab; component names must be plain item names.");
     }
@@ -93,7 +99,8 @@ public sealed class PrepMachine
         plan=System.Text.Json.JsonSerializer.Deserialize<PrepPlan>(System.Text.Json.JsonSerializer.Serialize(plan))!;
         initial.Clear();usedFragments.Clear();foreach(var i in world.Inventory)if(i.Name=="Thread Gem")initial.Add(i.Id);
         int have=world.Inventory.Count(i=>i.Name=="Thread Gem"&&Usable(i)&&
-            (!plan.AddShrineLure||i.Description.Contains("Wayfarer's Shrine",StringComparison.OrdinalIgnoreCase)));
+            (plan.SelectedLure.Length==0||i.Description.Contains(
+                plan.AddPathLure?"Wayward Path":"Wayfarer's Shrine",StringComparison.OrdinalIgnoreCase)));
         if(plan.TopUp&&world.Inventory.Any(i=>i.Name=="Thread Gem"&&!i.Identified))throw new InvalidOperationException("Examine existing Thread Gems before top-up; unknown gems are not treated as usable or empty.");
         Data=new(){Plan=plan,Server=server,Character=character,StartedUtc=utc,Needed=plan.TopUp?Math.Max(0,plan.Target-have):plan.Target,State="Supply check"};
         next=now;deadline=now+30;newGem=0;
@@ -200,7 +207,7 @@ public sealed class PrepMachine
                 if(!Data.Plan.BuyMissing){Refused("Missing "+missing.Key+": need "+(missing.Value-Count(w,missing.Key)));return null;}
                 var (vendor, problem) = missing.Key switch
                 {
-                    PrepPlan.ShrineLure => (w.LureVendor, w.LureVendorProblem),
+                    PrepPlan.ShrineLure or PrepPlan.PathLure => (w.LureVendor, w.LureVendorProblem),
                     _ when missing.Key==Data.Plan.BlankName => (w.FragmentVendor, w.FragmentVendorProblem),
                     _ => (w.ReagentVendor, w.ReagentVendorProblem),
                 };
@@ -238,7 +245,7 @@ public sealed class PrepMachine
         }
         if(Data.State=="Loading")
         {
-            if(Data.Plan.RandomRecipes&&CurrentDoses().Length!=(Data.Plan.AddShrineLure?10:9)){Refused("Frozen random recipe missing or incomplete; no dosing or pressing");return null;}
+            if(Data.Plan.RandomRecipes&&CurrentDoses().Length!=(Data.Plan.SelectedLure.Length>0?10:9)){Refused("Frozen random recipe missing or incomplete; no dosing or pressing");return null;}
             if(Data.Dose>=CurrentDoses().Length)
             {
                 if(w.PressId==0){Refused(w.PressProblem.Length>0?w.PressProblem:"Fragment Press missing");return null;}
@@ -249,9 +256,7 @@ public sealed class PrepMachine
             var stack=w.Inventory.FirstOrDefault(i=>Matches(i,ingredient)&&i.Count>0);
             if(stack==null||!w.Inventory.Any(i=>i.Id==Data.Fragment)){Refused("Fragment or component disappeared");return null;}
             beforeCount=Count(w,ingredient);loadAck=false;Advance("Awaiting dose",now);
-            if(ingredient==PrepPlan.ShrineLure)
-                return new("Load lure",stack.Id,Data.Fragment,1,ingredient);
-            // Ordinary components use the fragment as the source.
+            // Lures are SourceUnusable and are targets of the fragment, like the other components.
             return new("Dose",Data.Fragment,stack.Id,1,ingredient);
         }
         return null;
@@ -260,7 +265,12 @@ public sealed class PrepMachine
     private uint waitingVendor;
     private void Advance(string state,double now,double settle=0){Data.State=state;deadline=now+30;next=now+settle;}
     private static int Count(PrepWorld w,string name)=>w.Inventory.Where(i=>Matches(i,name)).Sum(i=>i.Count);
-    private static bool Matches(PrepItem item,string name)=>item.Name==name&&(name!=PrepPlan.ShrineLure||item.Wcid==PrepPlan.ShrineLureWcid);
+    private static bool Matches(PrepItem item,string name)=>item.Name==name && name switch
+    {
+        PrepPlan.ShrineLure => item.Wcid==PrepPlan.ShrineLureWcid,
+        PrepPlan.PathLure => item.Wcid==PrepPlan.PathLureWcid,
+        _ => true,
+    };
     public static bool Blank(PrepItem i,int level=325)=>i.Identified&&i.Name=="Raw Fragment (Level "+level+")"&&Regex.IsMatch(i.Description,@"(?m)^Level: "+level+@"\s*$")&&i.Description.Contains("Modifiers: none",StringComparison.Ordinal)&&i.Description.Contains("Pressed: nothing",StringComparison.Ordinal)&&i.Description.Contains("Unpressed.",StringComparison.Ordinal);
     private static bool Usable(PrepItem i)=>i.Identified&&!Regex.IsMatch(i.Description,@"(?m)^Stalwart\s*:")&&Regex.IsMatch(i.Description,@"(?m)^Entries: [1-9]\d* of \d+\s*$");
 }

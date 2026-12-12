@@ -8,7 +8,7 @@ public static class ThreadComponentCatalog
     private static readonly HashSet<string> Herbs=new(StringComparer.OrdinalIgnoreCase){"Mugwort","Hyssop","Saffron","Amaranth","Damiana"};
     private static readonly HashSet<string> Reagents=new(StringComparer.OrdinalIgnoreCase){"Colcothar","Cinnabar","Cadmia","Brimstone","Realgar","Cobalt"};
     public static IReadOnlyList<string> Scarabs {get;}=Array.AsReadOnly(new[]{"Lead Scarab","Iron Scarab","Copper Scarab","Silver Scarab","Gold Scarab","Pyreal Scarab","Diamond Scarab","Platinum Scarab","Mana Scarab"});
-    public static string Role(string name)=>name==PrepPlan.ShrineLure?"Lure":name.EndsWith(" Scarab",StringComparison.OrdinalIgnoreCase)?"Scarab":
+    public static string Role(string name)=>PrepPlan.IsLure(name)?"Lure":name.EndsWith(" Scarab",StringComparison.OrdinalIgnoreCase)?"Scarab":
         name.EndsWith(" Taper",StringComparison.OrdinalIgnoreCase)?"Taper":name.EndsWith(" Talisman",StringComparison.OrdinalIgnoreCase)?"Talisman":
         name.StartsWith("Powdered ",StringComparison.OrdinalIgnoreCase)?"Powder":
         Herbs.Contains(name)?"Herb":

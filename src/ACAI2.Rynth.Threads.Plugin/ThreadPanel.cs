@@ -99,7 +99,18 @@ internal sealed class ThreadPanel
                             bool withdraw=plan.AutoWithdrawNotes;if(ImGui.Checkbox("Auto-withdraw notes when needed",ref withdraw)){plan.AutoWithdrawNotes=withdraw;Dirty=true;}
                             ImGui.TextDisabled("Off: stop on a note shortage. On: withdraw only missing notes.");
                             int cap=plan.Budget;if(ImGui.InputInt("Purchase cap (per quoted currency)",ref cap)){plan.Budget=Math.Clamp(cap,0,10000000);Dirty=true;}
-                            bool lure=plan.AddShrineLure;if(ImGui.Checkbox("Add Wayfarer's Shrine lure",ref lure)){plan.AddShrineLure=lure;Dirty=true;}
+                            string lure = plan.AddPathLure ? PrepPlan.PathLure : plan.AddShrineLure ? PrepPlan.ShrineLure : "None";
+                            if(ImGui.BeginCombo("Lure",lure))
+                            {
+                                foreach(string choice in new[]{"None",PrepPlan.PathLure,PrepPlan.ShrineLure})
+                                    if(ImGui.Selectable(choice,lure==choice))
+                                    {
+                                        plan.AddPathLure=choice==PrepPlan.PathLure;
+                                        plan.AddShrineLure=choice==PrepPlan.ShrineLure;
+                                        Dirty=true;
+                                    }
+                                ImGui.EndCombo();
+                            }
                             if(plan.RandomRecipes)
                             {
                                 if(ImGui.BeginCombo("Scarab (fixed)",plan.Scarab))

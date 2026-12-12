@@ -1,4 +1,4 @@
-# Threads v0.1.9 beta
+# Threads v0.1.10 beta
 
 The sparkle icon in Rynth’s toolbar opens/closes Threads. `/acai2threads` still opens
 it, and `/acai2threads hide` closes it. Rynth owns the frame, placement, resizing,
@@ -122,8 +122,10 @@ nearby vendor and buys shortages within the selected
 per-currency purchase cap; this excludes any server-imposed pressing fee. Funds,
 space and vendor availability must permit the transaction.
 
-Enable **Add Wayfarer's Shrine lure** to put one lure on each raw fragment
-after the ordinary components and before pressing. This works with manual and
+Use the **Lure** menu to select **Lure of the Wayward Path** for a trial of any
+kind, **Lure of the Wayfarer's Shrine** for the shrine trial, or **None**. The
+recipe uses one chosen lure per raw fragment after the ordinary components and
+before pressing. Existing Shrine selections stay selected until you change them. This works with manual and
 randomized recipes. With **Buy missing supplies** enabled, the app buys the
 shortage from **Lure-Steward Teodric Vane** using his live quote. **Auto-withdraw
 notes when needed** can withdraw missing Promissory Notes with `/b w pn` and
