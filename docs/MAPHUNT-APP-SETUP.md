@@ -7,7 +7,7 @@ Combat plugin is required. Any DreamWeave character can use it.
 
 ## Fresh installation
 
-1. Have RynthCore with RynthAi and RynthNav enabled. MapHunt v0.3.9 targets the
+1. Have RynthCore with RynthAi and RynthNav enabled. MapHunt v0.3.10 targets the
    stock **2026.12.11.1** release. Keep the RynthAi DLL installed by the launcher.
 2. Close all AC windows. Download the **MapHunt App Windows ZIP** and right-click
    it in Downloads, choose **Extract All**, then Extract.
@@ -33,6 +33,17 @@ exist. The app prepares only **MetaFiles\MapHunt App.af** from its bundled resou
 if replacing an older copy, it keeps one `.previous` backup. For mesh clue travel,
 the app writes a single reusable `NavProfiles\ACAI2-MapHunt-Step.nav` file.
 Player routes and loot profiles stay in place.
+
+## Updating an existing install
+
+Close the game and extract the ZIP into your existing MapHunt app folder,
+replacing the app files. Keep the existing Rynth Plugins entry and RynthAi DLL.
+After relaunching, check the version in the panel or with `/acai2maphunt status`.
+
+If MapHunt reports an unreadable profile, use **Back up and rebuild profile**.
+MapHunt saves the original alongside the new profile, imports available settings
+from RynthAi, and waits for you to review them and press **Start / Resume**.
+If the folder cannot be written, fix access to it before retrying the recovery.
 
 ## What is available
 

@@ -10,7 +10,7 @@ namespace ACAI2.Rynth.MapHunt.Plugin;
 
 public sealed class MapHuntPlugin:RynthPluginBase
 {
-    public const string Version="0.3.9";
+    public const string Version="0.3.10";
     internal static readonly ToolbarWindow Toolbar=new("maphunt","MapHunt","\uEDE2",430,415);
     private readonly ToolbarVisibility toolbar=new(Toolbar);
     public override uint MinimumApiVersion=>92;
@@ -28,7 +28,8 @@ public sealed class MapHuntPlugin:RynthPluginBase
     private uint player;
     private int lifecycle;
     private volatile bool waiting;
-    private bool ready,profileReadable=true,renderFailed,deferredStop;
+    private volatile bool profileReadable=true;
+    private bool ready,renderFailed,deferredStop;
     private double nextProbe,nextStep;
     private static double Now=>System.Diagnostics.Stopwatch.GetTimestamp()/(double)System.Diagnostics.Stopwatch.Frequency;
     private string Root=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ACAI2-MapHunt");
@@ -113,10 +114,22 @@ public sealed class MapHuntPlugin:RynthPluginBase
             }
             if(request.Epoch!=epoch||controller==null||profile==null)continue;
             if(request.Command=="export"){ExportDiagnostics();continue;}
+            if(request.Command=="status")
+            {
+                string status=profileReadable?controller.View.Phase+": "+controller.View.Detail:"Saved profile unreadable. Open MapHunt to rebuild it.";
+                Host.WriteToChat("[ACAI2 MapHunt] v"+Version+" | "+status,1);
+                continue;
+            }
             try
             {
-                if(!profileReadable)throw new InvalidOperationException("Saved profile is unreadable; preserve it for review before starting.");
                 bool safe=Host.GetPlayerId()==player&&Host.HasIsPortaling&&!Host.IsPortaling();
+                if(request.Command=="recover-profile")
+                {
+                    if(!profileReadable&&safe)RecoverProfile();
+                    else if(!safe)notice="Wait for login or portal travel to finish, then try again.";
+                    continue;
+                }
+                if(!profileReadable)continue;
                 if(!safe&&request.Command is "start" or "preferences"){notice="Wait for login or portal travel to finish, then try again.";continue;}
                 if(!safe&&request.Command=="stop"){profile.Active=false;profile.Event=null;deferredStop=true;Save();continue;}
                 switch(request.Command)
@@ -124,9 +137,8 @@ public sealed class MapHuntPlugin:RynthPluginBase
                     case "native-stop":controller.ObserveManualStop();break;
                     case "start":controller.Begin(time);break;
                     case "stop":controller.Stop();break;
-                    case "preferences":controller.Preferences(request.Preferences!);break;
+                    case "preferences":controller.Preferences(request.Preferences!);Volatile.Write(ref view,controller.View);break;
                     case "appearance":profile.Visible=request.Visible;profile.X=request.X;profile.Y=request.Y;profile.RynthAiFolder=request.Folder;Save();break;
-                    case "status":Host.WriteToChat("[ACAI2 MapHunt] "+controller.View.Phase+": "+controller.View.Detail,1);break;
                 }
             }
             catch(Exception ex){controller.Fault(ex.Message);notice=ex.Message;}
@@ -144,6 +156,23 @@ public sealed class MapHuntPlugin:RynthPluginBase
         }
         catch(Exception ex){controller.Fault(ex.Message);Volatile.Write(ref view,controller.View);notice=ex.Message;}
     }
+    private void RecoverProfile()
+    {
+        if(profile==null||bot==null)return;
+        var replacement=new MapHuntProfile{Server=profile.Server,Character=profile.Character,Visible=panel.Visible};
+        var recovered=new MapHuntController(bot,replacement,PrepareMeta,Save,RecordDiagnostic);
+        recovered.ImportPreferences(); // Read per-character RynthAi settings before touching the file.
+        string backup=replacement.BackUpAndRebuild(path);
+        profile=replacement;
+        controller=recovered;
+        panel.Load(replacement);
+        ready=true;
+        profileReadable=true;
+        Volatile.Write(ref view,recovered.View);
+        notice="Profile rebuilt. Review the settings before starting. Backup: "+Path.GetFileName(backup);
+        RecordDiagnostic("Profile rebuilt. Original saved to "+backup);
+    }
+
     private void RecordDiagnostic(string line)
     {
         diagnostics.Add(line);
@@ -182,7 +211,7 @@ public sealed class MapHuntPlugin:RynthPluginBase
         {
             var snapshot=Volatile.Read(ref view);
             long bound=Volatile.Read(ref epoch);
-            panel.Draw(character,snapshot,notice,
+            panel.Draw(character,snapshot,notice,profileReadable,
                 cmd=>{if(requests.Count<32)requests.Enqueue(new(bound,cmd));},
                 p=>{if(requests.Count<32)requests.Enqueue(new(bound,"preferences",p));},
                 (visible,x,y,folder)=>{if(requests.Count<32)requests.Enqueue(new(bound,"appearance",Visible:visible,X:x,Y:y,Folder:folder));},

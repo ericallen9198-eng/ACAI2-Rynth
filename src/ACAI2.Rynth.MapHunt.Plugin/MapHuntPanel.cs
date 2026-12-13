@@ -10,13 +10,13 @@ internal sealed class MapHuntPanel
     private int frame=-1;
     public bool Visible=true;
     public void Load(MapHuntProfile p){Visible=p.Visible;x=p.X;y=p.Y;directory=p.RynthAiFolder;position=true;}
-    public void Draw(string character,MapHuntView view,string notice,Action<string> command,Action<MapHuntPreferences> preferences,Action<bool,float,float,string> appearance,bool hosted)
+    public void Draw(string character,MapHuntView view,string notice,bool profileReadable,Action<string> command,Action<MapHuntPreferences> preferences,Action<bool,float,float,string> appearance,bool hosted)
     {
         if((!hosted&&!Visible)||ImGui.GetCurrentContext()==IntPtr.Zero)return;
         int f=ImGui.GetFrameCount();if(frame==f)return;frame=f;
         if(hosted)
         {
-            DrawBody(view,notice,command,preferences,appearance);
+            DrawBody(view,notice,profileReadable,command,preferences,appearance);
             return;
         }
         if(position){ImGui.SetNextWindowPos(new(x,y),ImGuiCond.Always);position=false;}
@@ -32,15 +32,24 @@ internal sealed class MapHuntPanel
             {
                 var pos=ImGui.GetWindowPos();if(pos.X!=x||pos.Y!=y||visible!=Visible){x=pos.X;y=pos.Y;Visible=visible;appearance(Visible,x,y,directory);}
                 if(!expanded)return;
-                DrawBody(view,notice,command,preferences,appearance);
+                DrawBody(view,notice,profileReadable,command,preferences,appearance);
             }
             finally{ImGui.End();}
         }
         finally{ImGui.PopStyleColor(2);ImGui.PopStyleVar();}
     }
-    private void DrawBody(MapHuntView view,string notice,Action<string> command,
+    private void DrawBody(MapHuntView view,string notice,bool profileReadable,Action<string> command,
         Action<MapHuntPreferences> preferences,Action<bool,float,float,string> appearance)
     {
+        ImGui.TextDisabled("MapHunt v"+MapHuntPlugin.Version);
+        if(!profileReadable)
+        {
+            ImGui.TextWrapped("MapHunt could not read the saved profile.");
+            if(notice.Length>0)ImGui.TextWrapped(notice);
+            if(ImGui.Button("Back up and rebuild profile"))command("recover-profile");
+            if(ImGui.SmallButton("Export beta diagnostics"))command("export");
+            return;
+        }
         ImGui.TextColored(new(.38f,.9f,.77f,1),view.Phase);
         ImGui.TextWrapped(view.Detail);
         if(notice.Length>0)ImGui.TextWrapped(notice);

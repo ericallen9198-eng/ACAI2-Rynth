@@ -54,7 +54,7 @@ public sealed class MapHuntProfile
         if(!float.IsFinite(X)||X<0)X=260;if(!float.IsFinite(Y)||Y<0)Y=120;
         if(PendingPickup is { } p&&(p.Container==0||p.Item==0||p.Template==0||p.Amount<1||!double.IsFinite(p.InventoryBefore)||p.InventoryBefore<0))throw new InvalidDataException("Invalid currency checkpoint");
         SkippedPickups=(SkippedPickups??[]).TakeLast(64).ToList();
-        if(Event!=null&&(!MapHuntGeometry.TryCoordinates(Event.Anchor,out _,out _)||!double.IsFinite(Event.Deadline)||!double.IsFinite(Event.Doubloons)||Event.Doubloons<0||Event.State.Length>64))throw new InvalidDataException("Invalid encounter checkpoint");
+        if(Event!=null&&(!MapHuntGeometry.TryCoordinates(Event.Anchor,out _,out _)||!double.IsFinite(Event.Deadline)||!double.IsFinite(Event.Doubloons)||Event.Doubloons<0||Event.State==null||Event.State.Length>64))throw new InvalidDataException("Invalid encounter checkpoint");
     }
     public static MapHuntProfile Load(string path,string server,string character)
     {
@@ -62,6 +62,20 @@ public sealed class MapHuntProfile
         if(new FileInfo(path).Length>16384)throw new InvalidDataException("MapHunt profile exceeds its size limit");
         var p=JsonSerializer.Deserialize<MapHuntProfile>(File.ReadAllText(path))??throw new InvalidDataException("Empty MapHunt profile");p.Validate(server,character);return p;
     }
+    public string BackUpAndRebuild(string path)
+    {
+        // A meanwhile-repaired profile should not be replaced by a stale panel request.
+        try { Load(path,Server,Character); }
+        catch(Exception ex) when(ex is JsonException or InvalidDataException)
+        {
+            string backup=path+".unreadable-"+Path.GetRandomFileName()+".bak";
+            File.Copy(path,backup,overwrite:false);
+            Save(path);
+            return backup;
+        }
+        throw new InvalidOperationException("The profile is readable now. Reopen the game to load it.");
+    }
+
     public void Save(string path)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);string temp=path+".tmp";

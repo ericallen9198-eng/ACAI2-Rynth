@@ -141,6 +141,20 @@ try
  Check(mismatch,"a different character cannot inherit the saved run");
  File.WriteAllText(json,"malformed");bool malformed=false;try{MapHuntProfile.Load(json,"DreamWeave","Samm");}catch{malformed=true;}
  Check(malformed&&File.ReadAllText(json)=="malformed","unreadable settings remain intact for review");
+ var replacement=new MapHuntProfile{Server="DreamWeave",Character="Samm",Preferences=new(true,30,130,5,true)};
+ Directory.CreateDirectory(json+".tmp");
+ bool writeFailed=false;
+ try{replacement.BackUpAndRebuild(json);}catch(UnauthorizedAccessException){writeFailed=true;}catch(IOException){writeFailed=true;}
+ Check(writeFailed&&File.ReadAllText(json)=="malformed","failed recovery preserves the original profile");
+ Directory.Delete(json+".tmp");
+ string backup=replacement.BackUpAndRebuild(json);
+ var rebuilt=MapHuntProfile.Load(json,"DreamWeave","Samm");
+ Check(File.ReadAllText(backup)=="malformed"&&rebuilt.Preferences.Threshold==5&&!rebuilt.Active&&rebuilt.Event==null&&rebuilt.PendingPickup==null,
+       "explicit recovery preserves the original bytes and installs an inactive profile with imported preferences");
+ bool refusedHealthy=false;
+ try{replacement.BackUpAndRebuild(json);}catch(InvalidOperationException){refusedHealthy=true;}
+ Check(refusedHealthy&&MapHuntProfile.Load(json,"DreamWeave","Samm").Preferences.Threshold==5,
+       "recovery does not replace a healthy profile from a stale request");
 }
 finally{Directory.Delete(folder,true);}
 if(args.Length>0)File.WriteAllText(args[0],System.Text.Json.JsonSerializer.Serialize(FakeBot.All.SelectMany(b=>b.Calls).Distinct().ToArray()));
