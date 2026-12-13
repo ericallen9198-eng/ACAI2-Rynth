@@ -186,7 +186,7 @@ if (pluginPath != null)
 }
 string sourceRoot=Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(),"src","ACAI2.Rynth.Plugin"));
 if(Directory.Exists(sourceRoot)) {
-    var allowed=new HashSet<string>{"Log","WriteToChat","GetScreenMode","GetPlayerId","TryGetWorldName","TryGetObjectName","TryGetObjectPosition","HasAppraisalData","GetLiveObjectIds","SetPanelOpen","InvokeChatParser","TryGetObjectBitfield","GetPluginExportJson","GetGroundContainerId","GetContainerContents","TryGetObjectOwnershipInfo"};
+    var allowed=new HashSet<string>{"Log","WriteToChat","GetScreenMode","GetPlayerId","TryGetWorldName","TryGetObjectName","TryGetObjectPosition","HasAppraisalData","GetLiveObjectIds","SetPanelOpen","InvokeChatParser","TryGetObjectBitfield","GetPluginExportJson","GetGroundContainerId","GetContainerContents","TryGetObjectOwnershipInfo","TryGetObjectWcid","TryGetObjectIntProperty"};
     var used=Directory.GetFiles(sourceRoot,"*.cs").SelectMany(path=>System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(path),@"[Hh]ost\.(\w+)\s*\(").Select(m=>m.Groups[1].Value)).ToArray();
     Check(used.Length>0 && used.All(allowed.Contains),"plugin native calls are read APIs, local diagnostics and the guarded Keyfer chat dispatcher only");
 }
@@ -195,6 +195,7 @@ await KeyferChecks.Run(Check);
 await TulmadaEventChecks.Run(Check);
 InsultChecks.Run(Check);
 OwnLootChecks.Run(Check);
+CarriedInventoryChecks.Run(Check);
 await BridgeLootChecks.Run(Check);
 await ModelMigrationChecks.Run(Check);
 await ProviderHttpChecks.Run(Check);

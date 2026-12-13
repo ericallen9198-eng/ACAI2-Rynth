@@ -201,3 +201,11 @@ require complete paths, expected elevations, mesh raycasts and camp portal
 clearance before loading a bounded temporary nav. Only Lua enables acknowledged
 walking. Preserve durable survey progress, native recovery and explicit Stop.
 Windows publish/load/installer checks are required before distributing its DLL.
+
+The user authorized Keyfer's read-only carried-inventory awareness and bounded local
+item-origin memory. Sample only his configured native session on OnTick, verify
+ownership through cached container chains, and expose bounded question-relevant
+context. No identification, moving, equipping, selling or giving is added. Origins
+require native exact-object container-to-owned observations; names alone never
+prove provenance. User-described future gifting may name any recipient, but no
+transfer execution is authorized in this inventory-awareness implementation.

@@ -7,6 +7,7 @@ using System.Linq;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -39,6 +40,12 @@ namespace ACAI2.Rynth.Core.Keyfer
             playerTimeouts.TryGetValue(TimeoutKey(server, character, speaker), out until) && until > config.UtcNow;
         private DateTime lastTreasureErrorUtc;
         private readonly OwnLootLedger ownLoot;
+        private readonly CarriedInventoryLedger inventory;
+        public void ForgetItem(uint id,DateTime now)=>inventory.Forget(id,now);
+        public void ForgetItemOrigins(DateTime now)=>inventory.ForgetAll(now);
+        public void Inventory(CarriedItem[] items,DateTime now)=>inventory.Update(items,now);
+        public void InventoryUnavailable(DateTime now)=>inventory.Unavailable(now);
+        public void ItemOrigin(CarriedItem item,uint sourceId,string source,string location,DateTime now)=>inventory.ObserveOrigin(item,sourceId,source,location,now);
         public void ChestSnapshot(string json)=>ownLoot.Poll(json,config.UtcNow);
         public void ChestReceipt(uint id,string name,string chest)=>ownLoot.NativeReceipt(id,name,chest,config.UtcNow);
         private readonly System.Collections.Generic.HashSet<string> publicNames = new(StringComparer.OrdinalIgnoreCase);
@@ -77,7 +84,7 @@ namespace ACAI2.Rynth.Core.Keyfer
             else speech.Enqueue(new Delivery{Server=server,Character=character,Channel=chat.Channel,Speaker=chat.Speaker,Text=ConversationEmotes.Command(reaction.Emote),EmoteOnly=true,Ambient=true,EmoteExpires=config.UtcNow.AddSeconds(10)});
         }
 
-        public KeyferConversation(KeyferSettings config) { this.config = config; ownLoot=new(config.keyferServer,config.keyferCharacter,config.InstanceId,config.DataRoot,config.UtcNow); http=config.CreateHttp(); treasure = new TreasureClient(config); leaderboards = new LeaderboardClient(config); }
+        public KeyferConversation(KeyferSettings config) { this.config = config; inventory=new(config.keyferServer,config.keyferCharacter,config.InstanceId,config.DataRoot); ownLoot=new(config.keyferServer,config.keyferCharacter,config.InstanceId,config.DataRoot,config.UtcNow); http=config.CreateHttp(); treasure = new TreasureClient(config); leaderboards = new LeaderboardClient(config); }
 
         public bool Enabled(string server, string character)
         {
@@ -165,7 +172,7 @@ namespace ACAI2.Rynth.Core.Keyfer
             if (!Enabled(server, character)) return "Keyfer replies disabled for this client.";
             LoadState(server, character);
             return "Keyfer enabled | public quiet " + (quiet ? "ON" : "OFF") + " | General muted " + (state.GeneralQuiet ? "YES" : "NO") +
-                " | DW event alerts " + (config.keyferWorldEvents && server.Equals("DreamWeave", StringComparison.OrdinalIgnoreCase) ? "ON" : "OFF") + " | loot keeps " + ownLoot.Snapshot(config.UtcNow).ConfirmedKeepPickups + " | pending " + pending;
+                " | DW event alerts " + (config.keyferWorldEvents && server.Equals("DreamWeave", StringComparison.OrdinalIgnoreCase) ? "ON" : "OFF") + " | loot keeps " + ownLoot.Snapshot(config.UtcNow).ConfirmedKeepPickups + " | "+inventory.Status(config.UtcNow)+" | pending " + pending;
         }
 
         private void QueueAbsorption(ChatObservation notice)
@@ -314,6 +321,7 @@ namespace ACAI2.Rynth.Core.Keyfer
                 return;
             }
             var lootContext=ownLoot.Snapshot(config.UtcNow);
+            var carriedContext=Regex.IsMatch(chat.Message,@"\b(?:packs?|bags?|inventory|wearing|equipped|carry|carrying|carried|weapons?|gear|items?|axe|sword|wand|bow|loot|looted|pulled|pickups?|favou?rite)\b|\bwhere\b.*\b(?:get|got|find|found)\b",RegexOptions.IgnoreCase)?inventory.Snapshot(chat.Message,config.UtcNow):null;
             Task.Run(async () =>
             {
                 bool acquired=false;
@@ -335,7 +343,7 @@ namespace ACAI2.Rynth.Core.Keyfer
                     {
                         InstanceId = instance, Server = server, Character = character,
                         Channel = chat.Channel=="Local"?(arenaCommand?"Tell":"Allegiance"):chat.Channel,
-                        SpeakerId = speakerId, Speaker = chat.Speaker, Question = chat.Message, LootObservation=lootContext
+                        SpeakerId = speakerId, Speaker = chat.Speaker, Question = chat.Message, LootObservation=lootContext, InventoryObservation=carriedContext
                     }).ConfigureAwait(false);
                     var reply = new KeyferJson().Deserialize<KeyferAnswer>(result);
                     DateTime timeoutUntil;
@@ -476,7 +484,7 @@ namespace ACAI2.Rynth.Core.Keyfer
             }
         }
 
-        public void Dispose() { stopped = true; treasure.Dispose(); leaderboards.Dispose(); http.Dispose(); }
+        public void Dispose() { stopped = true; inventory.Save(config.UtcNow,true); treasure.Dispose(); leaderboards.Dispose(); http.Dispose(); }
         public sealed class QuietState
         {
             public string Server { get; set; } = "";

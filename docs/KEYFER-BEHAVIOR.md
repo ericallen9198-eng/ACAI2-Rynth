@@ -1,4 +1,52 @@
-# Keyfer behavior reference — plugin v0.3.8 / Bridge v0.20.7
+# Keyfer behavior reference — plugin v0.3.9 / Bridge v0.20.8
+
+## v0.3.9 current packs and item origins
+
+Keyfer can now answer personal inventory questions using a current read-only view
+of his own packs and equipped items. Try “What is your favorite weapon in your
+packs?” and “Where did you get that Frost War Axe?” Current ownership is separate
+from his dated chest-find memories. `/acai2r keyfer status` includes the latest
+pack object count and origin-record count, or says that a fresh scan is unavailable.
+
+The reader uses cached native container ownership on the plugin pump every three
+seconds, including nested packs, with a 2,048-object scan bound. It does not call the unsupported live container
+count API. Optional cached spell names refresh at most every 30 seconds; this is
+not a new appraisal and may predate item changes. Unread stack quantities are
+explicitly unknown, never guessed as one unit. No identification, item movement,
+equipping, selling or giving is performed. Future gifting could name any recipient,
+but it is not implemented or enabled by this update.
+
+When an exact item object is observed in an opened world container and then in
+Keyfer's owned inventory, its source name, raw source cell/local position when
+available, identity and observed pickup time are recorded. This includes chests,
+caches and corpses when the transition is visible. Missing or missed evidence stays
+unknown. Existing items cannot be assigned an old source by matching a name alone.
+Duplicate names never inherit each other's provenance. Merged stacks do not get
+an invented single origin for every unit. Source records are observations, not
+kill credit, a guessed town name or a promise of current ownership.
+
+Verified creation stamps permit origin matching after a relog and fresh inventory
+scan. Without a creation stamp, provenance continuity is limited to that live
+session; a deletion or restart makes it unknown. Own-corpse recovery preserves an
+existing verified original source. Origin memory is bounded to 1,024 records and
+512 KiB per character, favoring current weapons/current items over older records.
+The local `KeyferInventory/<server>/<character>/origins.json` journal is saved at
+most once per 30 seconds plus normal shutdown. A crash can lose recent unsaved
+observations. The current inventory itself is never restored as a live claim.
+
+Only questions relevant to packs/items receive an inventory excerpt, at most 24
+items. It is not a complete listing; omission is not proof an item is absent.
+Stale, malformed, foreign-session and Discord-injected inventory payloads are
+rejected. Names and cached spell/source text are data, never command instructions.
+No full pack dump is added to routine telemetry or automatically announced.
+
+Update the FULL client/dependency package and Bridge together: stop the Bridge,
+close the game, extract the ZIP and replace matching program files in their active
+folders. Preserve keyfer.json, Data, Knowledge, Config, API/environment settings and
+existing Keyfer registration. Confirm **plugin v0.3.9 / Bridge v0.20.8**. All prior
+allegiance routing, General-only game moderation, Tulmada alerts and banter fixes
+remain. Watch the first new chest pickup, then ask about that item. Automated tests
+use fake game/HTTP boundaries; live native timing still needs verification.
 
 ## v0.3.8 allegiance conversation policy
 

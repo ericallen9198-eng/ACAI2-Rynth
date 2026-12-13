@@ -9,7 +9,7 @@ namespace ACAI2.Rynth.Plugin;
 
 public sealed partial class PilotPlugin : RynthPluginBase
 {
-    public const string Version = "0.3.8";
+    public const string Version = "0.3.9";
     private readonly object sessionGate=new();
     private KeyferSession? keyfer;
     private KeyferSettings keyferSettings=new();
@@ -31,7 +31,7 @@ public sealed partial class PilotPlugin : RynthPluginBase
         settings = PilotSettings.Load(Path.Combine(DataRoot, "pilot.json"));
         keyferSettings=KeyferSettings.Load(KeyferPath);keyferSettings.DataRoot=DataRoot;
         observations = new(settings); bridge = new(settings);
-        Host.Log("[ACAI2.Rynth] v0.3.5 Keyfer adapter. Combat UI excluded. Keyfer "+(keyferSettings.keyferEnabled?"enabled for "+keyferSettings.keyferServer+" / "+keyferSettings.keyferCharacter:"disabled; configure keyfer.json"));
+        Host.Log("[ACAI2.Rynth] v"+Version+" Keyfer adapter. Combat UI excluded. Keyfer "+(keyferSettings.keyferEnabled?"enabled for "+keyferSettings.keyferServer+" / "+keyferSettings.keyferCharacter:"disabled; configure keyfer.json"));
         return 0;
     }
     // Lifecycle callbacks only signal state changes. Native reads and local UI writes happen on the pump.
@@ -50,7 +50,7 @@ public sealed partial class PilotPlugin : RynthPluginBase
     }
     private void ObjectChanged() { var lease = observations?.Current; if (AcceptCallbacks && lease != null) observations!.ObserveObject(lease); }
     public override void OnCreateObject(uint id) => ObjectChanged();
-    public override void OnDeleteObject(uint id) => ObjectChanged();
+    public override void OnDeleteObject(uint id) { ObjectChanged();if(AcceptCallbacks)QueueInventoryDelete(id); }
     public override void OnUpdateObject(uint id) => ObjectChanged();
     public override void OnUpdateObjectInventory(uint id) => ObjectChanged();
     public override void OnChatBarEnter(string? text, ref int eat)
@@ -91,7 +91,9 @@ public sealed partial class PilotPlugin : RynthPluginBase
             {
                 try
                 {
+                    DrainInventoryDeletes(keyfer,now);
                     try{SampleOwnChest(keyfer,active.Identity.PlayerId,now);}catch{ /* Missing optional RynthAi observation must not silence conversations. */ }
+                    SampleCarriedInventory(keyfer,active.Identity.PlayerId,now);
                     keyfer.Pump(command=>{
                     if(!AcceptCallbacks||observations.Current!=active||active.Token.IsCancellationRequested||!Host.HasInvokeChatParser)throw new InvalidOperationException("Keyfer native send unavailable.");
                     if(!Host.InvokeChatParser(command))throw new InvalidOperationException("Rynth rejected the chat command.");
@@ -127,7 +129,7 @@ public sealed partial class PilotPlugin : RynthPluginBase
     private void EndSession()
     {
         while(commands.TryDequeue(out _))Interlocked.Decrement(ref commandCount);
-        ResetChestObservation();
+        ResetChestObservation();ResetInventoryObservation();
         lock(sessionGate){keyfer?.Dispose();keyfer=null;observations?.End();keyferStatus="Waiting for Keyfer login";}
     }
     private void StartKeyfer()

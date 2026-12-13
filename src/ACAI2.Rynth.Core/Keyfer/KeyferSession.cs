@@ -99,6 +99,11 @@ public sealed class KeyferSession : IDisposable
             send(command);
         },local);
     }
+    public void ForgetItem(uint id,DateTime now){if(!stop.IsCancellationRequested)conversation.ForgetItem(id,now);}
+    public void ForgetItemOrigins(DateTime now){if(!stop.IsCancellationRequested)conversation.ForgetItemOrigins(now);}
+    public void ObserveInventory(CarriedItem[] items,DateTime now){if(!stop.IsCancellationRequested)conversation.Inventory(items,now);}
+    public void InventoryUnavailable(DateTime now){if(!stop.IsCancellationRequested)conversation.InventoryUnavailable(now);}
+    public void ObserveItemOrigin(CarriedItem item,uint sourceId,string source,string location,DateTime now){if(!stop.IsCancellationRequested)conversation.ItemOrigin(item,sourceId,source,location,now);}
     public void ObserveChest(string? json){chestControlJson=json;chestControlAt=DateTime.UtcNow;if(!stop.IsCancellationRequested&&json!=null)conversation.ChestSnapshot(json);}
     public void ObserveChestReceipt(uint id,string name,string chest){if(!stop.IsCancellationRequested)conversation.ChestReceipt(id,name,chest);}
     public string Control(string option)

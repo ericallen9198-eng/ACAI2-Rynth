@@ -74,6 +74,14 @@ internal static class KeyferChecks
             check(!fake.Calls.Where(x=>x.Path.EndsWith("/perception")||x.Path.EndsWith("/chat")).Any(x=>x.Json.Contains("PRIVATE HELLO")),"private text never enters public observation or perception routes");
             using(var ask=JsonDocument.Parse(fake.Calls.Single(x=>x.Path=="/v1/keyfer/ask").Json))
                 check(ask.RootElement.GetProperty("InstanceId").GetString()==lease.InstanceId&&ask.RootElement.GetProperty("Character").GetString()==who.Character&&ask.RootElement.GetProperty("Channel").GetString()=="Tell","ask preserves session identity and private channel");
+            var heldAxe=new CarriedItem(0x80200001,900,"Frost War Axe",1,1,1700000000,false,[],false);
+            client.ObserveInventory([heldAxe],clock);client.ObserveItemOrigin(heldAxe,500,"Legendary Weapon Chest","",clock);
+            clock=clock.AddSeconds(3);int inventoryAsks=fake.Calls.Count(x=>x.Path.EndsWith("/ask"));
+            client.Capture("Samm tells you, \"What is your favorite weapon in your packs?\"",3,DateTime.UtcNow);client.Pump(sent.Add,local.Add);
+            await Until(()=>fake.Calls.Count(x=>x.Path.EndsWith("/ask"))>inventoryAsks);
+            await Until(()=>{client.Pump(sent.Add,local.Add);return client.Control("status").Contains("pending 0");});
+            using(var askInventory=JsonDocument.Parse(fake.Calls.Last(x=>x.Path.EndsWith("/ask")).Json))
+                check(askInventory.RootElement.GetProperty("InventoryObservation").GetProperty("Items")[0].GetProperty("Origin").GetProperty("Source").GetString()=="Legendary Weapon Chest","actual native-session question carries fresh inventory and a typed exact-object source");
             int asks=fake.Calls.Count(x=>x.Path.EndsWith("/ask"));
             client.Capture("[RynthAi] Looted [Keep] Dolabra (rule \"(MOD25) Melee / Attack >=25%\"): +16%a, +16%md, Legendary Heart Thirst",1,DateTime.UtcNow);client.Pump(sent.Add,local.Add);
             check(fake.Calls.Count(x=>x.Path.EndsWith("/ask"))==asks,"own pickup capture does not ask AI or announce every item");

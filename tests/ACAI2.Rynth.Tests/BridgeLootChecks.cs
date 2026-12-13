@@ -39,6 +39,12 @@ internal static class BridgeLootChecks
                     fake.Body.Contains("This is a personal conversation"),
                     "reported personal weapon/loot question uses existing findings without a wiki tool or referral");
             }
+            var carried=new CarriedInventoryLedger("DreamWeave","Keyfer Sutherland","loot-test",root);
+            var currentAxe=new CarriedItem(100,900,"Frost War Axe",1,1,1700000000,false,["Epic Heart Thirst"],false);
+            carried.ObserveOrigin(currentAxe,500,"Legendary Weapon Chest","",DateTime.UtcNow);carried.Update([currentAxe],DateTime.UtcNow);
+            var current=await service.AskAsync(new(){InstanceId="loot-test",Server="DreamWeave",Character="Keyfer Sutherland",Speaker="Toe",SpeakerId="current-carry",Channel="Tell",Question="What is your favorite weapon in your packs?",InventoryObservation=carried.Snapshot("favorite weapon",DateTime.UtcNow)});
+            check(current.Ok&&fake.Body.Contains("carriedInventory")&&fake.Body.Contains("Frost War Axe")&&fake.Body.Contains("Legendary Weapon Chest")&&fake.Body.Contains("what is in your packs NOW"),"real Bridge request supplies current carried weapon and exact observed origin rather than relying on old chest memories");
+            using(var body=JsonDocument.Parse(fake.Body))check(!body.RootElement.TryGetProperty("tools",out _),"personal current-pack question avoids unnecessary wiki lookup");
             fake.Reply = "I like the Yari\u2019s reach and \u201cquick\u201d feel\u2026";
             var punctuation = await service.AskAsync(new() { InstanceId="loot-test", Server="DreamWeave", Character="Keyfer Sutherland",
                 Speaker="Toe", SpeakerId="punctuation", Channel="Tell", Question="What is your favorite weapon lately?", LootObservation=ledger.Snapshot(DateTime.UtcNow) });
