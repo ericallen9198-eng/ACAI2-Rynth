@@ -4,7 +4,7 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <PlatformTarget>x86</PlatformTarget>
     <RuntimeIdentifier>win-x86</RuntimeIdentifier>
-    <Version>1.0.5</Version>
+    <Version>2.0.0</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <PublishAot>false</PublishAot>
     <SelfContained>false</SelfContained>
@@ -12,13 +12,14 @@
     <AssemblyName>ACAI2.Rynth.QuiverToolbar</AssemblyName>
     <RynthPluginName>QuiverTender.Toolbar</RynthPluginName>
     <RynthPluginMinEngineApi>92</RynthPluginMinEngineApi>
-    <RynthPluginDescription>Native toolbar launcher for the Quiver Tender RynthLua app.</RynthPluginDescription>
+    <RynthPluginDescription>Quiver Tender arrow reserve, fletching, inventory care, and HUD.</RynthPluginDescription>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="ImGui.NET" Version="1.91.6.1" ExcludeAssets="runtime" />
     <ProjectReference Include="..\..\external\RynthCore\src\RynthCore.PluginSdk\RynthCore.PluginSdk.csproj" />
     <ProjectReference Include="..\..\external\RynthCore\src\RynthCore.PluginCore\RynthCore.PluginCore.csproj" />
   </ItemGroup>
+  <ItemGroup><EmbeddedResource Include="FieldLeather.rgba" LogicalName="QuiverTender.FieldLeather" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/ToolbarWindow.cs" Link="Ui/ToolbarWindow.cs" /></ItemGroup>
   <Import Project="..\..\external\RynthCore\src\RynthCore.PluginSdk\build\RynthCore.PluginSdk.targets" />
   <!-- The SDK import runs before IntermediateOutputPath is populated. Keep its

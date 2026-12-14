@@ -1,78 +1,15 @@
-using System.Globalization;
-using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using ACAI2.Rynth.Ui;
-using ImGuiNET;
 using RynthCore.PluginCore;
 using RynthCore.PluginSdk;
 
 namespace ACAI2.Rynth.QuiverToolbar;
 
-public sealed class QuiverLauncher : RynthPluginBase
-{
-    internal static readonly ToolbarWindow Window = new("quiver-tender", "Quiver Tender", "\uE532", 330, 245);
-    public override uint MinimumApiVersion => 92;
-
-    private const string CountCommand = "/quiverhudcount ";
-    private int request;
-    private HudSample? sample;
-    private sealed record HudSample(uint Character, int Count, long SeenAt);
-
-    internal void Draw()
-    {
-        if (ImGui.Button("Open Quiver Tender"))
-            Interlocked.Exchange(ref request, 1);
-        if (ImGui.Button("Toggle quiver HUD"))
-            Interlocked.Exchange(ref request, 2);
-    }
-
-    public override void OnLogout()
-    {
-        Interlocked.Exchange(ref request, 0);
-        Volatile.Write(ref sample, null);
-    }
-
-    public override void OnChatBarEnter(string? text, ref int eat)
-    {
-        if (text == null || !text.StartsWith(CountCommand, StringComparison.Ordinal))
-            return;
-        eat = 1;
-        uint character = Host.HasGetPlayerId ? Host.GetPlayerId() : 0;
-        Volatile.Write(ref sample, character != 0
-            && int.TryParse(text.AsSpan(CountCommand.Length), NumberStyles.None, CultureInfo.InvariantCulture, out int count)
-            ? new HudSample(character, count, Environment.TickCount64)
-            : null);
-    }
-
-    public override void OnRender()
-    {
-        var current = Volatile.Read(ref sample);
-        if (current == null || Environment.TickCount64 - current.SeenAt > 8500)
-            return;
-        QuiverHud.Draw(current.Count);
-    }
-
-    public override void OnTick()
-    {
-        uint character = Host.HasGetPlayerId ? Host.GetPlayerId() : 0;
-        var current = Volatile.Read(ref sample);
-        if (current != null && current.Character != character)
-            Interlocked.CompareExchange(ref sample, null, current);
-
-        int action = Interlocked.Exchange(ref request, 0);
-        if (action == 0 || character == 0 || !Host.HasInvokeChatParser)
-            return;
-
-        Host.InvokeChatParser(action == 1 ? "/quiver" : "/quiverhudnative");
-    }
-}
-
 public static unsafe class PluginExports
 {
     private static readonly RynthPluginRuntime<QuiverLauncher> Runtime = new();
     private static readonly IntPtr Name = Marshal.StringToCoTaskMemUTF8("QuiverTender.Toolbar");
-    private static readonly IntPtr Version = Marshal.StringToCoTaskMemUTF8("1.0.5");
+    private static readonly IntPtr Version = Marshal.StringToCoTaskMemUTF8("2.0.0");
 
     [UnmanagedCallersOnly(EntryPoint = "RynthPluginGetSectionsJson", CallConvs = [typeof(CallConvCdecl)])]
     public static IntPtr Sections() => QuiverLauncher.Window.Manifest;
@@ -116,9 +53,13 @@ public static unsafe class PluginExports
     [UnmanagedCallersOnly(EntryPoint = "RynthPluginRender", CallConvs = [typeof(CallConvCdecl)])]
     public static void Render() => Runtime.OnRender();
 
-    [UnmanagedCallersOnly(EntryPoint = "RynthPluginOnChatBarEnter", CallConvs = [typeof(CallConvCdecl)])]
-    public static void Chat(IntPtr text, IntPtr eat) => Runtime.OnChatBarEnter(text, eat);
 
     [UnmanagedCallersOnly(EntryPoint = "RynthPluginOnLogout", CallConvs = [typeof(CallConvCdecl)])]
     public static void Logout() => Runtime.OnLogout();
+    [UnmanagedCallersOnly(EntryPoint = "RynthPluginOnCombatDamage", CallConvs = [typeof(CallConvCdecl)])]
+    public static void CombatDamage(uint damage, uint type, uint critical, uint attacker)
+        => Runtime.OnCombatDamage(damage, type, critical, attacker);
+
+    [UnmanagedCallersOnly(EntryPoint = "RynthPluginOnKillNotification", CallConvs = [typeof(CallConvCdecl)])]
+    public static void Kill(IntPtr text) => Runtime.OnKillNotification(text);
 }
