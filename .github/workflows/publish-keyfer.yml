@@ -8,7 +8,7 @@ on:
       version:
         description: Package version (e.g. 0.3.1)
         required: true
-        default: '0.3.9'
+        default: '0.3.10'
       commit_sha:
         description: Full tested source commit SHA
         required: true
@@ -63,7 +63,7 @@ jobs:
           cd "$RUNNER_TEMP"
           sha256sum "$zip_name" > "$zip_name.sha256"
           cat > release-notes.md <<NOTES
-          v0.3.9 / Bridge v0.20.8 adds read-only current-pack awareness and bounded native item-origin memory. Fresh owned IDs, counts and nested-pack membership are kept separate from dated chest-find stories. Exact observed world-container-to-owned transfers record source names and available raw positions; unknown origins, duplicate-name items, reused IDs and mixed stacks are not guessed. Origin records can survive relog when the creation identity matches after a fresh scan. Only bounded relevant excerpts accompany inventory questions. No identification, moving, equipping, selling or giving is added. Future recipient names are not hardcoded and gifting remains unimplemented. Allegiance routing, General-only game moderation, Tulmada alerts and prior humor/emoji fixes are retained. Update client dependencies and Bridge together.
+          v0.3.10 / Bridge v0.20.9 fixes named-item lookup across the full owned scan, scopes follow-up item questions to the same speaker/channel, and reads native cached appraisal spells through stock interfaces without opening an inventory UI. Adds a deterministic native handoff: nearby Toe/Samm can request one uniquely named unequipped item to themselves. Requires peace/alive/idle, stopped chest pulling and range checks; refuses containers/stacks/duplicates. Durable pre-send checkpoint, exact transfer evidence and no automatic retry after uncertainty/reconnect. Allegiance replies stay public. No AI-generated game actions, engine patches or new identification. Existing source memories, humor, moderation and event alerts remain. Update full client dependencies and Bridge together.
 
           Keyfer-only Windows package, built and tested from source commit $SOURCE_SHA. No live game/AI calls were used in testing; in-game verification remains.
 
@@ -71,7 +71,7 @@ jobs:
 
           v0.3.3 adds own chest-loot awareness, completed-cycle vs confirmed-Keep tracking, native chest-to-inventory source confirmation and a capped notable-find journal. Typed findings reach the conversation model. No AI call per pull. Salvage messages and rule previews are excluded.
 
-          Requires RynthCore CoreCLR managed x86 support, API 92+. Keep your existing keyfer.json, API keys, environment settings and Data folder. Stop your old Bridge and run the included Bridge/ACAI2.Bridge.exe (v0.20.8) in its place. Do not run both listeners. Combat is excluded. Close the game before replacing all package DLLs together; do not overwrite your existing keyfer.json with the example. See KEYFER-SETUP.md in the ZIP.
+          Requires RynthCore CoreCLR managed x86 support, API 92+. Keep your existing keyfer.json, API keys, environment settings and Data folder. Stop your old Bridge and run the included Bridge/ACAI2.Bridge.exe (v0.20.9) in its place. Do not run both listeners. Combat is excluded. Close the game before replacing all package DLLs together; do not overwrite your existing keyfer.json with the example. See KEYFER-SETUP.md in the ZIP.
           NOTES
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" "$zip_name" "$zip_name.sha256" --clobber

@@ -9,7 +9,7 @@ namespace ACAI2.Rynth.Plugin;
 
 public sealed partial class PilotPlugin : RynthPluginBase
 {
-    public const string Version = "0.3.9";
+    public const string Version = "0.3.10";
     private readonly object sessionGate=new();
     private KeyferSession? keyfer;
     private KeyferSettings keyferSettings=new();
@@ -94,10 +94,18 @@ public sealed partial class PilotPlugin : RynthPluginBase
                     DrainInventoryDeletes(keyfer,now);
                     try{SampleOwnChest(keyfer,active.Identity.PlayerId,now);}catch{ /* Missing optional RynthAi observation must not silence conversations. */ }
                     SampleCarriedInventory(keyfer,active.Identity.PlayerId,now);
-                    keyfer.Pump(command=>{
+                    void Send(string command) {
                     if(!AcceptCallbacks||observations.Current!=active||active.Token.IsCancellationRequested||!Host.HasInvokeChatParser)throw new InvalidOperationException("Keyfer native send unavailable.");
                     if(!Host.InvokeChatParser(command))throw new InvalidOperationException("Rynth rejected the chat command.");
-                },Local); }
+                    }
+                    keyfer.Pump(Send,Local,gift=>StartHandoff(gift,active,now),(raw,at)=>handoff?.ObserveNative(raw,at),()=>handoff?.Active==true);
+                    if(handoff?.Active==true&&now>=nextHandoffTick)
+                    {
+                        nextHandoffTick=now.AddMilliseconds(200);
+                        if(handoff.Tick(now) is {} result)
+                            foreach(string reply in ACAI2.Protocol.GameChat.ReplyCommands(result.Request.Channel,result.Request.Speaker,result.Reply))Send(reply);
+                    }
+                }
                 catch(Exception ex){keyferStatus="Keyfer pump: "+ex.GetType().Name;if(now>=nextKeyferError){nextKeyferError=now.AddSeconds(15);Local("[ACAI2.Rynth] "+keyferStatus+" "+ex.Message);}}
             }
         }
@@ -114,11 +122,14 @@ public sealed partial class PilotPlugin : RynthPluginBase
                     var active=observations.Current;
                     if(!AcceptCallbacks||active==null||!keyferSettings.Matches(active.Identity)||keyfer==null||!Host.HasInvokeChatParser)
                         Local("[ACAI2.Rynth] Chest setup is available only on the configured Keyfer client.");
+                    else if(option=="chest start"&&handoff?.Active==true)Local("[ACAI2.Rynth] Wait for the item handoff to settle before starting chest pulling.");
                     else Host.InvokeChatParser("/ra itemtool "+option);
                 }
+                else if(option is "give status" or "give clear")
+                    Local("[ACAI2.Rynth] "+(option=="give clear"?handoff?.Clear():handoff?.Status??"No item handoff pending."));
                 else if(option=="reload")
                 {
-                    try {var updated=KeyferSettings.Load(KeyferPath);updated.DataRoot=DataRoot;lock(sessionGate){keyfer?.Dispose();keyfer=null;keyferSettings=updated;StartKeyfer();}Local("[ACAI2.Rynth] Keyfer settings reloaded. "+keyferStatus);}
+                    try {var updated=KeyferSettings.Load(KeyferPath);updated.DataRoot=DataRoot;lock(sessionGate){ResetHandoff();keyfer?.Dispose();keyfer=null;keyferSettings=updated;StartKeyfer();}Local("[ACAI2.Rynth] Keyfer settings reloaded. "+keyferStatus);}
                     catch(Exception ex){Local("[ACAI2.Rynth] Keyfer reload failed: "+ex.GetType().Name+". Existing files preserved.");}
                 }
                 else Local("[ACAI2.Rynth] "+(keyfer?.Control(option)??keyferStatus));
@@ -129,14 +140,14 @@ public sealed partial class PilotPlugin : RynthPluginBase
     private void EndSession()
     {
         while(commands.TryDequeue(out _))Interlocked.Decrement(ref commandCount);
-        ResetChestObservation();ResetInventoryObservation();
+        ResetHandoff();ResetChestObservation();ResetInventoryObservation();
         lock(sessionGate){keyfer?.Dispose();keyfer=null;observations?.End();keyferStatus="Waiting for Keyfer login";}
     }
     private void StartKeyfer()
     {
         var lease=observations?.Current;
         if(lease==null||!keyferSettings.Matches(lease.Identity)){keyferStatus="Keyfer disabled for this identity";return;}
-        try {keyfer=new KeyferSession(keyferSettings,lease);keyferStatus="Keyfer connecting";}
+        try {keyfer=new KeyferSession(keyferSettings,lease);handoff=new ItemHandoff(DataRoot,lease.Identity.Server,lease.Identity.Character,lease.InstanceId,new NativeHandoff(this,lease));keyferStatus="Keyfer connecting";}
         catch(IOException){keyferStatus="Keyfer already owned by another Rynth session, or local data is unavailable. Reload after it closes.";}
         catch(Exception ex){keyferStatus="Keyfer unavailable: "+ex.GetType().Name;}
     }

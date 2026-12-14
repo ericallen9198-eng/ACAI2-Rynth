@@ -1,6 +1,6 @@
-# Keyfer behavior reference — plugin v0.3.9 / Bridge v0.20.8
+# Keyfer behavior reference — plugin v0.3.10 / Bridge v0.20.9
 
-## v0.3.9 current packs and item origins
+## v0.3.10 exact item inspection and nearby owner handoff
 
 Keyfer can now answer personal inventory questions using a current read-only view
 of his own packs and equipped items. Try “What is your favorite weapon in your
@@ -10,11 +10,59 @@ pack object count and origin-record count, or says that a fresh scan is unavaila
 
 The reader uses cached native container ownership on the plugin pump every three
 seconds, including nested packs, with a 2,048-object scan bound. It does not call the unsupported live container
-count API. Optional cached spell names refresh at most every 30 seconds; this is
-not a new appraisal and may predate item changes. Unread stack quantities are
-explicitly unknown, never guessed as one unit. No identification, item movement,
-equipping, selling or giving is performed. Future gifting could name any recipient,
-but it is not implemented or enabled by this update.
+count API. Cached native appraisal spell IDs are resolved through stock RynthAi read-only
+spell-name expressions, without opening an inventory panel. The name cache is
+bounded to 1,024 entries, with at most 32 new lookups per three-second scan.
+Up to 32 spell names per item are included; missing/partial appraisal is explicitly
+unknown, and cached appraisal may predate item changes. Optional display-cache
+names remain a fallback, refreshed at most every 30 seconds. No identify is sent. Unread stack quantities are
+explicitly unknown, never guessed as one unit. No identification, equipping or selling is performed. The fixed owner handoff
+below is the only newly permitted transfer.
+
+### Inspect an item consistently
+
+Ask “What spells are on the Acid Tetsubo?” Named-item matching searches the full
+owned scan before choosing the bounded excerpt. Exact-name match counts are
+included, so same-name duplicates remain distinct. “What spells are on it?” keeps
+the last named item for that speaker and channel for up to five minutes, including
+an item named in Keyfer's reply. Private item topics never become public topics.
+An empty or partial optional spell list is not proof an item has no spells.
+
+### Have Keyfer hand you an item
+
+This first version accepts requests from **Toe or Samm**, to that requester only.
+Other allegiance members and third-party recipients are not enabled yet.
+
+1. Stop chest pulling: tell him **Keyfer stop pulling**.
+2. Leave Keyfer standing still, alive and in peace mode. Stand within **3 yards**.
+3. Tell him **give me the Acid Tetsubo** (use the exact item name). In allegiance,
+   say **Keyfer give me the Acid Tetsubo**.
+4. Wait for the native result. He confirms “Handed you the Acid Tetsubo” only
+   after transfer evidence. Leave room in your packs and allow item gifts.
+
+He hands over one uniquely named, unequipped single item from his actual packs.
+Containers, stacks, unknown item quantities and duplicate-name choices are refused;
+weapon/armor/clothing/jewelry types are recognized as single objects. Duplicate
+names need manual handling; moving one into another pack does not disambiguate.
+No route planning, unequipping, bulk giving, or AI-generated action commands are
+added. The native give itself may take a short approach step, bounded to the
+nearby handoff area.
+Replies stay in the request's channel. The stock RynthAi pause/Yield hold prevents
+background item movement; only a macro this handoff paused is restored after a
+settled result. Leave other app crafting workflows stopped during a handoff.
+
+A small durable handoff checkpoint is written before the one native request. An
+unconfirmed or interrupted request is never retried automatically, including after
+restart. Check both players' packs, then use these **local commands on Keyfer**:
+
+- `/acai2r keyfer give status` — inspect the handoff status.
+- `/acai2r keyfer give clear` — clear a settled review record after checking packs.
+
+Clearing does not resend an item or restart a macro. An uncertain handoff leaves
+RynthAi stopped; resume it manually after reviewing. Progress records live beside
+origins under `KeyferInventory/<server>/<character>/handoff-pending.json`.
+
+### Where item memories come from
 
 When an exact item object is observed in an opened world container and then in
 Keyfer's owned inventory, its source name, raw source cell/local position when
@@ -43,7 +91,7 @@ No full pack dump is added to routine telemetry or automatically announced.
 Update the FULL client/dependency package and Bridge together: stop the Bridge,
 close the game, extract the ZIP and replace matching program files in their active
 folders. Preserve keyfer.json, Data, Knowledge, Config, API/environment settings and
-existing Keyfer registration. Confirm **plugin v0.3.9 / Bridge v0.20.8**. All prior
+existing Keyfer registration. Confirm **plugin v0.3.10 / Bridge v0.20.9**. All prior
 allegiance routing, General-only game moderation, Tulmada alerts and banter fixes
 remain. Watch the first new chest pickup, then ask about that item. Automated tests
 use fake game/HTTP boundaries; live native timing still needs verification.

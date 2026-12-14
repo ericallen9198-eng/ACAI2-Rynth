@@ -186,9 +186,13 @@ if (pluginPath != null)
 }
 string sourceRoot=Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(),"src","ACAI2.Rynth.Plugin"));
 if(Directory.Exists(sourceRoot)) {
-    var allowed=new HashSet<string>{"Log","WriteToChat","GetScreenMode","GetPlayerId","TryGetWorldName","TryGetObjectName","TryGetObjectPosition","HasAppraisalData","GetLiveObjectIds","SetPanelOpen","InvokeChatParser","TryGetObjectBitfield","GetPluginExportJson","GetGroundContainerId","GetContainerContents","TryGetObjectOwnershipInfo","TryGetObjectWcid","TryGetObjectIntProperty"};
+    var allowed=new HashSet<string>{"Log","WriteToChat","GetScreenMode","GetPlayerId","TryGetWorldName","TryGetObjectName","TryGetObjectPosition","HasAppraisalData","GetLiveObjectIds","SetPanelOpen","InvokeChatParser","TryGetObjectBitfield","GetPluginExportJson","GetGroundContainerId","GetContainerContents","TryGetObjectOwnershipInfo","TryGetObjectWcid","TryGetObjectIntProperty","GetPluginInterface","GetBusyState","GetCurrentCombatMode","TryGetPlayerVitals","IsPortaling","GiveObjectTo","GetObjectSpellIds"};
     var used=Directory.GetFiles(sourceRoot,"*.cs").SelectMany(path=>System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(path),@"[Hh]ost\.(\w+)\s*\(").Select(m=>m.Groups[1].Value)).ToArray();
-    Check(used.Length>0 && used.All(allowed.Contains),"plugin native calls are read APIs, local diagnostics and the guarded Keyfer chat dispatcher only");
+    string handoffSource=File.ReadAllText(Path.Combine(sourceRoot,"PilotPlugin.ItemHandoff.cs"));
+    Check(handoffSource.Contains("GiveObjectTo(item,recipient,1)")&&!handoffSource.Contains("InvokeChatParser"),"item handoff sends one native object, never an AI-generated give command");
+    string spellSource=File.ReadAllText(Path.Combine(sourceRoot,"CachedSpellNames.cs"));
+    Check(spellSource.Contains("spellname[")&&spellSource.Contains("id.ToString(System.Globalization.CultureInfo.InvariantCulture)")&&!spellSource.Contains("RequestId"),"native spell lookup is a fixed numeric read-only expression without identification");
+    Check(used.Length>0 && used.All(allowed.Contains),"plugin native calls are read APIs, local diagnostics and the guarded Keyfer chat and exact owner item handoff dispatchers only");
 }
 await IsolatedBridgeChecks.Run(Check);
 await KeyferChecks.Run(Check);
@@ -196,6 +200,7 @@ await TulmadaEventChecks.Run(Check);
 InsultChecks.Run(Check);
 OwnLootChecks.Run(Check);
 CarriedInventoryChecks.Run(Check);
+ItemHandoffChecks.Run(Check);
 await BridgeLootChecks.Run(Check);
 await ModelMigrationChecks.Run(Check);
 await ProviderHttpChecks.Run(Check);

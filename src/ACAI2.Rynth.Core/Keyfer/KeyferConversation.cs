@@ -41,6 +41,8 @@ namespace ACAI2.Rynth.Core.Keyfer
         private DateTime lastTreasureErrorUtc;
         private readonly OwnLootLedger ownLoot;
         private readonly CarriedInventoryLedger inventory;
+        private readonly InventoryQuestions inventoryQuestions=new();
+        public void RememberInventoryTopic(string channel,string speaker,string name)=>inventoryQuestions.For(inventory,channel,speaker,name,config.UtcNow);
         public void ForgetItem(uint id,DateTime now)=>inventory.Forget(id,now);
         public void ForgetItemOrigins(DateTime now)=>inventory.ForgetAll(now);
         public void Inventory(CarriedItem[] items,DateTime now)=>inventory.Update(items,now);
@@ -321,7 +323,7 @@ namespace ACAI2.Rynth.Core.Keyfer
                 return;
             }
             var lootContext=ownLoot.Snapshot(config.UtcNow);
-            var carriedContext=Regex.IsMatch(chat.Message,@"\b(?:packs?|bags?|inventory|wearing|equipped|carry|carrying|carried|weapons?|gear|items?|axe|sword|wand|bow|loot|looted|pulled|pickups?|favou?rite)\b|\bwhere\b.*\b(?:get|got|find|found)\b",RegexOptions.IgnoreCase)?inventory.Snapshot(chat.Message,config.UtcNow):null;
+            var carriedContext=ask?inventoryQuestions.For(inventory,chat.Channel,chat.Speaker,chat.Message,config.UtcNow):null;
             Task.Run(async () =>
             {
                 bool acquired=false;
@@ -455,6 +457,8 @@ namespace ACAI2.Rynth.Core.Keyfer
                 if (item.ArenaFinal && item.Channel == "General" && item.GeneralNextUtc != DateTime.MinValue)
                     outgoing += " " + ArenaCooldown.Notice(item.GeneralNextUtc, config.UtcNow);
                 send(outgoing);
+                if(!item.WorldEvent&&!item.EmoteOnly&&string.IsNullOrEmpty(item.ArenaId)&&!string.IsNullOrEmpty(item.Speaker)&&inventory.NamedItem(outgoing,config.UtcNow)!=null)
+                    inventoryQuestions.For(inventory,item.Channel,item.Speaker,outgoing,config.UtcNow);
                 if(item.EmoteOnly)nextEmoteUtc=config.UtcNow.AddSeconds(90);
                 if (item.ArenaFinal && item.Channel == "Allegiance")
                 {

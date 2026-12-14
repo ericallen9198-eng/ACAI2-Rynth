@@ -66,6 +66,18 @@ internal static class KeyferChecks
             check(sent.Contains("/ra itemtool chest stop")&&sent.Any(x=>x.StartsWith("/t Samm, ")),"owner stop replies in the requesting channel");
             check(!fake.Calls.Any(x=>x.Path.EndsWith("/ask")),"fixed chest controls do not invoke the model");
             sent.Clear();local.Clear();
+            int giftCalls=0;
+            client.Capture("Toe tells you, \"give me the Acid Tetsubo\"",3,DateTime.UtcNow);
+            check(giftCalls==0,"handoff callback only queues the owner request");
+            client.Pump(sent.Add,local.Add,gift=>{giftCalls++;return "Handoff prepared.";});
+            check(giftCalls==1&&sent.Contains("/t Toe, Handoff prepared.")&&!fake.Calls.Any(x=>x.Path.EndsWith("/ask")),"owner handoff uses a typed pump callback and never asks the model to execute it");
+            client.Capture("[Allegiance] Samm says, \"Keyfer give me the Acid Tetsubo\"",1,DateTime.UtcNow);client.Pump(sent.Add,local.Add,_=>"Handoff prepared.");
+            check(sent.Last()=="/a Handoff prepared.","allegiance handoff acknowledgments stay in allegiance");
+            client.Capture("Toe tells you, \"give me the Acid Tetsubo\"",3,DateTime.UtcNow.AddSeconds(-6));client.Pump(sent.Add,local.Add,_=>{giftCalls++;return "expired";});
+            check(giftCalls==1,"expired handoff requests cannot cause an item action");
+            client.Capture("[Allegiance] Toe says, \"Keyfer pull keys\"",1,DateTime.UtcNow);client.Pump(sent.Add,local.Add,null,null,()=>true);
+            check(!sent.Contains("/ra itemtool chest start"),"remote chest pulling cannot start during an active item handoff");
+            sent.Clear();
             client.Capture("Samm tells you, \"PRIVATE HELLO\"",3,DateTime.UtcNow);
             check(fake.Calls.All(x=>x.Path!="/v1/keyfer/ask"),"chat callback queues work without doing HTTP or sending game commands");
             client.Pump(sent.Add,local.Add);await Until(()=>fake.Calls.Any(x=>x.Path=="/v1/keyfer/ask"));

@@ -1,6 +1,6 @@
 # ACAI2-Rynth
 
-**Independent Rynth plugins: Keyfer v0.3.5, Threads v0.1.6 and Combat v0.1.10.**
+**Independent Rynth plugins: Keyfer v0.3.10, Threads v0.1.6 and Combat v0.1.10.**
 Each has its own Windows package and setup guide. The Keyfer package excludes
 combat; the standalone Combat app is described below.
 
@@ -10,7 +10,8 @@ events, public leaderboard queries and treasure reporting. Existing Bridge memor
 AI configuration, wiki and simulation behavior remain there. The old Samm-AI
 project and installed ACAI2 files are not modified.
 
-[Install and configure Keyfer](docs/KEYFER-SETUP.md).
+[Install and configure Keyfer](docs/KEYFER-SETUP.md). Current-pack inspection, scoped
+item follow-ups and nearby exact-item handoffs to requesting Toe/Samm are included.
 
 ## Marae Lassel app (stock RynthAi beta)
 

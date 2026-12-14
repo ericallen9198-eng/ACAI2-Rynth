@@ -209,3 +209,19 @@ context. No identification, moving, equipping, selling or giving is added. Origi
 require native exact-object container-to-owned observations; names alone never
 prove provenance. User-described future gifting may name any recipient, but no
 transfer execution is authorized in this inventory-awareness implementation.
+
+
+The user now explicitly authorizes Keyfer handing an exact requested item to the
+requesting Toe or Samm when nearby. This supersedes the earlier inventory-only
+restriction only for this fixed owner catalog. Require verified native player
+identity, unique exact owned item, not equipped/container/stack, within 2.75 metres,
+peace/alive/session checks, acknowledged stock Yield hold and idle before sending.
+Use native GiveObjectTo with amount=1 on OnTick, never model-generated commands.
+The native primitive may approach locally; do not add movement commands or routes.
+Bound any post-dispatch approach to three metres from the handoff start.
+Checkpoint durably before dispatch; confirm exact native ownership or the ACE
+server give result plus loss from own packs. No repeated send or replay after an
+uncertain result, reconnect or crash. A local review clear never sends/resumes.
+Keep source provenance, scoped item follow-ups, all audience/privacy safeguards
+and the original General-only game moderation unchanged. No general third-party
+recipient selection or arbitrary item movement is enabled by this first handoff.

@@ -70,17 +70,27 @@ public sealed class KeyferSession : IDisposable
         if(Interlocked.Increment(ref queued)>128){Interlocked.Decrement(ref queued);return;}
         incoming.Enqueue((raw.Trim(),utc));
     }
-    public void Pump(Action<string> send,Action<string> local)
+    public void Pump(Action<string> send,Action<string> local,Func<HandoffRequest,string>? handoff=null,Action<string,DateTime>? nativeResult=null,Func<bool>? handoffBusy=null)
     {
         if(!Ready)return;
         for(int i=0;i<8&&incoming.TryDequeue(out var line);i++)
         {
             Interlocked.Decrement(ref queued);
             if(DateTime.UtcNow-line.Utc>TimeSpan.FromSeconds(60))continue;
+            nativeResult?.Invoke(line.Raw,line.Utc);
+            if(ItemHandoff.TryRequest(line.Raw,out var gift))
+            {
+                if(DateTime.UtcNow-line.Utc>TimeSpan.FromSeconds(5))continue;
+                conversation.RememberInventoryTopic(gift.Channel,gift.Speaker,gift.Item);
+                string result=handoff?.Invoke(gift)??"Native item handoff is unavailable on this client.";
+                foreach(string reply in GameChat.ReplyCommands(gift.Channel,gift.Speaker,result))send(reply);
+                continue;
+            }
             if(ChestControl.TryRequest(line.Raw,out var owner,out var verb))
             {
                 if(DateTime.UtcNow-line.Utc>TimeSpan.FromSeconds(5))continue;
                 var decision=ChestControl.Decide(verb,DateTime.UtcNow-chestControlAt<TimeSpan.FromSeconds(2)?chestControlJson:null);
+                if(verb=="pull keys"&&handoffBusy?.Invoke()==true)decision=(null,"An item handoff is still settling; wait before starting chest pulling.");
                 if(verb=="pull keys"&&DateTime.UtcNow<nextChestStart)decision=(null,"A recent start request is still settling; ask for pull status.");
                 if(decision.Command!=null)
                 {
@@ -118,7 +128,7 @@ public sealed class KeyferSession : IDisposable
             "treasure"=>conversation.TreasureStatus(false),
             "standings"=>conversation.TreasureStatus(true),
             "status"=>conversation.Status(server,character)+" | "+Status,
-            _=>"Use /acai2r keyfer [status|reload|quiet on/off|emotes on/off|treasure|standings]."
+            _=>"Use /acai2r keyfer [status|reload|quiet on/off|emotes on/off|treasure|standings|give status|give clear]."
         };
     }
     public static bool AllowedCommand(string command,KeyferSettings settings)
