@@ -1,3 +1,4 @@
+using ACAI2.Rynth.Core.Keyfer;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
@@ -313,7 +314,7 @@ internal sealed class KeyferService : IDisposable
             if (File.Exists(options.ServerBehaviorPath))
                 behavior += "\nServer-specific setting and knowledge:\n" + await File.ReadAllTextAsync(options.ServerBehaviorPath!);
             bool dreamWeave = string.Equals(ask.Server, "DreamWeave", StringComparison.OrdinalIgnoreCase);
-            bool ownContext = UsesOwnContext(ask.Question);
+            bool ownContext = UsesOwnContext(ask.Question)||CarriedInventoryContext.For(ask,DateTime.UtcNow) is CarriedSnapshot{FocusName:not null};
             bool groupBanter = IsGroupBanter(ask.Question);
             bool allowWiki = dreamWeave && !ownContext && !groupBanter;
             string commandReference = dreamWeave ? DreamWeaveCommandReference.Find(ask.Question) : "";
