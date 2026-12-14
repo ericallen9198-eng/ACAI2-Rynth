@@ -75,6 +75,8 @@ internal static class CarriedInventoryChecks
             ask.Channel="Discord";check(CarriedInventoryContext.For(ask,now) is not CarriedSnapshot,"Discord cannot inject a game inventory snapshot");ask.Channel="Tell";
             check(CarriedInventoryContext.For(ask,now.AddMinutes(1)) is not CarriedSnapshot,"Bridge rejects stale inventory context");
             ask.InventoryObservation=excerpt with{IsExcerpt=false};check(CarriedInventoryContext.For(ask,now) is not CarriedSnapshot,"truncated lists cannot claim to be complete inventory");
+            ask.InventoryObservation=excerpt with{FocusName="Acid Tetsubo",FocusMatches=0,Items=[null!]};
+            check(CarriedInventoryContext.For(ask,now) is not CarriedSnapshot,"malformed focused payload with a null item is rejected without throwing");
             bool failed=false;try{CarriedInventoryReader.Read(1,(_,_)=>2048,Metadata);}catch(InvalidOperationException){failed=true;}check(failed,"full enumeration buffer is rejected as potentially truncated");
             graph[20]=[axe.Id,axe.Id];check(CarriedInventoryReader.Read(1,Contents,Metadata).Length==2,"duplicate enumeration does not double-count a stack");
             failed=false;try{CarriedInventoryReader.Read(1,Contents,id=>Metadata(id) with{Container=900});}catch(InvalidOperationException){failed=true;}check(failed,"moving ownership invalidates a scan instead of counting another player's item");

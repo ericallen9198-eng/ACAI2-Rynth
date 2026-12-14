@@ -15,7 +15,7 @@ internal static class CarriedInventoryContext
             x.InstanceId==ask.InstanceId&&x.Available&&x.CapturedUtc<=now.AddSeconds(5)&&now-x.CapturedUtc<=TimeSpan.FromSeconds(15)&&
             x.TotalItems is >=0 and <=2048&&x.Items is {Length:<=24}&&x.Items.Length<=x.TotalItems&&x.IsExcerpt==(x.TotalItems>x.Items.Length)&&x.Items.Select(e=>e?.Item?.Id).Distinct().Count()==x.Items.Length&&
             (x.FocusName==null?x.FocusMatches==null:CarriedInventoryLedger.Text(x.FocusName,160)&&x.FocusMatches is >=0 and <=2048&&
-                x.FocusMatches>=x.Items.Count(e=>e.Item.Name.Equals(x.FocusName,StringComparison.OrdinalIgnoreCase)))&&
+                x.FocusMatches>=x.Items.Count(e=>e?.Item?.Name?.Equals(x.FocusName,StringComparison.OrdinalIgnoreCase)==true))&&
             x.Status is {Length:<=1000}&&!x.Status.Any(char.IsControl)&&x.Items.All(e=>e!=null&&CarriedInventoryLedger.Valid(e.Item)&&ValidOrigin(e));
         return valid?x!:new{status="Current carried inventory unavailable, stale, or from a different client. Historical chest memories do not prove current ownership."};
     }
