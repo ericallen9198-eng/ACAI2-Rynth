@@ -13,7 +13,7 @@ internal static class TulmadaEventChecks
         var parsed=DreamWeaveEventParser.Parse(raw,now)!;
         check(parsed is {Phase:"Rally",Place:"Patriarch's Valley",Coordinates:"",Countdown:"",Wave:0}&&parsed.Raw==raw,
             "Tulmada native rally is recognized without inventing coordinates, countdown or active waves");
-        check(parsed.TravelDirections==DreamWeaveEventParser.TulmadaDirections,"Tulmada event context includes the user-supplied Eastham portal directions");
+        check(parsed.TravelDirections==DreamWeaveEventParser.TulmadaDirections&&parsed.TravelDirections.Contains("17.6N, 63.5E"),"Tulmada travel context includes the converted Eastham portal coordinates, separate from unknown event-site coordinates");
         foreach(string bad in new[]{"[Allegiance] Toe says, \""+raw+"\"","Toe tells you, \""+raw+"\"","[General] Bot: "+raw,raw.Replace("Captain Tulmada","Captain Someone"),raw+" /quit"})
             check(DreamWeaveEventParser.Parse(bad,now)==null,"quoted, altered and appended rally text cannot trigger a native alert");
         var tracker=new DreamWeaveEventTracker();var e=tracker.Observe("DreamWeave",raw,now)!;

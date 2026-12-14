@@ -36,7 +36,7 @@ namespace ACAI2.Protocol
     public static class DreamWeaveEventParser
     {
         public const string TulmadaRally = "[World Event] Captain Tulmada has taken the Drifted rituals and means to turn them against the cult. Make for Patriarch's Valley and stand with him when the Drift tears open!";
-        public const string TulmadaDirections = "Head to Eastham and take the Patriarch's Valley portal in town.";
+        public const string TulmadaDirections = "Head to Eastham and take the Patriarch's Valley portal at 17.6N, 63.5E.";
         private const string Site = @"(?<place>.+?)\s+\((?<coords>\d+(?:\.\d+)?[NS],\s*\d+(?:\.\d+)?[EW])\)";
         private static Regex Rx(string pattern) => new Regex(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
         private static readonly Regex Warning = Rx(@"^(?:A low rumble can be felt coming from |Something is stirring at |Thunder rolls from the direction of |Birds have scattered from |Word is spreading of strange lights over |The stones underfoot are humming near |The ground will not settle near )" + Site + @".*?Roughly (?<eta>a minute|\d+ minutes?) out\.$");

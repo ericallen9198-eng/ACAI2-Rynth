@@ -1,4 +1,14 @@
-# Keyfer on Rynth — plugin v0.3.10 / Bridge v0.20.9
+# Keyfer on Rynth — plugin v0.3.11 / Bridge v0.20.10
+
+## v0.3.11 Eastham portal location
+
+Captain Tulmada's rally directions now point to the Patriarch's Valley portal in
+Eastham at **17.6N, 63.5E** (precise: **17.600N, 63.467E**). This comes from the
+supplied outdoor pose `0xCE950034 [148.002548 84.033531 20.004999]`.
+These are the portal entrance coordinates, not a guessed event-site location.
+The original announcement quote, short joke and duplicate suppression remain.
+Update the full plugin/dependencies and Bridge together; preserve your settings.
+
 
 ## v0.3.10 exact item inspection and nearby owner handoff
 
@@ -91,7 +101,7 @@ No full pack dump is added to routine telemetry or automatically announced.
 Update the FULL client/dependency package and Bridge together: stop the Bridge,
 close the game, extract the ZIP and replace matching program files in their active
 folders. Preserve keyfer.json, Data, Knowledge, Config, API/environment settings and
-existing Keyfer registration. Confirm **plugin v0.3.10 / Bridge v0.20.9**. All prior
+existing Keyfer registration. Confirm **plugin v0.3.11 / Bridge v0.20.10**. All prior
 allegiance routing, General-only game moderation, Tulmada alerts and banter fixes
 remain. Watch the first new chest pickup, then ask about that item. Automated tests
 use fake game/HTTP boundaries; live native timing still needs verification.
@@ -126,7 +136,7 @@ tell after updating. No live allegiance or provider calls are made by tests.
 
 When the exact native Captain Tulmada / Drifted rituals announcement appears,
 Keyfer quotes it to allegiance, says **Head to Eastham and take the Patriarch's
-Valley portal in town**, and adds “Tulmada's borrowing cult rituals. What could
+Valley portal at 17.6N, 63.5E**, and adds “Tulmada's borrowing cult rituals. What could
 possibly go wrong?” The quote and directions split across normal game-sized
 messages. This uses the existing local event dispatcher, without an AI request.
 

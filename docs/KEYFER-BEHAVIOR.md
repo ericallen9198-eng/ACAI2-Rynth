@@ -1,4 +1,14 @@
-# Keyfer behavior reference — plugin v0.3.10 / Bridge v0.20.9
+# Keyfer behavior reference — plugin v0.3.11 / Bridge v0.20.10
+
+## v0.3.11 Eastham portal location
+
+Captain Tulmada's rally directions now point to the Patriarch's Valley portal in
+Eastham at **17.6N, 63.5E** (precise: **17.600N, 63.467E**). This comes from the
+supplied outdoor pose `0xCE950034 [148.002548 84.033531 20.004999]`.
+These are the portal entrance coordinates, not a guessed event-site location.
+The original announcement quote, short joke and duplicate suppression remain.
+Update the full plugin/dependencies and Bridge together; preserve your settings.
+
 
 ## v0.3.10 exact item inspection and nearby owner handoff
 
@@ -91,7 +101,7 @@ No full pack dump is added to routine telemetry or automatically announced.
 Update the FULL client/dependency package and Bridge together: stop the Bridge,
 close the game, extract the ZIP and replace matching program files in their active
 folders. Preserve keyfer.json, Data, Knowledge, Config, API/environment settings and
-existing Keyfer registration. Confirm **plugin v0.3.10 / Bridge v0.20.9**. All prior
+existing Keyfer registration. Confirm **plugin v0.3.11 / Bridge v0.20.10**. All prior
 allegiance routing, General-only game moderation, Tulmada alerts and banter fixes
 remain. Watch the first new chest pickup, then ask about that item. Automated tests
 use fake game/HTTP boundaries; live native timing still needs verification.
@@ -160,7 +170,7 @@ private handoff cannot make the client broadcast the player's real private histo
 ## Tulmada alert
 
 The exact native Captain Tulmada rally is quoted to allegiance, followed by:
-“Head to Eastham and take the Patriarch's Valley portal in town. Tulmada's borrowing
+“Head to Eastham and take the Patriarch's Valley portal at 17.6N, 63.5E. Tulmada's borrowing
 cult rituals. What could possibly go wrong?” Duplicate rallies are suppressed for
 30 minutes, including after a restart. Player quotations do not trigger it. Quiet
 mode and the world-event toggle still apply. There is no AI call or automatic travel.
