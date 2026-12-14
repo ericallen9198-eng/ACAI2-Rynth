@@ -1,12 +1,19 @@
 # Keyfer behavior reference — plugin v0.3.11 / Bridge v0.20.10
 
-## v0.3.11 Eastham portal location
+## v0.3.11 travel references
 
 Captain Tulmada's rally directions now point to the Patriarch's Valley portal in
 Eastham at **17.6N, 63.5E** (precise: **17.600N, 63.467E**). This comes from the
 supplied outdoor pose `0xCE950034 [148.002548 84.033531 20.004999]`.
 These are the portal entrance coordinates, not a guessed event-site location.
 The original announcement quote, short joke and duplicate suppression remain.
+Any allegiance member can say **Keyfer curator info** (or **Keyfer info about the
+Curator**). Keyfer replies in allegiance with the supplied reference: Catacombs of
+Torment portal spawn at **62.31S, 65.52W**, center of the Rynthid Infested Plains;
+starting encampment at **61.6S, 63.3W**. This is a fixed reply without an AI call,
+not a claim that the portal is currently open. Normal public-reply enablement and
+speech pacing apply; no private tell or automatic travel is added.
+
 Update the full plugin/dependencies and Bridge together; preserve your settings.
 
 

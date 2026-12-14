@@ -63,7 +63,7 @@ jobs:
           cd "$RUNNER_TEMP"
           sha256sum "$zip_name" > "$zip_name.sha256"
           cat > release-notes.md <<NOTES
-          v0.3.11 / Bridge v0.20.10 adds the user-supplied Eastham portal location to Captain Tulmada's rally directions: Patriarch's Valley portal at 17.6N, 63.5E (precise: 17.600N, 63.467E). These are the portal entrance coordinates, not the event destination. The exact original event quote, short joke, deduplication and all v0.3.10 inventory inspection/nearby owner handoff behavior remain. No new game actions or engine patches. Update full client dependencies and Bridge together; preserve settings and data.
+          v0.3.11 / Bridge v0.20.10 adds the user-supplied Eastham portal location to Captain Tulmada's rally directions: Patriarch's Valley portal at 17.6N, 63.5E (precise: 17.600N, 63.467E). These are the portal entrance coordinates, not the event destination. Any allegiance member can ask Keyfer curator info for the supplied Catacombs of Torment portal spawn at 62.31S, 65.52W and starting encampment at 61.6S, 63.3W, answered publicly without AI. The exact original event quote, short joke, deduplication and all v0.3.10 inventory inspection/nearby owner handoff behavior remain. No new game actions or engine patches. Update full client dependencies and Bridge together; preserve settings and data.
 
           Keyfer-only Windows package, built and tested from source commit $SOURCE_SHA. No live game/AI calls were used in testing; in-game verification remains.
 

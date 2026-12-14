@@ -282,6 +282,11 @@ namespace ACAI2.Rynth.Core.Keyfer
                 deliveries.Enqueue(new Delivery{Server=server,Character=character,Channel="General",Speaker=chat.Speaker,Text="I'm sitting this conversation out. "+PlayerTimeoutNotice.Format(until,config.UtcNow),TimeoutExplanation=true});
                 return;
             }
+            if(config.keyferPublicReplies&&GuildTravelInfo.Answer(chat) is string travelInfo)
+            {
+                deliveries.Enqueue(new Delivery{Server=server,Character=character,Channel="Allegiance",Speaker=chat.Speaker,Text=travelInfo,Direct=true});
+                return;
+            }
             bool requestedQuiet;
             if (GameChat.TryGeneralQuietControl(chat, out requestedQuiet))
             {

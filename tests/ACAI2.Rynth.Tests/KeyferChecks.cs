@@ -16,6 +16,10 @@ internal static class KeyferChecks
             check(!ChestControl.TryRequest(raw,out _,out _),"chest control rejects other senders/channels/extra commands");
         check(ChestControl.Decide("pull keys","{\"chest\":{\"name\":\"\",\"key\":\"\",\"running\":false}}").Command==null,"unconfigured chest cannot start remotely");
         check(ChestControl.Decide("stop pulling",null).Command=="/ra itemtool chest stop","stop uses only fixed native stop command");
+        foreach(string text in new[]{"Keyfer curator info","Keyfer, info about the Drift Curator?","KEYFER can we get CURATOR INFO?"})
+            check(GuildTravelInfo.Answer(new(){Channel="Allegiance",Speaker="Any Guildmate",Message=text})==GuildTravelInfo.Curator,"guild Curator info recognizes both requested keywords after Keyfer");
+        foreach(var (channel,text) in new[]{("General","Keyfer curator info"),("Tell","Keyfer curator info"),("Allegiance","curator info"),("Allegiance","Keyfer curator fight"),("Allegiance","Keyfer info"),("Allegiance","Other says, Keyfer curator info")})
+            check(GuildTravelInfo.Answer(new(){Channel=channel,Speaker="Any Guildmate",Message=text})==null,"fixed guild reference requires allegiance, Keyfer address and both whole keywords");
         var who=new GameIdentity("DreamWeave","Keyfer Sutherland",0x50001234);
         check(!new KeyferSettings().Matches(who),"Keyfer defaults off until local configuration enables its exact identity");
         bool bad=false;try{new KeyferSettings{bridgeUrl="https://example.com"}.Validate();}catch(InvalidDataException){bad=true;}
@@ -78,6 +82,10 @@ internal static class KeyferChecks
             client.Capture("[Allegiance] Toe says, \"Keyfer pull keys\"",1,DateTime.UtcNow);client.Pump(sent.Add,local.Add,null,null,()=>true);
             check(!sent.Contains("/ra itemtool chest start"),"remote chest pulling cannot start during an active item handoff");
             sent.Clear();
+            clock=clock.AddSeconds(3);
+            client.Capture("[Allegiance] Guild Friend says, \"Keyfer curator info\"",1,DateTime.UtcNow);client.Pump(sent.Add,local.Add);
+            check(sent.Count>0&&sent.All(x=>x.StartsWith("/a "))&&string.Join(" ",sent).Contains("62.31S, 65.52W")&&string.Join(" ",sent).Contains("61.6S, 63.3W")&&!fake.Calls.Any(x=>x.Path.EndsWith("/ask")),"any guildmate can request Curator portal and encampment info in allegiance without private tells or AI");
+            sent.Clear();clock=clock.AddSeconds(3);
             client.Capture("Samm tells you, \"PRIVATE HELLO\"",3,DateTime.UtcNow);
             check(fake.Calls.All(x=>x.Path!="/v1/keyfer/ask"),"chat callback queues work without doing HTTP or sending game commands");
             client.Pump(sent.Add,local.Add);await Until(()=>fake.Calls.Any(x=>x.Path=="/v1/keyfer/ask"));
