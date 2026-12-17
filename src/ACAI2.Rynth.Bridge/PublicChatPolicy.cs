@@ -105,7 +105,7 @@ internal sealed class PublicChatPolicy
         }
     }
     internal static bool IsRoleplayRequest(string text) => Regex.IsMatch(text, @"\b(?:roleplay|role play|in a play|act as|play the part|pretend (?:you|to be))\b", RegexOptions.IgnoreCase);
-    internal static bool IsPublic(string channel) => channel is "General" or "Allegiance";
+    internal static bool IsPublic(string channel) => channel is "General" or "Allegiance" or "Local";
     internal static bool IsContinuation(string text) => Regex.IsMatch(text ?? "", @"^\s*(?:(?:(?:hey|yo|hi|hello)\s+)?keyfer(?:\s+sutherland)?[\s,.!?:]+)?(?:please\s+)?(?:continue|go on|tell me more|more details)(?:\s+please)?[.!?]*\s*$", RegexOptions.IgnoreCase);
     private readonly Dictionary<string, DateTime> tellUntil = new(), handoffNoticeUntil = new();
     internal (bool Tell, bool Announce) Handoff(KeyferAsk ask, DateTime now)
@@ -148,8 +148,10 @@ internal sealed class PublicChatPolicy
             recent.RemoveAll(a => now - a.Utc >= TimeSpan.FromMinutes(2));
             var own = recent.Where(a => a.Scope == scope && a.Player == player && a.Channel == ask.Channel).ToList();
             var channel = recent.Where(a => a.Scope == scope && a.Channel == ask.Channel && now - a.Utc < TimeSpan.FromMinutes(1)).ToList();
-            if (own.Any(a => a.Question == question || now - a.Utc < TimeSpan.FromSeconds(20)) || own.Count >= 3 ||
-                channel.Count >= 6 || channel.Any(a => now - a.Utc < TimeSpan.FromSeconds(6))) return false;
+            // Distinct, invited exchanges can continue naturally. Repetition and bursts still back off.
+            double load=channel.Sum(a=>Math.Exp(-(now-a.Utc).TotalSeconds/10));
+            if(own.Any(a=>a.Question==question&&now-a.Utc<TimeSpan.FromSeconds(25))||
+                load>=(GameChat.IsAddressed(ask.Question)?3.5:2.2))return false;
             recent.Add(new Attempt(now, scope, ask.Channel, player, question));
             return true;
         }

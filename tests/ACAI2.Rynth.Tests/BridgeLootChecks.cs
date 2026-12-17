@@ -47,6 +47,9 @@ internal static class BridgeLootChecks
             using(var body=JsonDocument.Parse(fake.Body))check(!body.RootElement.TryGetProperty("tools",out _),"personal current-pack question avoids unnecessary wiki lookup");
             var spellFollow=await service.AskAsync(new(){InstanceId="loot-test",Server="DreamWeave",Character="Keyfer Sutherland",Speaker="Toe",SpeakerId="spells-follow",Channel="Tell",Question="What spells are on it?",InventoryObservation=carried.Snapshot("what spells are on it?",DateTime.UtcNow,"Frost War Axe")});
             using(var body=JsonDocument.Parse(fake.Body))check(spellFollow.Ok&&!body.RootElement.TryGetProperty("tools",out _)&&fake.Body.Contains("Epic Heart Thirst")&&fake.Body.Contains("This is a personal conversation"),"exact-item spell follow-up uses carried appraisal evidence without unrelated wiki tools");
+            fake.Reply="Ah, acid bows. My bad, I'm out of acid bows too.";
+            var correction=await service.AskAsync(new(){InstanceId="loot-test",Server="DreamWeave",Character="Keyfer Sutherland",Speaker="Plovola",SpeakerId="plovola",Channel="Allegiance",Question="its acid keyfer",InventoryObservation=carried.Summary(DateTime.UtcNow)});
+            check(correction.Ok&&correction.Answer=="ah, my bad","Acid Bow correction cannot become an unsupported stock denial");
             fake.Reply = "I like the Yari\u2019s reach and \u201cquick\u201d feel\u2026";
             var punctuation = await service.AskAsync(new() { InstanceId="loot-test", Server="DreamWeave", Character="Keyfer Sutherland",
                 Speaker="Toe", SpeakerId="punctuation", Channel="Tell", Question="What is your favorite weapon lately?", LootObservation=ledger.Snapshot(DateTime.UtcNow) });

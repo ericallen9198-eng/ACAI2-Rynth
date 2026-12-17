@@ -120,12 +120,12 @@ internal static class KeyferChecks
                 "absorption capture is observation only, without an AI request or automatic game echo");
             fake.Answer=new(){Ok=true,Answer="Detailed answer.",ReplyChannel="Tell",GeneralNotice="Let's take this to tells.",NoticeChannel="General",AllegianceNotice="LEGACY_GENERAL_MODERATION_MUST_NOT_REACH_GUILD"};
             clock=clock.AddSeconds(3);client.Capture("[General] Other says, \"Keyfer explain that?\"",1,DateTime.UtcNow);client.Pump(sent.Add,local.Add);
-            await Until(()=>fake.Calls.Count(x=>x.Path.EndsWith("/ask"))==asks+1);await Until(()=>{client.Pump(sent.Add,local.Add);return sent.LastOrDefault()=="/cg Let's take this to tells.";});
+            await Until(()=>fake.Calls.Count(x=>x.Path.EndsWith("/ask"))==asks+1);await Until(()=>client.Control("status").Contains("pending 0"));client.Pump(sent.Add,local.Add);
             using(var context=JsonDocument.Parse(fake.Calls.Last(x=>x.Path.EndsWith("/ask")).Json))
                 check(context.RootElement.GetProperty("LootObservation").GetProperty("ConfirmedKeepPickups").GetInt32()==1&&context.RootElement.GetProperty("LootObservation").GetProperty("RecentKeeps")[0].GetProperty("Name").GetString()=="Dolabra","current own-loot evidence reaches the next real ask as typed context, not injected question/chat text");
-            check(sent.Last()=="/cg Let's take this to tells.","public-to-private routing emits only the short notice on General first");
+            check(!sent.Any(x=>x.Contains("take this to tells")),"no automatic General redirect notice");
             clock=clock.AddSeconds(2);client.Pump(sent.Add,local.Add);
-            check(sent.Last()=="/t Other, Detailed answer."&&sent.All(x=>x!="/cg Detailed answer."),"actual detailed answer is delivered privately, preserving the Bridge's route decision");
+            check(!sent.Contains("/t Other, Detailed answer.")&&sent.All(x=>x!="/cg Detailed answer."),"legacy private content cannot leave the client on a public request");
             check(!sent.Any(x=>x.Contains("LEGACY_GENERAL_MODERATION")),"legacy General moderation notices are never cross-posted to allegiance");
             fake.Answer=new(){Ok=true,ArenaMatchId="test-arena",ArenaChannel="Allegiance",ArenaUpdates=["For fun only!","ROUND 1: both fighters act.","SIM RESULT: Toe wins."]};
             clock=clock.AddSeconds(3);client.Capture("[Allegiance] Samm says, \"!arena Toe vs Samm\"",1,DateTime.UtcNow);client.Pump(sent.Add,local.Add);
@@ -146,7 +146,7 @@ internal static class KeyferChecks
             await Until(()=>{client.Pump(sent.Add,local.Add);return sent.Skip(before).Contains("/say Right here with you.");});
             check(sent.Skip(before).All(x=>!x.StartsWith("/t ")),"Samm's addressed local question is answered locally");
             using(var localAsk=JsonDocument.Parse(fake.Calls.Last(x=>x.Path.EndsWith("/ask")).Json))
-                check(localAsk.RootElement.GetProperty("Channel").GetString()=="Allegiance"&&localAsk.RootElement.GetProperty("SpeakerId").GetString()!.StartsWith("public-")&&localAsk.RootElement.GetProperty("Speaker").GetString()=="Samm","legacy Bridge accepts local dialogue as public-context asks with an isolated public history key and real speaker name");
+                check(localAsk.RootElement.GetProperty("Channel").GetString()=="Local"&&localAsk.RootElement.GetProperty("SpeakerId").GetString()!.StartsWith("public-")&&localAsk.RootElement.GetProperty("Speaker").GetString()=="Samm","local dialogue stays local with an isolated public history key and real speaker name");
             clock=clock.AddSeconds(3);before=sent.Count;
             client.Capture("[Allegiance] Guild Friend says, \"Keyfer how are things?\"",1,clock);client.Pump(sent.Add,local.Add);
             await Until(()=>{client.Pump(sent.Add,local.Add);return sent.Skip(before).Contains("/a Right here with you.");});
@@ -167,7 +167,7 @@ internal static class KeyferChecks
             check(!guildState.Contains("guildunsafe"),"unsafe guild request does not create a persistent strike or timeout");
             clock=clock.AddMinutes(6);before=sent.Count;int beforeAsks=fake.Calls.Count(x=>x.Path.EndsWith("/ask"));
             for(int i=0;i<5;i++){client.Capture("Friendly says, \"lol that was funny\"",1,clock);client.Pump(sent.Add,local.Add);}
-            check(sent.Skip(before).SequenceEqual(new[]{"/e laughs."})&&fake.Calls.Count(x=>x.Path.EndsWith("/ask"))==beforeAsks,"five eligible nearby lines yield one safe local emote without AI calls or chatter");
+            check(sent.Count==before&&fake.Calls.Count(x=>x.Path.EndsWith("/ask"))==beforeAsks,"repeated laughter does not invite an automatic reaction");
             before=sent.Count;
             for(int i=0;i<10;i++){client.Capture("Friendly says, \"lol\"",1,clock);client.Pump(sent.Add,local.Add);}
             check(sent.Count==before,"ambient reaction cooldown suppresses a burst of funny chat");
@@ -245,7 +245,7 @@ internal static class KeyferChecks
             if(path.EndsWith("/ask"))
             {
                 using var ask=JsonDocument.Parse(body);
-                if(ask.RootElement.GetProperty("Channel").GetString() is not ("General" or "Allegiance" or "Tell"))
+                if(ask.RootElement.GetProperty("Channel").GetString() is not ("General" or "Allegiance" or "Tell" or "Local"))
                     return new(HttpStatusCode.BadRequest){Content=new StringContent("{\"Ok\":false,\"Error\":\"Unsupported conversation channel\"}",Encoding.UTF8,"application/json")};
             }
             if(path.EndsWith("/ask")&&bridge.BlockAsk)

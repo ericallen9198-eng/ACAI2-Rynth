@@ -201,6 +201,7 @@ InsultChecks.Run(Check);
 OwnLootChecks.Run(Check);
 CarriedInventoryChecks.Run(Check);
 ItemHandoffChecks.Run(Check);
+MuleLifeChecks.Run(Check);
 await BridgeLootChecks.Run(Check);
 await ModelMigrationChecks.Run(Check);
 await ProviderHttpChecks.Run(Check);

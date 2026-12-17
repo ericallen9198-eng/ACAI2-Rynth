@@ -9,7 +9,7 @@ namespace ACAI2.Rynth.Plugin;
 
 public sealed partial class PilotPlugin : RynthPluginBase
 {
-    public const string Version = "0.3.11";
+    public const string Version = "0.4.0";
     private readonly object sessionGate=new();
     private KeyferSession? keyfer;
     private KeyferSettings keyferSettings=new();
@@ -98,7 +98,7 @@ public sealed partial class PilotPlugin : RynthPluginBase
                     if(!AcceptCallbacks||observations.Current!=active||active.Token.IsCancellationRequested||!Host.HasInvokeChatParser)throw new InvalidOperationException("Keyfer native send unavailable.");
                     if(!Host.InvokeChatParser(command))throw new InvalidOperationException("Rynth rejected the chat command.");
                     }
-                    keyfer.Pump(Send,Local,gift=>StartHandoff(gift,active,now),(raw,at)=>handoff?.ObserveNative(raw,at),()=>handoff?.Active==true);
+                    keyfer.Pump(Send,Local,gift=>StartHandoff(gift,active,now),(raw,at)=>handoff?.ObserveNative(raw,at),()=>handoff?.Active==true,handoff);
                     if(handoff?.Active==true&&now>=nextHandoffTick)
                     {
                         nextHandoffTick=now.AddMilliseconds(200);
@@ -126,7 +126,7 @@ public sealed partial class PilotPlugin : RynthPluginBase
                     else Host.InvokeChatParser("/ra itemtool "+option);
                 }
                 else if(option is "give status" or "give clear")
-                    Local("[ACAI2.Rynth] "+(option=="give clear"?handoff?.Clear():handoff?.Status??"No item handoff pending."));
+                    Local("[ACAI2.Rynth] "+(option=="give clear"?handoff?.Clear():(handoff?.Status??"No item handoff pending.")+" | "+handoff?.DeliveryStatus));
                 else if(option=="reload")
                 {
                     try {var updated=KeyferSettings.Load(KeyferPath);updated.DataRoot=DataRoot;lock(sessionGate){ResetHandoff();keyfer?.Dispose();keyfer=null;keyferSettings=updated;StartKeyfer();}Local("[ACAI2.Rynth] Keyfer settings reloaded. "+keyferStatus);}

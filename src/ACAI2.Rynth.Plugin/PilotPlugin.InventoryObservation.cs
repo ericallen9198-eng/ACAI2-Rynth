@@ -4,6 +4,7 @@ namespace ACAI2.Rynth.Plugin;
 
 public sealed partial class PilotPlugin
 {
+    private DateTime nextInventoryWarning;
     private DateTime nextInventoryPoll,nextInventoryDetails;
     private CachedSpellNames? spellNames;
     private readonly System.Collections.Concurrent.ConcurrentQueue<uint> deletedInventoryIds=new();
@@ -20,6 +21,8 @@ public sealed partial class PilotPlugin
     }
     private readonly Dictionary<uint,(uint Template,string Name,string[] Spells)> inventoryDetails=[];
     private void ResetInventoryObservation(){nextInventoryPoll=nextInventoryDetails=DateTime.MinValue;spellNames=null;inventoryDetails.Clear();while(deletedInventoryIds.TryDequeue(out _))Interlocked.Decrement(ref deletedInventoryCount);Interlocked.Exchange(ref lostInventoryEvents,0);}
+    private static readonly string[] MaterialLabels=",Ceramic,Porcelain,Cloth,Linen,Satin,Silk,Velvet,Wool,Gem,Agate,Amber,Amethyst,Aquamarine,Azurite,BlackGarnet,BlackOpal,Bloodstone,Carnelian,Citrine,Diamond,Emerald,FireOpal,GreenGarnet,GreenJade,Hematite,ImperialTopaz,Jet,LapisLazuli,LavenderJade,Malachite,Moonstone,Onyx,Opal,Peridot,RedGarnet,RedJade,RoseQuartz,Ruby,Sapphire,SmokeyQuartz,Sunstone,TigerEye,Tourmaline,Turquoise,WhiteJade,WhiteQuartz,WhiteSapphire,YellowGarnet,YellowTopaz,Zircon,Ivory,Leather,ArmoredilloHide,GromnieHide,ReedSharkHide,Metal,Brass,Bronze,Copper,Gold,Iron,Pyreal,Silver,Steel,Stone,Alabaster,Granite,Marble,Obsidian,Sandstone,Serpentine,Wood,Ebony,Mahogany,Oak,Pine,Teak".Split(',');
+    private static readonly string[] SetLabels="Invalid,Test,Test2,Unknown3,CarraidasBenediction,NobleRelic,AncientRelic,AlduressaRelic,Ninja,EmpyreanRings,ArmMindHeart,ArmorPerfectLight,ArmorPerfectLight2,Soldiers,Adepts,Archers,Defenders,Tinkers,Crafters,Hearty,Dexterous,Wise,Swift,Hardened,Reinforced,Interlocking,Flameproof,Acidproof,Coldproof,Lightningproof,SocietyArmor,ColosseumClothing,GraveyardClothing,OlthoiClothing,NoobieArmor,AetheriaDefense,AetheriaDestruction,AetheriaFury,AetheriaGrowth,AetheriaVigor,RareDamageResistance,RareDamageBoost,OlthoiArmorDRed,OlthoiArmorCRat,OlthoiArmorCRed,OlthoiArmorDRat,AlduressaRelicUpgrade,AncientRelicUpgrade,NobleRelicUpgrade,CloakAlchemy,CloakArcaneLore,CloakArmorTinkering,CloakAssessPerson,CloakLightWeapons,CloakMissileWeapons,CloakCooking,CloakCreatureEnchantment,CloakCrossbow,CloakFinesseWeapons,CloakDeception,CloakFletching,CloakHealing,CloakItemEnchantment,CloakItemTinkering,CloakLeadership,CloakLifeMagic,CloakLoyalty,CloakMace,CloakMagicDefense,CloakMagicItemTinkering,CloakManaConversion,CloakMeleeDefense,CloakMissileDefense,CloakSalvaging,CloakSpear,CloakStaff,CloakHeavyWeapons,CloakThrownWeapon,CloakTwoHandedCombat,CloakUnarmedCombat,CloakVoidMagic,CloakWarMagic,CloakWeaponTinkering,CloakAssessCreature,CloakDirtyFighting,CloakDualWield,CloakRecklessness,CloakShield,CloakSneakAttack,Ninja_New,CloakSummoning,ShroudedSoul,DarkenedMind,CloudedSpirit,MinorStingingShroudedSoul,MinorSparkingShroudedSoul,MinorSmolderingShroudedSoul,MinorShiveringShroudedSoul,MinorStingingDarkenedMind,MinorSparkingDarkenedMind,MinorSmolderingDarkenedMind,MinorShiveringDarkenedMind,MinorStingingCloudedSpirit,MinorSparkingCloudedSpirit,MinorSmolderingCloudedSpirit,MinorShiveringCloudedSpirit,MajorStingingShroudedSoul,MajorSparkingShroudedSoul,MajorSmolderingShroudedSoul,MajorShiveringShroudedSoul,MajorStingingDarkenedMind,MajorSparkingDarkenedMind,MajorSmolderingDarkenedMind,MajorShiveringDarkenedMind,MajorStingingCloudedSpirit,MajorSparkingCloudedSpirit,MajorSmolderingCloudedSpirit,MajorShiveringCloudedSpirit,BlackfireStingingShroudedSoul,BlackfireSparkingShroudedSoul,BlackfireSmolderingShroudedSoul,BlackfireShiveringShroudedSoul,BlackfireStingingDarkenedMind,BlackfireSparkingDarkenedMind,BlackfireSmolderingDarkenedMind,BlackfireShiveringDarkenedMind,BlackfireStingingCloudedSpirit,BlackfireSparkingCloudedSpirit,BlackfireSmolderingCloudedSpirit,BlackfireShiveringCloudedSpirit,ShimmeringShadowsSet,BrownSocietyLocket,YellowSocietyLocket,RedSocietyBand,GreenSocietyBand,PurpleSocietyBand,BlueSocietyBand,GauntletGarb,ParagonMissile,ParagonCaster,ParagonMelee".Split(',');
     private CarriedItem ReadCarriedItem(uint id,out uint owner,out uint wearer,out bool? mayContain)
     {
         if(!Host.TryGetObjectName(id,out string name)||!Host.TryGetObjectWcid(id,out uint template)||
@@ -48,7 +51,22 @@ public sealed partial class PilotPlugin
             }
             else spellStatus="Native cached spell list unavailable or exceeds 32; optional display-cache names may be incomplete.";
         }
-        return new(id,template,name,count,type,created,wearer==Host.GetPlayerId(),spells,stackable,quantityKnown,spellStatus);
+        // Optional identify cache. Unknown values stay absent.
+        var fields=new List<string>();
+        if(Host.HasHasAppraisalData&&Host.HasAppraisalData(id))
+        {
+            if(Host.TryGetObjectIntProperty(id,44,out int damage))fields.Add("Damage "+damage);
+            if(Host.TryGetObjectIntProperty(id,28,out int armor))fields.Add("AL "+armor);
+            if(Host.TryGetObjectIntProperty(id,45,out int mask))
+            {
+                string[] elements=["Slash","Pierce","Bludgeon","Cold","Fire","Acid","Lightning"];
+                for(int bit=0;bit<elements.Length;bit++)if((mask&(1<<bit))!=0)fields.Add(elements[bit]);
+            }
+            if(Host.TryGetObjectIntProperty(id,105,out int raw))fields.Add("Raw workmanship "+raw);
+            if(Host.TryGetObjectIntProperty(id,131,out int mat)&&mat>0&&mat<MaterialLabels.Length)fields.Add(MaterialLabels[mat]);
+            if(Host.TryGetObjectIntProperty(id,265,out int set)&&set>0&&set<SetLabels.Length)fields.Add(SetLabels[set]+" set");
+        }
+        return new(id,template,name,count,type,created,wearer==Host.GetPlayerId(),spells,stackable,quantityKnown,spellStatus,string.Join(", ",fields));
     }
     private void SampleCarriedInventory(KeyferSession session,uint player,DateTime now)
     {
@@ -92,7 +110,11 @@ public sealed partial class PilotPlugin
             if(Host.GetPlayerId()!=player||items.Length==0)throw new InvalidOperationException("Character changed or inventory is not confirmed");
             session.ObserveInventory(items,now);
         }
-        catch{session.InventoryUnavailable(now);}
+        catch(Exception ex)
+        {
+            session.InventoryUnavailable(now);
+            if(now>=nextInventoryWarning){nextInventoryWarning=now.AddMinutes(1);Local("[Keyfer] Pack scan unavailable: "+ex.GetType().Name+" "+ex.Message);}
+        }
     }
     private bool ObjectBelongsToPlayer(uint id,uint player)
     {

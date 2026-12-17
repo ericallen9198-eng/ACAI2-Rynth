@@ -25,6 +25,8 @@ namespace ACAI2.Rynth.Core.Keyfer
         private int pending;
         private volatile bool stopped;
         private bool quiet;
+        public bool CanOffer=>!quiet&&pending==0&&speech.IsEmpty&&eventSpeech.IsEmpty&&arenaSpeech.IsEmpty&&deliveries.IsEmpty&&config.UtcNow>=nextSpeechUtc;
+        public string DeliveryTopic(ChatObservation c)=>inventoryQuestions.Topic(c.Channel,c.Speaker,config.UtcNow);
         private QuietState state = new QuietState();
         private string stateIdentity;
         private string threadSpeaker;
@@ -71,22 +73,26 @@ namespace ACAI2.Rynth.Core.Keyfer
         }
         private void ObserveName(string name)
         { if(publicNames.Count<128)publicNames.Add(name); }
-        private void TryAmbient(ChatObservation chat,string server,string character)
+        private readonly MuleDiary diary;
+        private readonly ConversationFloor floor=new();
+        private void TryAmbient(ChatObservation chat,string server,string character,int revision)
         {
             if(!config.keyferAmbientReactions||!config.keyferPublicReplies||!state.EmotesEnabled||quiet||pending>0||
                 !arenaSpeech.IsEmpty||!speech.IsEmpty||!deliveries.IsEmpty||!eventSpeech.IsEmpty||config.UtcNow<threadUntil||
                 config.UtcNow<nextAmbientUtc||config.UtcNow<nextEmoteUtc||config.UtcNow<arenaQuietUntil||
                 state.Excluded.Any(x=>x.Equals(chat.Speaker,StringComparison.OrdinalIgnoreCase))||
                 ConversationSafety.BaitName(chat.Speaker)||GameChat.IsAddressed(chat.Message)||ArenaCommands.Parse(chat.Message)!=null)return;
-            var reaction=AmbientConversation.Choose(chat.Message,++ambientSample);
+            if(!floor.Join(chat,config.UtcNow,true))return;
+            var reaction=AmbientConversation.Choose(chat.Message,++ambientSample,invited:true);
             if(reaction==null)return;
             nextAmbientUtc=config.UtcNow.AddMinutes(5);
             // Area chat remains local, allegiance remains allegiance. Never cross-post a tell.
-            if(reaction.Text.Length>0)deliveries.Enqueue(new Delivery{Server=server,Character=character,Channel=chat.Channel,Speaker=chat.Speaker,Text=reaction.Text,Emote=reaction.Emote,Ambient=true,EmoteExpires=config.UtcNow.AddSeconds(10)});
-            else speech.Enqueue(new Delivery{Server=server,Character=character,Channel=chat.Channel,Speaker=chat.Speaker,Text=ConversationEmotes.Command(reaction.Emote),EmoteOnly=true,Ambient=true,EmoteExpires=config.UtcNow.AddSeconds(10)});
+            if(chat.Channel=="Allegiance"&&reaction.Text.Length==0)return;
+            if(reaction.Text.Length>0)deliveries.Enqueue(new Delivery{Server=server,Character=character,Channel=chat.Channel,Speaker=chat.Speaker,Text=reaction.Text,Emote=null,Revision=revision,Ambient=true,EmoteExpires=config.UtcNow.AddSeconds(10)});
+            else speech.Enqueue(new Delivery{Server=server,Character=character,Channel=chat.Channel,Speaker=chat.Speaker,Text=ConversationEmotes.Command(reaction.Emote),EmoteOnly=true,Revision=revision,Ambient=true,EmoteExpires=config.UtcNow.AddSeconds(10)});
         }
 
-        public KeyferConversation(KeyferSettings config) { this.config = config; inventory=new(config.keyferServer,config.keyferCharacter,config.InstanceId,config.DataRoot); ownLoot=new(config.keyferServer,config.keyferCharacter,config.InstanceId,config.DataRoot,config.UtcNow); http=config.CreateHttp(); treasure = new TreasureClient(config); leaderboards = new LeaderboardClient(config); }
+        public KeyferConversation(KeyferSettings config) { this.config = config; diary=new(config); inventory=new(config.keyferServer,config.keyferCharacter,config.InstanceId,config.DataRoot); ownLoot=new(config.keyferServer,config.keyferCharacter,config.InstanceId,config.DataRoot,config.UtcNow); http=config.CreateHttp(); treasure = new TreasureClient(config); leaderboards = new LeaderboardClient(config); }
 
         public bool Enabled(string server, string character)
         {
@@ -174,7 +180,7 @@ namespace ACAI2.Rynth.Core.Keyfer
             if (!Enabled(server, character)) return "Keyfer replies disabled for this client.";
             LoadState(server, character);
             return "Keyfer enabled | public quiet " + (quiet ? "ON" : "OFF") + " | General muted " + (state.GeneralQuiet ? "YES" : "NO") +
-                " | DW event alerts " + (config.keyferWorldEvents && server.Equals("DreamWeave", StringComparison.OrdinalIgnoreCase) ? "ON" : "OFF") + " | loot keeps " + ownLoot.Snapshot(config.UtcNow).ConfirmedKeepPickups + " | "+inventory.Status(config.UtcNow)+" | pending " + pending;
+                " | DW event alerts " + (config.keyferWorldEvents && server.Equals("DreamWeave", StringComparison.OrdinalIgnoreCase) ? "ON" : "OFF") + " | loot keeps " + ownLoot.Snapshot(config.UtcNow).ConfirmedKeepPickups + " | "+inventory.Status(config.UtcNow)+" | "+diary.Status+" | floor "+floor.Decision+" | pending " + pending;
         }
 
         private void QueueAbsorption(ChatObservation notice)
@@ -196,7 +202,7 @@ namespace ACAI2.Rynth.Core.Keyfer
             });
         }
 
-        public void Capture(string raw, string instance, string server, string character)
+        public void Capture(string raw, string instance, string server, string character,string receipt="")
         {
             if (stopped || config.SessionToken.IsCancellationRequested || !Enabled(server, character)) return;
             if(instance!=config.InstanceId)return;
@@ -207,6 +213,7 @@ namespace ACAI2.Rynth.Core.Keyfer
                 {
                     var observed = events.Observe(server, line, config.UtcNow);
                     if (observed == null) continue;
+                    diary.Record(observed.ObservedUtc,observed.Phase=="Completed"?"finish":observed.Phase,observed.Raw);
                     observed.Character = character; observed.InstanceId = instance;
                     try
                     {
@@ -228,7 +235,13 @@ namespace ACAI2.Rynth.Core.Keyfer
                     });
                 }
             if (config.treasureEnabled) treasure.Capture(raw, instance, server, character);
-            if(ownLoot.Observe(raw,config.UtcNow))return;
+            int beforeKeep=ownLoot.KeepCount;
+            if(ownLoot.Observe(raw,config.UtcNow))
+            {
+                if(raw.StartsWith("[RynthAi] Chest looter: looted ",StringComparison.Ordinal))diary.Record(config.UtcNow,"chest cycle",raw);
+                if(ownLoot.KeepCount>beforeKeep&&ownLoot.LastKeep is {} keep)diary.Record(keep.Utc,"keep",keep.Name+" "+string.Join(", ",keep.Cantrips));
+                return;
+            }
             if (server.Equals("DreamWeave", StringComparison.OrdinalIgnoreCase) && AvatarAbsorptionParser.Parse(raw) != null)
             {
                 QueueAbsorption(new ChatObservation { InstanceId=instance, Server=server, Character=character, Channel="Allegiance",
@@ -237,12 +250,14 @@ namespace ACAI2.Rynth.Core.Keyfer
                 return;
             }
             ChatObservation chat = GameChat.Parse(raw);
+            if(chat==null)diary.ObserveNotice(raw,config.UtcNow);
             if (chat == null || chat.Speaker.Equals("You", StringComparison.OrdinalIgnoreCase) ||
                 chat.Speaker.Equals(character, StringComparison.OrdinalIgnoreCase)) return;
             chat.InstanceId = instance;
             chat.Server = server;
             chat.Character = character;
             if (chat.Channel != "Tell" && chat.Channel != "Allegiance" && chat.Channel != "General" && chat.Channel != "Local") return;
+            int revision=floor.Hear(chat,config.UtcNow);
             ObserveName(chat.Speaker);
             string arenaText=ArenaCommands.Parse(chat.Message);
             if(arenaText!=null&&ArenaCommands.Names(arenaText.StartsWith("preview ",StringComparison.OrdinalIgnoreCase)?arenaText.Substring(8):arenaText,out var first,out var second)){ObserveName(first);ObserveName(second);}
@@ -309,13 +324,20 @@ namespace ACAI2.Rynth.Core.Keyfer
                 return;
             }
             if(!addressed&&ConversationSafety.Violation(chat.Message).Length>0)return;
-            if(chat.Channel=="Local"||chat.Channel=="Allegiance")TryAmbient(chat,server,character);
-            if(chat.Channel=="Local"&&!ConversationSafety.Familiar(chat.Speaker))return;
+            if(chat.Channel=="Local"||chat.Channel=="Allegiance")TryAmbient(chat,server,character,revision);
+
+            if((chat.Channel=="Tell"||config.keyferPublicReplies&&!quiet)&&diary.WatchRequest(chat,config.UtcNow) is string watch)
+            {
+                deliveries.Enqueue(new Delivery{Server=server,Character=character,Channel=chat.Channel,Speaker=chat.Speaker,Text=watch,Direct=true});
+                return;
+            }
             bool arenaCommand = arenaText != null;
-            bool direct = (chat.Channel=="Local"&&ConversationSafety.Familiar(chat.Speaker)&&GameChat.IsAddressed(chat.Message)&&config.keyferPublicReplies) || GameChat.ShouldReply(chat, character, config.keyferPublicReplies) ||
+            bool direct = (chat.Channel=="Local"&&GameChat.IsAddressed(chat.Message)&&config.keyferPublicReplies) || GameChat.ShouldReply(chat, character, config.keyferPublicReplies) ||
                 (arenaCommand && (chat.Channel == "Tell" || config.keyferPublicReplies));
-            bool continuation = !quiet && config.keyferPublicReplies && chat.Channel == threadChannel &&
-                chat.Speaker == threadSpeaker && config.UtcNow < threadUntil && GameChat.IsFollowUp(chat.Message);
+            bool inPassing=!arenaCommand&&chat.Channel!="Tell"&&floor.MentionOnly(chat);
+            if(inPassing)direct=false;
+            bool continuation = !direct && !inPassing && !quiet && config.keyferPublicReplies && chat.Channel == threadChannel &&
+                chat.Speaker == threadSpeaker && config.UtcNow < threadUntil && GameChat.IsFollowUp(chat.Message) && floor.Join(chat,config.UtcNow,false);
             bool ask = (direct || continuation) && !(state.GeneralQuiet && chat.Channel == "General" && !ConversationSafety.Familiar(chat.Speaker));
             bool observe = chat.Channel == "Allegiance" || chat.Channel == "General";
             if (!ask && !observe) return;
@@ -327,6 +349,9 @@ namespace ACAI2.Rynth.Core.Keyfer
                     Text = "[ACAI2] Keyfer is busy; incoming question skipped." });
                 return;
             }
+            string diaryContext=ask&&!arenaCommand?diary.Recall(chat,inventory,config.UtcNow):"";
+            if(receipt.Length>0&&chat.Channel=="Tell")diaryContext="Native delivery records: "+receipt+" | "+diaryContext;
+            if(diaryContext.Length>3800)diaryContext=diaryContext[..3800];
             var lootContext=ownLoot.Snapshot(config.UtcNow);
             var carriedContext=ask?inventoryQuestions.For(inventory,chat.Channel,chat.Speaker,chat.Message,config.UtcNow):null;
             Task.Run(async () =>
@@ -344,13 +369,13 @@ namespace ACAI2.Rynth.Core.Keyfer
                     if (!ask) return;
                     // Legacy Bridges may read Tell history during handoff. Isolate
                     // guild dialogue and owner public dialogue before keeping it public.
-                    bool protectedPublicDialog=(chat.Channel=="Allegiance"||ConversationSafety.Familiar(chat.Speaker)&&chat.Channel!="Tell")&&!arenaCommand;
+                    bool protectedPublicDialog=(chat.Channel is "Allegiance" or "Local"||ConversationSafety.Familiar(chat.Speaker)&&chat.Channel!="Tell")&&!arenaCommand;
                     string speakerId=protectedPublicDialog?"public-"+Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(chat.Channel+"\n"+chat.Speaker.ToLowerInvariant()))).ToLowerInvariant():chat.Speaker.ToLowerInvariant();
                     var result = await PostAsync("/v1/keyfer/ask", new KeyferAsk
                     {
                         InstanceId = instance, Server = server, Character = character,
-                        Channel = chat.Channel=="Local"?(arenaCommand?"Tell":"Allegiance"):chat.Channel,
-                        SpeakerId = speakerId, Speaker = chat.Speaker, Question = chat.Message, LootObservation=lootContext, InventoryObservation=carriedContext
+                        Channel = chat.Channel=="Local"&&arenaCommand?"Tell":chat.Channel,
+                        SpeakerId = speakerId, Speaker = chat.Speaker, Question = chat.Message, Diary=diaryContext, LootObservation=lootContext, InventoryObservation=carriedContext
                     }).ConfigureAwait(false);
                     var reply = new KeyferJson().Deserialize<KeyferAnswer>(result);
                     DateTime timeoutUntil;
@@ -381,13 +406,14 @@ namespace ACAI2.Rynth.Core.Keyfer
                     if (reply != null && !string.IsNullOrWhiteSpace(reply.Notice))
                         deliveries.Enqueue(new Delivery { Server = server, Character = character, LocalOnly = true, Text = reply.Notice });
                     // Legacy General moderation notices must never spill into guild chat.
+                    if(!arenaCommand && chat.Channel=="General" && !protectedPublicDialog && reply?.ReplyChannel=="Tell")return;
                     bool stayHere=chat.Channel=="Allegiance"||protectedPublicDialog;
                     if (chat.Channel=="General" && reply != null && reply.Ok && !string.IsNullOrWhiteSpace(reply.GeneralNotice) && !(stayHere&&reply.ReplyChannel=="Tell"))
                         deliveries.Enqueue(new Delivery { Server = server, Character = character, Channel = "General", Speaker = chat.Speaker,
                             Text = reply.GeneralNotice, Direct = true });
                     deliveries.Enqueue(new Delivery { Server = server, Character = character, Channel = reply != null && reply.Ok && reply.ReplyChannel == "Tell" && !stayHere ? "Tell" : chat.Channel,
                         Speaker = chat.Speaker, Text = reply != null && reply.Ok ? reply.Answer : "[ACAI2] Keyfer: " + (reply == null ? "Empty Bridge response." : reply.Error),
-                        LocalOnly = reply == null || !reply.Ok, Direct = direct,
+                        LocalOnly = reply == null || !reply.Ok, Direct = direct, Revision=direct?0:revision,
                         Emote = reply != null && reply.Ok ? reply.ConversationEmote : null,
                         TimeoutExplanation = reply != null && !string.IsNullOrWhiteSpace(reply.TimeoutUntilUtc)  });
                 }
@@ -439,20 +465,21 @@ namespace ACAI2.Rynth.Core.Keyfer
             }
             foreach (var expired in cancelledArena.Where(x => x.Value < config.UtcNow).Select(x => x.Key).ToArray()) { DateTime ignored; cancelledArena.TryRemove(expired, out ignored); }
             Delivery item;
+            diary.Save(config.UtcNow);
             while (deliveries.TryDequeue(out item))
             {
                 if (config.SessionToken.IsCancellationRequested || item.Server != server || item.Character != character) continue;
                 if (item.LocalOnly) { local(item.Text); continue; }
                 foreach (string command in GameChat.ReplyCommands(item.Channel, item.Speaker, ConversationSafety.Speech(item.Text,publicNames)))
                     (!string.IsNullOrEmpty(item.ArenaId) ? arenaSpeech : item.WorldEvent ? eventSpeech : speech).Enqueue(new Delivery { Server = server, Character = character, Channel = item.Channel,
-                        Speaker = item.Speaker, Text = command, Control = item.Control, Direct = item.Direct, WorldEvent = item.WorldEvent, TimeoutExplanation = item.TimeoutExplanation, ArenaId = item.ArenaId, ArenaExpires = item.ArenaExpires, ArenaFinal = item.ArenaFinal, GeneralNextUtc = item.GeneralNextUtc, Emote = item.Emote, Ambient=item.Ambient, EmoteExpires=item.EmoteExpires });
+                        Speaker = item.Speaker, Revision=item.Revision, Text = command, Control = item.Control, Direct = item.Direct, WorldEvent = item.WorldEvent, TimeoutExplanation = item.TimeoutExplanation, ArenaId = item.ArenaId, ArenaExpires = item.ArenaExpires, ArenaFinal = item.ArenaFinal, GeneralNextUtc = item.GeneralNextUtc, Emote = item.Emote, Ambient=item.Ambient, EmoteExpires=item.EmoteExpires });
             }
             if (config.UtcNow < nextSpeechUtc) return;
             while ((config.UtcNow >= nextArenaUtc && arenaSpeech.TryDequeue(out item)) || eventSpeech.TryDequeue(out item) || speech.TryDequeue(out item))
             {
                 DateTime until;
                 bool playerBlocked = item.Channel=="General" && !string.IsNullOrEmpty(item.Speaker) && playerTimeouts.TryGetValue(server + "::" + character + "::" + item.Speaker.ToLowerInvariant(), out until) && until > config.UtcNow;
-                if ((item.Ambient && (!config.keyferAmbientReactions||!state.EmotesEnabled||quiet||config.UtcNow>item.EmoteExpires||config.UtcNow<arenaQuietUntil||pending>0)) ||
+                if (!floor.Current(item.Channel,item.Revision) || (item.Ambient && (!config.keyferAmbientReactions||!state.EmotesEnabled||quiet||config.UtcNow>item.EmoteExpires||config.UtcNow<arenaQuietUntil||pending>0)) ||
                     (item.EmoteOnly && (!state.EmotesEnabled || config.UtcNow > item.EmoteExpires)) ||
                     (!string.IsNullOrEmpty(item.ArenaId) && (config.UtcNow > item.ArenaExpires || cancelledArena.ContainsKey(item.ArenaId))) ||
                     (!item.Control && !item.TimeoutExplanation && playerBlocked) || item.Server != server || item.Character != character ||
@@ -484,6 +511,7 @@ namespace ACAI2.Rynth.Core.Keyfer
                 if (!string.IsNullOrEmpty(item.ArenaId)) nextArenaUtc = config.UtcNow.AddSeconds(4);
                 if (!item.Ambient && !item.EmoteOnly && string.IsNullOrEmpty(item.ArenaId) && !item.WorldEvent && (item.Channel == "Allegiance" || item.Channel == "General" || item.Channel == "Local"))
                 {
+                    floor.Spoke(item.Channel,item.Speaker,outgoing,config.UtcNow);
                     threadSpeaker = item.Speaker;
                     threadChannel = item.Channel;
                     threadUntil = item.Control || quiet ? DateTime.MinValue : config.UtcNow.AddSeconds(45);
@@ -493,7 +521,7 @@ namespace ACAI2.Rynth.Core.Keyfer
             }
         }
 
-        public void Dispose() { stopped = true; inventory.Save(config.UtcNow,true); treasure.Dispose(); leaderboards.Dispose(); http.Dispose(); }
+        public void Dispose() { stopped = true; diary.Save(config.UtcNow,true); inventory.Save(config.UtcNow,true); treasure.Dispose(); leaderboards.Dispose(); http.Dispose(); }
         public sealed class QuietState
         {
             public string Server { get; set; } = "";
@@ -518,6 +546,7 @@ namespace ACAI2.Rynth.Core.Keyfer
             public bool LocalOnly;
             public bool Control;
             public bool Direct;
+            public int Revision;
             public bool WorldEvent;
             public bool TimeoutExplanation;
             public string ArenaId;

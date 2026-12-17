@@ -70,7 +70,7 @@ public sealed class KeyferSession : IDisposable
         if(Interlocked.Increment(ref queued)>128){Interlocked.Decrement(ref queued);return;}
         incoming.Enqueue((raw.Trim(),utc));
     }
-    public void Pump(Action<string> send,Action<string> local,Func<HandoffRequest,string>? handoff=null,Action<string,DateTime>? nativeResult=null,Func<bool>? handoffBusy=null)
+    public void Pump(Action<string> send,Action<string> local,Func<HandoffRequest,string>? handoff=null,Action<string,DateTime>? nativeResult=null,Func<bool>? handoffBusy=null,ItemHandoff? book=null)
     {
         if(!Ready)return;
         for(int i=0;i<8&&incoming.TryDequeue(out var line);i++)
@@ -78,6 +78,12 @@ public sealed class KeyferSession : IDisposable
             Interlocked.Decrement(ref queued);
             if(DateTime.UtcNow-line.Utc>TimeSpan.FromSeconds(60))continue;
             nativeResult?.Invoke(line.Raw,line.Utc);
+            if(book!=null&&GameChat.Parse(line.Raw) is {} sender&&
+                book.DeliveryChat(sender,line.Utc,DateTime.UtcNow,conversation.DeliveryTopic(sender)) is {} response)
+            {
+                foreach(string reply in GameChat.ReplyCommands(sender.Channel,sender.Speaker,response))send(reply);
+                continue;
+            }
             if(ItemHandoff.TryRequest(line.Raw,out var gift))
             {
                 if(DateTime.UtcNow-line.Utc>TimeSpan.FromSeconds(5))continue;
@@ -101,8 +107,10 @@ public sealed class KeyferSession : IDisposable
                 foreach(string reply in ACAI2.Protocol.GameChat.ReplyCommands(owner.Channel,owner.Speaker,decision.Reply))send(reply);
                 continue;
             }
-            conversation.Capture(line.Raw,lease.InstanceId,lease.Identity.Server,lease.Identity.Character);
+            conversation.Capture(line.Raw,lease.InstanceId,lease.Identity.Server,lease.Identity.Character,
+                book!=null&&GameChat.Parse(line.Raw) is {} source?book.ReceiptFor(source,DateTime.UtcNow):"");
         }
+        if(book!=null&&queued==0&&conversation.CanOffer)book.OfferNearby(DateTime.UtcNow,send);
         conversation.Drain(lease.Identity.Server,lease.Identity.Character,lease.InstanceId,command=>
         {
             if(!Ready||!AllowedCommand(command,settings))throw new InvalidOperationException("Keyfer command is unavailable or outside the fixed command catalog.");

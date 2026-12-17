@@ -1,4 +1,66 @@
-# Keyfer behavior reference — plugin v0.3.11 / Bridge v0.20.10
+# Keyfer behavior for Rynth
+
+## Keyfer 0.4.0 and Bridge 0.21.0
+
+Install the matching Windows package together. Close AC and the old Bridge, keep your settings,
+API credentials and Data folder, replace the managed DLLs and Bridge, then run one Bridge
+and reconnect Keyfer. No change to arena, chest bindings or engine is required. Older release
+sections below describe historical behavior. These rules take precedence.
+
+### Chat and memory
+
+Keyfer is a stationary Dreamweave player. He opens chests, talks about other players'
+adventures and remembers shared experiences. He should never claim to have gone hunting.
+Ordinary General, allegiance and local replies stay in their original channel. Players
+start private conversations. The one proactive pickup offer below is deliberate. The
+existing arena preview and game-command routing is unchanged.
+
+A quiet channel, a directly relevant follow-up or a milestone creates room to speak.
+Intervening turns, an unrelated question, pressure from recent replies and a topic
+change reduce that room. Optional reactions and inferred replies are discarded when
+the channel advances. Direct chat and world events remain independent. The public
+flood protection, quiet controls and General moderation remain available.
+Use `/acai2r keyfer status` for scan status and the latest floor decision.
+
+Ask "Keyfer what did I miss?" or "Keyfer what have you pulled today?"
+The local diary stores up to 1,024 observed facts over 90 days, including supported
+native death and level notices, chest cycles, keeps and world events. Recaps sample
+the evidence. Days are UTC. Missing announcements, cold appraisals and unobserved
+transfers remain unknown. Chest cycles are not measured key consumption.
+Queries rank the full current scan and send up to 24 relevant objects, or just a
+count on unrelated turns. Workmanship is the raw cached integer.
+
+"Keyfer watch for a legendary focus adept helm" saves one watch per speaker per
+channel in tells or allegiance. Use "Keyfer forget my watch" to clear it. A new
+watch replaces the previous one. On subsequent conversations in the same channel,
+matching items are supplied privately to the model for a contextual reply. This
+never authorizes a transfer. Watches last up to 90 days. The diary stores compact
+watch terms, no raw tell transcripts. Existing scoped conversation history remains.
+
+### Deliveries
+
+1. Toe or Samm tells Keyfer "give the slash bow to Torrent when he comes by" or
+   uses "Keyfer give the slash bow to Torrent" in allegiance. Stop pulling first.
+2. Check the proposed name and recipient. Respond "Keyfer confirm delivery" in
+   the same channel within two minutes. No draft survives a restart.
+3. Keyfer waits until Torrent is within 2.75 metres, chest pulling is stopped,
+   and the exact item can be verified. He offers once by tell. Quiet suppresses offers.
+4. Torrent tells Keyfer "ready for delivery" or "yes give it to me" within
+   60 seconds. "pass" or "no thanks" releases the reservation. A generic yes never
+   authorizes a transfer. Any timeout leaves the item held without repeated tells.
+5. Success requires native transfer evidence and the item leaving Keyfer's inventory.
+   The original one-object limit and safety checks still apply. No automatic retry.
+
+Owner tells include "deliveries" (last eight records), "cancel delivery for Torrent",
+"reoffer delivery for Torrent" and "redirect delivery from Torrent to Soot" (confirm again).
+One active assignment per recipient, up to 32 in total. The reservation protects
+Keyfer's handoff paths only. An external macro or manual action can still move an item.
+Use a no-salvage mule profile. After restart, unverified creation IDs and interrupted
+transfers require review. Check both packs and `/acai2r keyfer give status` before
+using `/acai2r keyfer give clear` and cancelling an unresolved assignment. Never
+guess whether a transfer succeeded. Delivery and diary files live under
+`KeyferInventory/<server>/<character>` with the origin journal.
+
 
 ## v0.3.11 travel references
 
@@ -144,9 +206,9 @@ tell after updating. No live allegiance or provider calls are made by tests.
 | Channel | Replies and moderation |
 | --- | --- |
 | Allegiance | Friendly guild conversation. Replies remain here, including long answers and continuations. No automatic tells or timeout penalties. |
-| General | Existing pacing, handoffs and timeout ladder remain. Moderation notices stay in General, never allegiance. |
+| General | Replies stay here. The timeout ladder remains. Moderation notices stay in General, never allegiance. |
 | Incoming Tell | Reply privately to its sender. General timeouts do not block these replies. Private history never becomes guild chat. |
-| Local | Existing owner dialogue and sparse ambient reactions remain. No new timeout penalties. |
+| Local | Direct local questions stay local. Ambient reactions are sparse. No new timeout penalties. |
 | Discord | Existing separate moderation and private-history identity remain. |
 
 Keyfer should be a warm, concise guildmate. Friendly jokes, self-deprecation and

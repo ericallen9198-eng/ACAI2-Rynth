@@ -45,14 +45,14 @@ public sealed record AmbientReaction(string? Emote,string Text);
 public static class AmbientConversation
 {
     // Fixed, contextual reactions: no quoted player text, invented combat, or AI tools.
-    public static AmbientReaction? Choose(string text,int sample)
+    public static AmbientReaction? Choose(string text,int sample,bool invited=false)
     {
-        if(sample%5!=0||text.Length>350||text.Contains('/')||ConversationSafety.Violation(text).Length>0||ConversationSafety.UnsafeWords(text))return null;
+        if(!invited&&sample%5!=0||text.Length>350||text.Contains('/')||ConversationSafety.Violation(text).Length>0||ConversationSafety.UnsafeWords(text))return null;
         bool Has(string pattern)=>Regex.IsMatch(text,pattern,RegexOptions.IgnoreCase|RegexOptions.CultureInvariant,TimeSpan.FromMilliseconds(50));
         if(Has(@"\b(?:lol|lmao|rofl|haha(?:ha)?)\b"))return new("laugh","");
-        if(Has(@"\b(?:ding|leveled up|levelled up|got my first|finally beat)\b"))return new("clap",sample%10==0?"Now that's worth a cheer. Mine took considerably more swearing.":"");
-        if(Has(@"\b(?:i died|i just died|my corpse|lost my corpse)\b"))return new("sigh",sample%10==0?"The corpse-recovery business sounds busy today.":"");
-        if(Has(@"\b(?:bad luck|terrible roll|another bad gem)\b"))return new("shrug",sample%10==0?"I'm choosing to believe the next roll owes us an apology.":"");
+        if(Has(@"\b(?:ding|leveled up|levelled up|got my first|finally beat)\b"))return new("clap",(invited?sample%2==1:sample%10==0)?"nice, grats!":"");
+        if(Has(@"\b(?:i died|i just died|my corpse|lost my corpse)\b"))return new("sigh",(invited?sample%2==1:sample%10==0)?"ouch":"");
+        if(Has(@"\b(?:bad luck|terrible roll|another bad gem)\b"))return new("shrug",(invited?sample%2==1:sample%10==0)?"I'm choosing to believe the next roll owes us an apology.":"");
         return null;
     }
 }
