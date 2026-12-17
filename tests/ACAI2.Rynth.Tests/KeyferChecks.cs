@@ -27,9 +27,9 @@ internal static class KeyferChecks
         check(new KeyferSettings().treasurePrizeCommand=="","prize transfers default disabled independently of treasure tracking");
         var options=new KeyferSettings{keyferEnabled=true};
         check(options.Matches(who)&&!options.Matches(who with{Character="Samm"})&&!options.Matches(who with{Server="Other"}),"Keyfer activation requires the configured server and character");
-        foreach(var command in new[]{"/a Hi","/cg Hi","/t Lawful Waffle, Hello","/top ffa","/top 2v2","/e laughs."})
+        foreach(var command in new[]{"/a Hi","/cg Hi","/t Lawful Waffle, Hello","/top ffa","/top 2v2","gesture:laugh"})
             check(KeyferSession.AllowedCommand(command,options),"guarded dispatcher accepts supported fixed command: "+command);
-        foreach(var command in new[]{"/attack","/cast 1","/give Samm","/ub use chest","/rc quit","/a Hello\n/quit","/b t p 250000 Samm","/top ffa extra","/t Samm, /quit\r\n"})
+        foreach(var command in new[]{"/e laughs.","gesture:run","gesture:wave /quit","/attack","/cast 1","/give Samm","/ub use chest","/rc quit","/a Hello\n/quit","/b t p 250000 Samm","/top ffa extra","/t Samm, /quit\r\n"})
             check(!KeyferSession.AllowedCommand(command,options),"guarded dispatcher rejects unsupported action: "+command.Replace('\n',' '));
         options.treasurePrizeCommand="/b t p 250000 {winner}";
         check(KeyferSession.AllowedCommand("/b t p 250000 Lawful Waffle",options)&&!KeyferSession.AllowedCommand("/b t p 500000 Lawful Waffle",options),"explicit prize configuration fixes both amount and command shape");
@@ -216,6 +216,19 @@ internal static class KeyferChecks
             await Until(()=>{client.Pump(sent.Add,local.Add);return sent.Skip(before).Contains("/t Rampancy, Right here with you.");});
             check(sent.Skip(before).All(x=>x.StartsWith("/t Rampancy, ")),"direct incoming tell still gets a private reply despite a General-only timeout");
             beforeAsks=fake.Calls.Count(x=>x.Path.EndsWith("/ask"));
+            clock=clock.AddSeconds(6);before=sent.Count;
+            client.Capture("[Allegiance] Samm says, \"Keyfer two truths\"",1,DateTime.UtcNow);
+            client.Pump(sent.Add,local.Add);
+            check(sent.Count==before+1&&sent.Last().StartsWith("/a ")&&sent.Last().Contains("A)")&&sent.Last().Contains("C)"),"game opens in one public line");
+            client.Capture("[Allegiance] Soot says, \"lol definitely B!\"",1,DateTime.UtcNow);
+            client.Pump(sent.Add,local.Add);
+            clock=clock.AddSeconds(30);client.Pump(sent.Add,local.Add);
+            check(sent.Last().Contains("was my lie")&&!sent.Last().Contains("cards away")&&fake.Calls.Count(x=>x.Path.EndsWith("/ask"))==beforeAsks,"votes score without provider traffic");
+            clock=clock.AddSeconds(2);client.Pump(sent.Add,local.Add);
+            check(sent.Last() is "gesture:clap" or "gesture:laugh","native gesture queued for scored game");
+            clock=clock.AddSeconds(91);
+            check(client.Control("emotes test").Contains("queued"),"local wave test queues a fixed gesture");
+            client.Pump(sent.Add,local.Add);check(sent.Last()=="gesture:wave","wave test reaches the checked dispatcher");
             check(client.Control("quiet on").Contains("keep listening")&&client.Control("emotes off").Contains("OFF"),"quiet and emote controls persist local Keyfer state without native automation");
             before=sent.Count;clock=clock.AddSeconds(3);
             for(int i=0;i<5;i++){client.Capture("Friendly says, \"lol\"",1,clock);client.Pump(sent.Add,local.Add);}

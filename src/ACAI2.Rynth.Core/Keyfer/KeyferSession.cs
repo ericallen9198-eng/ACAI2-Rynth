@@ -131,12 +131,13 @@ public sealed class KeyferSession : IDisposable
         return option switch {
             "quiet on"=>conversation.SetQuiet(server,character,true),
             "quiet off"=>conversation.SetQuiet(server,character,false),
+            "emotes test"=>conversation.TestGesture(server,character),
             "emotes on"=>conversation.SetEmotes(server,character,true),
             "emotes off"=>conversation.SetEmotes(server,character,false),
             "treasure"=>conversation.TreasureStatus(false),
             "standings"=>conversation.TreasureStatus(true),
             "status"=>conversation.Status(server,character)+" | "+Status,
-            _=>"Use /acai2r keyfer [status|reload|quiet on/off|emotes on/off|treasure|standings|give status|give clear]."
+            _=>"Use /acai2r keyfer [status|reload|quiet on/off|emotes on/off/test|treasure|standings|give status|give clear]."
         };
     }
     public static bool AllowedCommand(string command,KeyferSettings settings)

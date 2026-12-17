@@ -1,4 +1,24 @@
 # Keyfer behavior for Rynth
+## Keyfer 0.5.0 and Bridge 0.22.0
+
+Close AC and the previous Bridge. Keep your configuration, credentials and Data folder.
+Install the plugin and Bridge together. Start one Bridge with `Start-Keyfer-Luna.cmd`
+if using Luna, then reconnect Keyfer.
+
+In allegiance, say “Keyfer two truths”. Players have 30 seconds to pick the lie.
+A, B, C, 1–3 and phrases like “lol definitely B” count. The last recognized vote
+wins precedence. Ambiguous guesses may be ignored. Scoring uses no AI calls.
+Ask “Keyfer what's my score?” or “Keyfer who's winning?” for results.
+Say “Keyfer another round” to play again. A lull and a boredom cue can prompt
+an invitation at most once every three hours per session.
+
+Questions draw on public allegiance moments, world events and AC trivia.
+“Keyfer leave me out of the questions” clears your personal cards and keeps you
+out of future questions. You can still vote. “Keyfer game opt in” reverses it.
+
+On Keyfer's client use `/acai2r keyfer emotes on` and `/acai2r keyfer emotes test`
+to request a visible wave. Stand idle in peace mode outside portals and handoffs.
+Allow 90 seconds between gestures. Use `/acai2r keyfer emotes off` to disable them.
 
 ## Keyfer 0.4.1 and Bridge 0.21.1
 

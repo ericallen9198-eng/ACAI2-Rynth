@@ -9,7 +9,7 @@ namespace ACAI2.Rynth.Plugin;
 
 public sealed partial class PilotPlugin : RynthPluginBase
 {
-    public const string Version = "0.4.1";
+    public const string Version = "0.5.0";
     private readonly object sessionGate=new();
     private KeyferSession? keyfer;
     private KeyferSettings keyferSettings=new();
@@ -96,6 +96,16 @@ public sealed partial class PilotPlugin : RynthPluginBase
                     SampleCarriedInventory(keyfer,active.Identity.PlayerId,now);
                     void Send(string command) {
                     if(!AcceptCallbacks||observations.Current!=active||active.Token.IsCancellationRequested||!Host.HasInvokeChatParser)throw new InvalidOperationException("Keyfer native send unavailable.");
+                    if(ACAI2.Protocol.ConversationEmotes.TryMotion(command,out uint gesture))
+                    {
+                        if(handoff?.Active==true||!Host.HasDoMovement||!Host.HasGetBusyState||Host.GetBusyState()!=0||
+                            !Host.HasIsPortaling||Host.IsPortaling()||!Host.HasGetCurrentCombatMode||Host.GetCurrentCombatMode()!=1||
+                            Host.GetPlayerId()!=active.Identity.PlayerId||!Host.HasGetPlayerVitals||
+                            !Host.TryGetPlayerVitals(out uint health,out _,out _,out _,out _,out _)||health==0)
+                        {Local("[Keyfer] Gesture skipped. Need a live idle character in peace mode.");return;}
+                        if(!Host.DoMovement(gesture,1.0f,0))Local("[Keyfer] Rynth rejected the gesture.");
+                        return;
+                    }
                     if(!Host.InvokeChatParser(command))throw new InvalidOperationException("Rynth rejected the chat command.");
                     }
                     keyfer.Pump(Send,Local,gift=>StartHandoff(gift,active,now),(raw,at)=>handoff?.ObserveNative(raw,at),()=>handoff?.Active==true,handoff);

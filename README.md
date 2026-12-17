@@ -1,6 +1,6 @@
 # ACAI2-Rynth
 
-**Independent Rynth plugins: Keyfer v0.4.1, Threads v0.1.6 and Combat v0.1.10.**
+**Independent Rynth plugins: Keyfer v0.5.0, Threads v0.1.6 and Combat v0.1.10.**
 Each has its own Windows package and setup guide. The Keyfer package excludes
 combat; the standalone Combat app is described below.
 
