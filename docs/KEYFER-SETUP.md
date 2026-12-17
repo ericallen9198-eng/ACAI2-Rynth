@@ -1,6 +1,13 @@
 # Keyfer setup for Rynth
 
-## Keyfer 0.4.0 and Bridge 0.21.0
+## Keyfer 0.4.1 and Bridge 0.21.1
+
+After a pack search, "can you check that one out for me?" can use the spell
+Keyfer just mentioned to identify the item. Keyfer checks the current scan
+against the previous object identity. Multiple matches require clarification.
+A short readout shows the available cached details and up to five spells.
+The topic expires after five minutes. Address Keyfer by name if the active
+conversation has ended. This read-only lookup grants no transfer authority.
 
 Install the matching Windows package together. Close AC and the old Bridge, keep your settings,
 API credentials and Data folder, replace the managed DLLs and Bridge, then run one Bridge

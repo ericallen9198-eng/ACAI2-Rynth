@@ -44,6 +44,7 @@ namespace ACAI2.Rynth.Core.Keyfer
         private readonly OwnLootLedger ownLoot;
         private readonly CarriedInventoryLedger inventory;
         private readonly InventoryQuestions inventoryQuestions=new();
+        private readonly Dictionary<string,(string Text, DateTime At)> lastInspection=new();
         public void RememberInventoryTopic(string channel,string speaker,string name)=>inventoryQuestions.For(inventory,channel,speaker,name,config.UtcNow);
         public void ForgetItem(uint id,DateTime now)=>inventory.Forget(id,now);
         public void ForgetItemOrigins(DateTime now)=>inventory.ForgetAll(now);
@@ -340,6 +341,19 @@ namespace ACAI2.Rynth.Core.Keyfer
                 chat.Speaker == threadSpeaker && config.UtcNow < threadUntil && GameChat.IsFollowUp(chat.Message) && floor.Join(chat,config.UtcNow,false);
             bool ask = (direct || continuation) && !(state.GeneralQuiet && chat.Channel == "General" && !ConversationSafety.Familiar(chat.Speaker));
             bool observe = chat.Channel == "Allegiance" || chat.Channel == "General";
+            if(ask&&!arenaCommand&&inventoryQuestions.Inspection(inventory,chat.Channel,chat.Speaker,chat.Message,config.UtcNow) is string inspection)
+            {
+                // Native inspection bypasses the provider. Coalesce repeated public readouts here.
+                if(chat.Channel!="Tell")
+                {
+                    if(lastInspection.TryGetValue(chat.Channel,out var previous)&&previous.Text==inspection&&
+                        config.UtcNow-previous.At<TimeSpan.FromSeconds(25))return;
+                    lastInspection[chat.Channel]=(inspection,config.UtcNow);
+                }
+                deliveries.Enqueue(new Delivery{Server=server,Character=character,Channel=chat.Channel,Speaker=chat.Speaker,
+                    Text=inspection,Direct=direct,Revision=direct?0:revision});
+                return;
+            }
             if (!ask && !observe) return;
             if(ask&&arenaCommand)arenaQuietUntil=config.UtcNow.AddSeconds(45);
             if (Interlocked.Increment(ref pending) > 16)
@@ -489,8 +503,8 @@ namespace ACAI2.Rynth.Core.Keyfer
                 if (item.ArenaFinal && item.Channel == "General" && item.GeneralNextUtc != DateTime.MinValue)
                     outgoing += " " + ArenaCooldown.Notice(item.GeneralNextUtc, config.UtcNow);
                 send(outgoing);
-                if(!item.WorldEvent&&!item.EmoteOnly&&string.IsNullOrEmpty(item.ArenaId)&&!string.IsNullOrEmpty(item.Speaker)&&inventory.NamedItem(outgoing,config.UtcNow)!=null)
-                    inventoryQuestions.For(inventory,item.Channel,item.Speaker,outgoing,config.UtcNow);
+                if(!item.WorldEvent&&!item.EmoteOnly&&string.IsNullOrEmpty(item.ArenaId)&&!string.IsNullOrEmpty(item.Speaker))
+                    inventoryQuestions.Spoken(inventory,item.Channel,item.Speaker,outgoing,config.UtcNow);
                 if(item.EmoteOnly)nextEmoteUtc=config.UtcNow.AddSeconds(90);
                 if (item.ArenaFinal && item.Channel == "Allegiance")
                 {

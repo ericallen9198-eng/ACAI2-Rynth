@@ -102,6 +102,28 @@ internal static class KeyferChecks
             await Until(()=>{client.Pump(sent.Add,local.Add);return client.Control("status").Contains("pending 0");});
             using(var askInventory=JsonDocument.Parse(fake.Calls.Last(x=>x.Path.EndsWith("/ask")).Json))
                 check(askInventory.RootElement.GetProperty("InventoryObservation").GetProperty("Items")[0].GetProperty("Origin").GetProperty("Source").GetString()=="Legendary Weapon Chest","actual native-session question carries fresh inventory and a typed exact-object source");
+            clock=clock.AddMinutes(1);
+            var bow=new CarriedItem(888,77,"Oak Long Bow",1,256,444,false,["Legendary Defender"],null,false,"cached","Slash, Damage 42");
+            client.ObserveInventory([bow,bow with{Id=889,CachedSpells=["Epic Blood Thirst"]}],clock);
+            fake.Answer=new(){Ok=true,Answer="I've got a few slash bows in my packs, but the quantities are unknown. One has Legendary Defender cached on it, which is a nice little bonus."};
+            client.Capture("[Allegiance] Samm says, \"Keyfer do you have any slash bows?\"",1,DateTime.UtcNow);
+            client.Pump(sent.Add,local.Add);
+            check(sent.Last().Contains("2 matches")&&sent.Last().Contains("Legendary Defender")&&!sent.Last().Contains("unknown"),"count distinct bows even with unknown stack size");
+            int bowAsks=fake.Calls.Count(x=>x.Path.EndsWith("/ask"));
+            clock=clock.AddSeconds(4);
+            client.Capture("[Allegiance] Samm says, \"nice can you check that one out for me?\"",1,DateTime.UtcNow);
+            client.Pump(sent.Add,local.Add);
+            check(sent.Last().StartsWith("/a Oak Long Bow")&&sent.Last().Contains("Damage 42")&&sent.Last().Contains("Legendary Defender")&&fake.Calls.Count(x=>x.Path.EndsWith("/ask"))==bowAsks,"actual guild follow-up reads the named spell's bow on the pump without a second model call");
+            int afterInspection=sent.Count;
+            clock=clock.AddSeconds(2);
+            client.Capture("[Allegiance] Samm says, \"Keyfer check that one out?\"",1,DateTime.UtcNow);
+            client.Pump(sent.Add,local.Add);
+            check(sent.Count==afterInspection,"duplicate inspection does not flood allegiance");
+            clock=clock.AddSeconds(26);
+            client.ObserveInventory([bow,bow with{Id=889,CachedSpells=["Epic Blood Thirst"]}],clock);
+            client.Capture("[Allegiance] Samm says, \"Keyfer, what spells and damage are on the slash bow with Legendary Defender?\"",1,DateTime.UtcNow);
+            client.Pump(sent.Add,local.Add);
+            check(sent.Count==afterInspection+1&&sent.Last().Contains("Legendary Defender")&&sent.Last().Contains("Damage 42")&&fake.Calls.Count(x=>x.Path.EndsWith("/ask"))==bowAsks,"explicit slash bow question bypasses provider stock denial");
             int asks=fake.Calls.Count(x=>x.Path.EndsWith("/ask"));
             client.Capture("[RynthAi] Looted [Keep] Dolabra (rule \"(MOD25) Melee / Attack >=25%\"): +16%a, +16%md, Legendary Heart Thirst",1,DateTime.UtcNow);client.Pump(sent.Add,local.Add);
             check(fake.Calls.Count(x=>x.Path.EndsWith("/ask"))==asks,"own pickup capture does not ask AI or announce every item");

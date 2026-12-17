@@ -88,6 +88,28 @@ internal static class MuleLifeChecks
             var ledger=new CarriedInventoryLedger("DreamWeave","Keyfer Sutherland","login",root);
             ledger.Update(Enumerable.Range(1,448).Select(n=>host.Bow with{Id=(uint)(1000+n),Name="Rock",Details="",CachedSpells=[]}).Append(host.Bow).ToArray(),now);
             check(ledger.Snapshot("slash bows",now).Items[0].Item.Id==123&&ledger.Find("legendary blood thirst",now)!.Length==1,"match element and spell across 449 items");
+            var target=host.Bow with{Id=600,CachedSpells=["Legendary Defender"],Details="Slash, Damage 42"};
+            var other=target with{Id=601,CachedSpells=["Epic Blood Thirst"]};
+            var questions=new InventoryQuestions();
+            const string question="Keyfer do you have any slash bows?";
+            const string inspectText="nice can you check that one out for me?";
+            const string said="/a I've got a few slash bows in my packs, but the quantities are unknown. One has Legendary Defender cached on it, which is a nice little bonus.";
+            void Discuss()
+            {
+                questions.For(ledger,"Allegiance","Samm",question,now);
+                questions.Spoken(ledger,"Allegiance","Samm",said,now);
+            }
+            string? Inspect()=>questions.Inspection(ledger,"Allegiance","Samm",inspectText,now);
+            ledger.Update([other,target],now); Discuss();
+            check(Inspect() is string detail&&detail.Contains("Legendary Defender")&&detail.Contains("Damage 42")&&!detail.Contains("Epic Blood"),"Samm's check that one out resolves the described slash bow even with duplicate names");
+            check(questions.Inspection(ledger,"Tell","Samm",inspectText,now)==null,"no guild inspection leaked into tells");
+            ledger.Update([other,target with{Created=500}],now);
+            check(Inspect()!.Contains("can't verify"),"do not substitute a new bow after ID reuse");
+            ledger.Update([target,target with{Id=602}],now);Discuss();
+            check(Inspect()!.Contains("2 matches"),"multiple Legendary Defender bows need clarification");
+            ledger.Unavailable(now);
+            check(Inspect()!.Contains("scan"),"never inspect stale remembered gear");
+            ledger.Update([host.Bow],now);
             var cfg=new KeyferSettings{DataRoot=root};
             var diary=new MuleDiary(cfg);
             diary.ObserveNotice("Soot says, \"Toe has been slain by Troll.\"",now);
