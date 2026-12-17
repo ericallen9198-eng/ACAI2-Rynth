@@ -113,6 +113,7 @@ public sealed class CarriedInventoryLedger
             .OrderByDescending(n=>n.Length).ToArray();
         return names.Length>0&&(names.Length==1||names.Skip(1).All(n=>names[0].Contains(n,StringComparison.OrdinalIgnoreCase)))?names[0]:null;
     }
+    internal IReadOnlyList<CarriedItem>? FreshItems(DateTime now)=>Summary(now).Available?current:null;
     public CarriedItem[]? Find(string description,DateTime now)
     {
         if(!Summary(now).Available)return null;

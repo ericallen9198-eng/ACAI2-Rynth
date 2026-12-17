@@ -1,4 +1,19 @@
 # Keyfer behavior for Rynth
+## Keyfer 0.5.1 inventory update
+
+The Bridge stays at 0.22.0. Close AC and replace the managed plugin files
+from the Windows package. Preserve settings and Data.
+
+Tell Keyfer “Do you have any Epic Strength?” to search all currently carried
+items for a complete spell name. “What are the weapons?” narrows the list.
+“Compare them” shows cached details in descending order of known damage.
+Use “next” for longer lists and “inspect the second one” to select a piece
+by its displayed number. Ask the original question again to reset the list.
+
+Results are private to the speaker and channel for five minutes after the
+last successful lookup. Each follow-up checks current ownership and spell
+evidence. The count covers confirmed items only. Missing appraisal data can
+hide other matches. These searches never send identification or trade commands.
 ## Keyfer 0.5.0 and Bridge 0.22.0
 
 Close AC and the previous Bridge. Keep your configuration, credentials and Data folder.

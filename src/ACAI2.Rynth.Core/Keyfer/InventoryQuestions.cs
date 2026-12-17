@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 namespace ACAI2.Rynth.Core.Keyfer;
 
 // Keep conversational descriptions separate from the exact-name delivery catalog.
-public sealed class InventoryQuestions
+public sealed partial class InventoryQuestions
 {
     private sealed record Search(DateTime At,string Query,CarriedItem[] Items,string? Spell=null);
     private readonly Dictionary<string,Search> searches=new(StringComparer.OrdinalIgnoreCase);
@@ -17,6 +17,7 @@ public sealed class InventoryQuestions
     // Only bind a description actually spoken, and only to objects in the relevant search.
     public void Spoken(CarriedInventoryLedger inventory,string channel,string speaker,string text,DateTime now)
     {
+        if(groups.ContainsKey(Owner(channel,speaker)))return;
         string key=Key(channel,speaker);
         if(searches.TryGetValue(key,out var search)&&now>=search.At&&now-search.At<TimeSpan.FromMinutes(5))
         {
@@ -40,6 +41,7 @@ public sealed class InventoryQuestions
 
     public string? Inspection(CarriedInventoryLedger inventory,string channel,string speaker,string question,DateTime now)
     {
+        if(SpellInspection(inventory,channel,speaker,question,now) is string result)return result;
         var stock=Regex.Match(question,@"(?i)^(?:(?:hey )?keyfer[ ,]+)?(?:do you have|have you got|you got|got|are you carrying) (?:any |an? )?((?:(?:acid|fire|cold|frost|lightning|slash|slashing|pierce|bludgeon) )?(?:bows?|wands?|swords?|axes?|helms?|tetsubos?))[?.! ]*$");
         if(stock.Success)
         {

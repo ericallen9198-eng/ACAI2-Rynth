@@ -104,6 +104,17 @@ internal static class KeyferChecks
                 check(askInventory.RootElement.GetProperty("InventoryObservation").GetProperty("Items")[0].GetProperty("Origin").GetProperty("Source").GetString()=="Legendary Weapon Chest","actual native-session question carries fresh inventory and a typed exact-object source");
             clock=clock.AddMinutes(1);
             var bow=new CarriedItem(888,77,"Oak Long Bow",1,256,444,false,["Legendary Defender"],null,false,"cached","Slash, Damage 42");
+            var exact=Enumerable.Range(1,7).Select(n=>bow with {Id=(uint)(900+n),Name="Mace "+n,ItemType=1,CachedSpells=["Epic Strength","Legendary Defender"]}).ToArray();
+            client.ObserveInventory(Enumerable.Range(1,40).Select(n=>bow with{Id=(uint)n,Name="Decoy",CachedSpells=["Major Strength","Epic Focus"]}).Concat(exact).ToArray(),clock);
+            int originalAsks=fake.Calls.Count(x=>x.Path.EndsWith("/ask"));
+            foreach(string prompt in new[]{"Keyfer, do you have any Epic Strength?","Can you inspect those seven and tell me which ones actually have Epic Strength?","What are the names of those seven weapons?"})
+            {
+                int priorCount=sent.Count;
+                client.Capture($"Samm tells you, \"{prompt}\"",3,DateTime.UtcNow);
+                client.Pump(sent.Add,local.Add);
+                check(sent.Count==priorCount+1&&sent.Last().StartsWith("/t Samm, ")&&sent.Last().Contains("7 pieces")&&exact.All(x=>sent.Last().Contains(x.Name))&&fake.Calls.Count(x=>x.Path.EndsWith("/ask"))==originalAsks,"Samm inventory replay: "+prompt);
+                clock=clock.AddSeconds(2);
+            }
             client.ObserveInventory([bow,bow with{Id=889,CachedSpells=["Epic Blood Thirst"]}],clock);
             fake.Answer=new(){Ok=true,Answer="I've got a few slash bows in my packs, but the quantities are unknown. One has Legendary Defender cached on it, which is a nice little bonus."};
             client.Capture("[Allegiance] Samm says, \"Keyfer do you have any slash bows?\"",1,DateTime.UtcNow);
