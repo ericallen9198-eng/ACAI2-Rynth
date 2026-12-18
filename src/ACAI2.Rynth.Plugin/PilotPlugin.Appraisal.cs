@@ -13,7 +13,7 @@ public sealed partial class PilotPlugin
             Host.HasIsPortaling&&!Host.IsPortaling()&&Host.HasGetCurrentCombatMode&&Host.GetCurrentCombatMode()==1&&
             Host.HasGetPlayerVitals&&Host.TryGetPlayerVitals(out uint health,out _,out _,out _,out _,out _)&&health>0;
         session.Appraise(now,idle,item=>{
-            if(!AcceptCallbacks||observations.Current is not {} current||current.Token.IsCancellationRequested||
+            if(!AcceptCallbacks||observations?.Current is not {} current||current.Token.IsCancellationRequested||
                 current.Identity.PlayerId!=player||Host.GetPlayerId()!=player||!ObjectBelongsToPlayer(item.Id,player)||
                 Host.HasAppraisalData(item.Id))return false;
             var live=ReadCarriedItem(item.Id,out _,out _,out _);
