@@ -1,5 +1,9 @@
 # Keyfer setup for Rynth
 ## Keyfer 0.5.1 inventory update
+## Keyfer 0.6.0
+
+See [KEYFER-APPRAISAL.md](KEYFER-APPRAISAL.md) for active identification, commands and handoffs. This supersedes the older cached-only behavior below.
+
 
 The Bridge stays at 0.22.0. Close AC and replace the managed plugin files
 from the Windows package. Preserve settings and Data.

@@ -9,7 +9,7 @@ namespace ACAI2.Rynth.Plugin;
 
 public sealed partial class PilotPlugin : RynthPluginBase
 {
-    public const string Version = "0.5.1";
+    public const string Version = "0.6.0";
     private readonly object sessionGate=new();
     private KeyferSession? keyfer;
     private KeyferSettings keyferSettings=new();
@@ -109,6 +109,7 @@ public sealed partial class PilotPlugin : RynthPluginBase
                     if(!Host.InvokeChatParser(command))throw new InvalidOperationException("Rynth rejected the chat command.");
                     }
                     keyfer.Pump(Send,Local,gift=>StartHandoff(gift,active,now),(raw,at)=>handoff?.ObserveNative(raw,at),()=>handoff?.Active==true,handoff);
+                    try{TickAppraisal(keyfer,active.Identity.PlayerId,now);}catch(Exception){ /* Optional ID must never interrupt handoff processing. */ }
                     if(handoff?.Active==true&&now>=nextHandoffTick)
                     {
                         nextHandoffTick=now.AddMilliseconds(200);

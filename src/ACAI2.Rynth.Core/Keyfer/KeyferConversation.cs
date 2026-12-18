@@ -48,7 +48,16 @@ namespace ACAI2.Rynth.Core.Keyfer
         public void RememberInventoryTopic(string channel,string speaker,string name)=>inventoryQuestions.For(inventory,channel,speaker,name,config.UtcNow);
         public void ForgetItem(uint id,DateTime now)=>inventory.Forget(id,now);
         public void ForgetItemOrigins(DateTime now)=>inventory.ForgetAll(now);
-        public void Inventory(CarriedItem[] items,DateTime now)=>inventory.Update(items,now);
+        public readonly PackAppraiser Appraiser;
+        public void Inventory(CarriedItem[] items,DateTime now)
+        {
+            inventory.Update(items,now);
+            if(inventory.FreshItems(now) is {} current)
+                Appraiser.Observe(current,now,(channel,speaker,text)=>{
+                    if(channel=="Tell"||!quiet)deliveries.Enqueue(new Delivery{Server=config.keyferServer,Character=config.keyferCharacter,Channel=channel,Speaker=speaker,Text=text,Direct=true});
+                });
+        }
+        public bool Fresh(DateTime now)=>inventory.FreshItems(now)!=null;
         public void InventoryUnavailable(DateTime now)=>inventory.Unavailable(now);
         public void ItemOrigin(CarriedItem item,uint sourceId,string source,string location,DateTime now)=>inventory.ObserveOrigin(item,sourceId,source,location,now);
         public void ChestSnapshot(string json)=>ownLoot.Poll(json,config.UtcNow);
@@ -105,7 +114,7 @@ namespace ACAI2.Rynth.Core.Keyfer
             else speech.Enqueue(new Delivery{Server=server,Character=character,Channel=chat.Channel,Speaker=chat.Speaker,Text=ConversationEmotes.Command(reaction.Emote),EmoteOnly=true,Revision=revision,Ambient=true,EmoteExpires=config.UtcNow.AddSeconds(10)});
         }
 
-        public KeyferConversation(KeyferSettings config) { this.config = config; diary=new(config); game=new(config); inventory=new(config.keyferServer,config.keyferCharacter,config.InstanceId,config.DataRoot); ownLoot=new(config.keyferServer,config.keyferCharacter,config.InstanceId,config.DataRoot,config.UtcNow); http=config.CreateHttp(); treasure = new TreasureClient(config); leaderboards = new LeaderboardClient(config); }
+        public KeyferConversation(KeyferSettings config) { this.config = config; Appraiser=new(config.DataRoot,config.keyferServer,config.keyferCharacter); diary=new(config); game=new(config); inventory=new(config.keyferServer,config.keyferCharacter,config.InstanceId,config.DataRoot); ownLoot=new(config.keyferServer,config.keyferCharacter,config.InstanceId,config.DataRoot,config.UtcNow); http=config.CreateHttp(); treasure = new TreasureClient(config); leaderboards = new LeaderboardClient(config); }
 
         public bool Enabled(string server, string character)
         {
@@ -362,7 +371,7 @@ namespace ACAI2.Rynth.Core.Keyfer
                 chat.Speaker == threadSpeaker && config.UtcNow < threadUntil && GameChat.IsFollowUp(chat.Message) && floor.Join(chat,config.UtcNow,false);
             bool ask = (direct || continuation) && !(state.GeneralQuiet && chat.Channel == "General" && !ConversationSafety.Familiar(chat.Speaker));
             bool observe = chat.Channel == "Allegiance" || chat.Channel == "General";
-            if(ask&&!arenaCommand&&inventoryQuestions.Inspection(inventory,chat.Channel,chat.Speaker,chat.Message,config.UtcNow) is string inspection)
+            if(ask&&!arenaCommand&&(Appraiser.Ask(inventory,inventoryQuestions,chat.Channel,chat.Speaker,chat.Message,config.UtcNow)??inventoryQuestions.Inspection(inventory,chat.Channel,chat.Speaker,chat.Message,config.UtcNow)) is string inspection)
             {
                 // Native inspection bypasses the provider. Coalesce repeated public readouts here.
                 if(chat.Channel!="Tell")
@@ -579,7 +588,7 @@ namespace ACAI2.Rynth.Core.Keyfer
             }
         }
 
-        public void Dispose() { stopped = true; diary.Save(config.UtcNow,true); inventory.Save(config.UtcNow,true); treasure.Dispose(); leaderboards.Dispose(); http.Dispose(); }
+        public void Dispose() { stopped = true; Appraiser.Save(); diary.Save(config.UtcNow,true); inventory.Save(config.UtcNow,true); treasure.Dispose(); leaderboards.Dispose(); http.Dispose(); }
         public sealed class QuietState
         {
             public string Server { get; set; } = "";

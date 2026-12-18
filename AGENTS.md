@@ -232,3 +232,8 @@ proposal. Preserve exact object binding, nearby player verification, an explicit
 private acceptance, durable one-shot dispatch and manual uncertainty review.
 Ordinary chat never initiates tells. The pickup offer is a narrow exception.
 Keep arena behavior separate. See docs/KEYFER-SETUP.md for the current commands.
+
+Keyfer 0.6.0 adds owner-approved native identification for verified carried
+gear. Keep requests serial and outside chest pulling and transfers. This adds
+no authority to move items or approve deliveries. The two owner identities,
+recipient acceptance and all existing settlement checks remain mandatory.

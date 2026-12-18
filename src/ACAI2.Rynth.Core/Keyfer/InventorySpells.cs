@@ -5,6 +5,7 @@ namespace ACAI2.Rynth.Core.Keyfer;
 public sealed partial class InventoryQuestions
 {
     // Keep an ordered set of object identities. Never use a ranked Bridge excerpt for counts.
+    public CarriedItem? Selected(string channel,string speaker,DateTime now)=>groups.TryGetValue(Owner(channel,speaker),out var g)&&now>=g.At&&now-g.At<TimeSpan.FromMinutes(5)&&g.Items.Length==1?g.Items[0]:null;
     private sealed record Group(DateTime At,string Spell,CarriedItem[] Items,int Next=0,bool Comparison=false);
     private readonly Dictionary<string,Group> groups=new(StringComparer.OrdinalIgnoreCase);
     private static string Owner(string channel,string speaker)=>channel+"\n"+speaker;

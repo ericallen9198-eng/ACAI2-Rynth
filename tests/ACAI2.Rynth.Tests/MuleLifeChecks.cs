@@ -90,6 +90,44 @@ internal static class MuleLifeChecks
             check(ledger.Snapshot("slash bows",now).Items[0].Item.Id==123&&ledger.Find("legendary blood thirst",now)!.Length==1,"match element and spell across 449 items");
             var target=host.Bow with{Id=600,CachedSpells=["Legendary Defender"],Details="Slash, Damage 42"};
             var other=target with{Id=601,CachedSpells=["Epic Blood Thirst"]};
+            {
+                var ids=new PackAppraiser(root,"DreamWeave","Keyfer Sutherland");
+                var talk=new InventoryQuestions();
+                var cold=host.Bow with{Name="Silver Tetsubo",CachedSpells=[],Details="",ItemType=1};
+                var warm=cold with{Details="Bludgeon, Damage 37, Wield Two Handed Combat 400",CachedSpells=["Epic Blood Thirst"],SpellDetails="Complete spell list"};
+                var replies=new List<string>();
+                void Scan(params CarriedItem[] pack)
+                {
+                    ledger.Update(pack,now);
+                    ids.Observe(pack,now,(c,w,s)=>replies.Add(c+"/"+w+"/"+s));
+                }
+                string? AskId()=>ids.Ask(ledger,talk,"Tell","Samm","show me the full ID on Silver Tetsubo",now);
+                int requests=0;
+                bool Request(CarriedItem i){requests++;return i.Id==cold.Id;}
+                Scan(cold,cold with{Id=222});
+                check(AskId()!.Contains("2 matches"),"full ID does not choose between duplicate names");
+                Scan(cold);
+                ids.Control("appraise manual");
+                ids.Tick(now,true,Request);
+                check(requests==0&&AskId()!.Contains("Let me check"),"manual mode queues exact request only");
+                ids.Tick(now.AddSeconds(1),false,Request);
+                check(requests==0,"paused native activity blocks ID");
+                ids.Tick(now.AddSeconds(2),true,Request);
+                ids.Tick(now.AddSeconds(4),true,Request);
+                check(requests==1,"one pending ID at a time");
+                Scan(warm);
+                check(replies.Count==1&&replies[0].StartsWith("Tell/Samm/")&&replies[0].Contains("400")&&replies[0].Contains("Epic Blood Thirst"),"native appraisal returns to the original tell");
+                ids.Save();
+                ids=new PackAppraiser(root,"DreamWeave","Keyfer Sutherland");
+                Scan(cold);
+                check(AskId()!.Contains("Last known"),"persistent ID is labelled and rechecked");
+                Scan(warm with{Created=9876});
+                check(replies.Count==1,"never deliver a replacement object as a pending ID");
+                ids.Control("appraise off");
+                Scan(cold);
+                ids.Tick(now.AddSeconds(8),true,Request);
+                check(requests==1,"appraisal off stops new ID requests");
+            }
             var spells=new InventoryQuestions();
             string? Query(string q,string who="Samm")=>spells.Inspection(ledger,"Tell",who,q,now);
             var mace=target with{Id=222,ItemType=1,Name="Heavy Mace",CachedSpells=["Epic Strength","Legendary Blood Thirst"],Details="Damage 50"};

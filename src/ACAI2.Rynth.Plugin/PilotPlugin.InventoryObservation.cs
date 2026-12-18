@@ -65,6 +65,7 @@ public sealed partial class PilotPlugin
             if(Host.TryGetObjectIntProperty(id,105,out int raw))fields.Add("Raw workmanship "+raw);
             if(Host.TryGetObjectIntProperty(id,131,out int mat)&&mat>0&&mat<MaterialLabels.Length)fields.Add(MaterialLabels[mat]);
             if(Host.TryGetObjectIntProperty(id,265,out int set)&&set>0&&set<SetLabels.Length)fields.Add(SetLabels[set]+" set");
+            ExtraStats(id,fields);
         }
         return new(id,template,name,count,type,created,wearer==Host.GetPlayerId(),spells,stackable,quantityKnown,spellStatus,string.Join(", ",fields));
     }

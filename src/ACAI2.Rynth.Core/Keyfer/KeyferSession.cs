@@ -117,6 +117,17 @@ public sealed class KeyferSession : IDisposable
             send(command);
         },local);
     }
+    public void Appraise(DateTime now,bool idle,Func<CarriedItem,bool> identify)
+    {
+        if(!Ready||!conversation.Fresh(now))return;
+        bool stopped=false;
+        if(now>=nextChestStart&&now-chestControlAt<TimeSpan.FromSeconds(2)&&chestControlJson is {Length:>0 and <=32768})
+        {
+            using var doc=System.Text.Json.JsonDocument.Parse(chestControlJson);
+            stopped=!doc.RootElement.GetProperty("chest").GetProperty("running").GetBoolean();
+        }
+        conversation.Appraiser.Tick(now,idle&&stopped,identify);
+    }
     public void ForgetItem(uint id,DateTime now){if(!stop.IsCancellationRequested)conversation.ForgetItem(id,now);}
     public void ForgetItemOrigins(DateTime now){if(!stop.IsCancellationRequested)conversation.ForgetItemOrigins(now);}
     public void ObserveInventory(CarriedItem[] items,DateTime now){if(!stop.IsCancellationRequested)conversation.Inventory(items,now);}
@@ -129,6 +140,7 @@ public sealed class KeyferSession : IDisposable
         if(stop.IsCancellationRequested)return "Keyfer session ended.";
         string server=lease.Identity.Server,character=lease.Identity.Character;
         return option switch {
+            "appraise status" or "appraise auto" or "appraise manual" or "appraise on" or "appraise off"=>conversation.Appraiser.Control(option),
             "quiet on"=>conversation.SetQuiet(server,character,true),
             "quiet off"=>conversation.SetQuiet(server,character,false),
             "emotes test"=>conversation.TestGesture(server,character),
