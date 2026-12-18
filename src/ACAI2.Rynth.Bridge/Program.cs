@@ -27,7 +27,7 @@ internal static class Program
             catch (Exception ex) { Console.Error.WriteLine("Arena preview failed: " + ex.Message); Environment.ExitCode = 1; }
             return;
         }
-        Console.Title = "ACAI2.Bridge v0.20.10";
+        Console.Title = "ACAI2.Bridge v0.22.0";
         _config = BridgeConfig.Load();
 
         using var listener = new HttpListener();
@@ -47,7 +47,7 @@ internal static class Program
             return;
         }
 
-        Console.WriteLine("ACAI2 Bridge v0.20.10");
+        Console.WriteLine("ACAI2 Bridge v0.22.0");
         Console.WriteLine("Listening: " + _config.ListenPrefix);
         Console.WriteLine("Protocol: " + ProtocolInfo.Version);
         Console.WriteLine("Keyfer: " + KeyferConfig.Server + "::" + KeyferConfig.Character);
@@ -55,7 +55,7 @@ internal static class Program
         Console.WriteLine("Purpose: identity, perception, Keyfer conversations, wiki lookup, and event observations");
         Console.WriteLine("Player memory: " + (string.Equals(Environment.GetEnvironmentVariable("ACAI2_MEMORY_ENABLED"), "false", StringComparison.OrdinalIgnoreCase) ? "OFF" : "automatic SQLite notes; review in background"));
         Console.WriteLine("Treasure: observed allegiance reports; 6pm Eastern rounds; fixed one-MMD dispatch on the Keyfer client.");
-        Console.WriteLine("Chat: friendly default; persistent 5m/30m/24h timeouts; friendly General conversations move to tells.");
+        Console.WriteLine("Chat: friendly default; persistent 5m/30m/24h timeouts; ordinary replies stay in the originating channel.");
         Console.WriteLine("Arena: Allegiance " + (!string.Equals(Environment.GetEnvironmentVariable("ACAI2_ARENA_ALLEGIANCE_ENABLED"), "false", StringComparison.OrdinalIgnoreCase) ? "ON" : "OFF") + "; General " + (string.Equals(Environment.GetEnvironmentVariable("ACAI2_ARENA_GENERAL_ENABLED"), "true", StringComparison.OrdinalIgnoreCase) ? "ON" : "OFF for testing") + "; private previews available without AI.");
         Console.WriteLine("Leaderboards: fixed read-only /top commands; daily refresh while Keyfer is online and on-demand native capture.");
         Console.WriteLine("All ACAI2 client and Discord requests share this listener.");

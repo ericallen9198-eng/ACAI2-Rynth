@@ -27,9 +27,9 @@ internal static class KeyferChecks
         check(new KeyferSettings().treasurePrizeCommand=="","prize transfers default disabled independently of treasure tracking");
         var options=new KeyferSettings{keyferEnabled=true};
         check(options.Matches(who)&&!options.Matches(who with{Character="Samm"})&&!options.Matches(who with{Server="Other"}),"Keyfer activation requires the configured server and character");
-        foreach(var command in new[]{"/a Hi","/cg Hi","/t Lawful Waffle, Hello","/top ffa","/top 2v2","/e laughs."})
+        foreach(var command in new[]{"/a Hi","/cg Hi","/t Lawful Waffle, Hello","/top ffa","/top 2v2","gesture:laugh"})
             check(KeyferSession.AllowedCommand(command,options),"guarded dispatcher accepts supported fixed command: "+command);
-        foreach(var command in new[]{"/attack","/cast 1","/give Samm","/ub use chest","/rc quit","/a Hello\n/quit","/b t p 250000 Samm","/top ffa extra","/t Samm, /quit\r\n"})
+        foreach(var command in new[]{"/e laughs.","gesture:run","gesture:wave /quit","/attack","/cast 1","/give Samm","/ub use chest","/rc quit","/a Hello\n/quit","/b t p 250000 Samm","/top ffa extra","/t Samm, /quit\r\n"})
             check(!KeyferSession.AllowedCommand(command,options),"guarded dispatcher rejects unsupported action: "+command.Replace('\n',' '));
         options.treasurePrizeCommand="/b t p 250000 {winner}";
         check(KeyferSession.AllowedCommand("/b t p 250000 Lawful Waffle",options)&&!KeyferSession.AllowedCommand("/b t p 500000 Lawful Waffle",options),"explicit prize configuration fixes both amount and command shape");
@@ -102,6 +102,39 @@ internal static class KeyferChecks
             await Until(()=>{client.Pump(sent.Add,local.Add);return client.Control("status").Contains("pending 0");});
             using(var askInventory=JsonDocument.Parse(fake.Calls.Last(x=>x.Path.EndsWith("/ask")).Json))
                 check(askInventory.RootElement.GetProperty("InventoryObservation").GetProperty("Items")[0].GetProperty("Origin").GetProperty("Source").GetString()=="Legendary Weapon Chest","actual native-session question carries fresh inventory and a typed exact-object source");
+            clock=clock.AddMinutes(1);
+            var bow=new CarriedItem(888,77,"Oak Long Bow",1,256,444,false,["Legendary Defender"],null,false,"cached","Slash, Damage 42");
+            var exact=Enumerable.Range(1,7).Select(n=>bow with {Id=(uint)(900+n),Name="Mace "+n,ItemType=1,CachedSpells=["Epic Strength","Legendary Defender"]}).ToArray();
+            client.ObserveInventory(Enumerable.Range(1,40).Select(n=>bow with{Id=(uint)n,Name="Decoy",CachedSpells=["Major Strength","Epic Focus"]}).Concat(exact).ToArray(),clock);
+            int originalAsks=fake.Calls.Count(x=>x.Path.EndsWith("/ask"));
+            foreach(string prompt in new[]{"Keyfer, do you have any Epic Strength?","Can you inspect those seven and tell me which ones actually have Epic Strength?","What are the names of those seven weapons?"})
+            {
+                int priorCount=sent.Count;
+                client.Capture($"Samm tells you, \"{prompt}\"",3,DateTime.UtcNow);
+                client.Pump(sent.Add,local.Add);
+                check(sent.Count==priorCount+1&&sent.Last().StartsWith("/t Samm, ")&&sent.Last().Contains("7 pieces")&&exact.All(x=>sent.Last().Contains(x.Name))&&fake.Calls.Count(x=>x.Path.EndsWith("/ask"))==originalAsks,"Samm inventory replay: "+prompt);
+                clock=clock.AddSeconds(2);
+            }
+            client.ObserveInventory([bow,bow with{Id=889,CachedSpells=["Epic Blood Thirst"]}],clock);
+            fake.Answer=new(){Ok=true,Answer="I've got a few slash bows in my packs, but the quantities are unknown. One has Legendary Defender cached on it, which is a nice little bonus."};
+            client.Capture("[Allegiance] Samm says, \"Keyfer do you have any slash bows?\"",1,DateTime.UtcNow);
+            client.Pump(sent.Add,local.Add);
+            check(sent.Last().Contains("2 matches")&&sent.Last().Contains("Legendary Defender")&&!sent.Last().Contains("unknown"),"count distinct bows even with unknown stack size");
+            int bowAsks=fake.Calls.Count(x=>x.Path.EndsWith("/ask"));
+            clock=clock.AddSeconds(4);
+            client.Capture("[Allegiance] Samm says, \"nice can you check that one out for me?\"",1,DateTime.UtcNow);
+            client.Pump(sent.Add,local.Add);
+            check(sent.Last().StartsWith("/a Oak Long Bow")&&sent.Last().Contains("Damage 42")&&sent.Last().Contains("Legendary Defender")&&fake.Calls.Count(x=>x.Path.EndsWith("/ask"))==bowAsks,"actual guild follow-up reads the named spell's bow on the pump without a second model call");
+            int afterInspection=sent.Count;
+            clock=clock.AddSeconds(2);
+            client.Capture("[Allegiance] Samm says, \"Keyfer check that one out?\"",1,DateTime.UtcNow);
+            client.Pump(sent.Add,local.Add);
+            check(sent.Count==afterInspection,"duplicate inspection does not flood allegiance");
+            clock=clock.AddSeconds(26);
+            client.ObserveInventory([bow,bow with{Id=889,CachedSpells=["Epic Blood Thirst"]}],clock);
+            client.Capture("[Allegiance] Samm says, \"Keyfer, what spells and damage are on the slash bow with Legendary Defender?\"",1,DateTime.UtcNow);
+            client.Pump(sent.Add,local.Add);
+            check(sent.Count==afterInspection+1&&sent.Last().Contains("Legendary Defender")&&sent.Last().Contains("Damage 42")&&fake.Calls.Count(x=>x.Path.EndsWith("/ask"))==bowAsks,"explicit slash bow question bypasses provider stock denial");
             int asks=fake.Calls.Count(x=>x.Path.EndsWith("/ask"));
             client.Capture("[RynthAi] Looted [Keep] Dolabra (rule \"(MOD25) Melee / Attack >=25%\"): +16%a, +16%md, Legendary Heart Thirst",1,DateTime.UtcNow);client.Pump(sent.Add,local.Add);
             check(fake.Calls.Count(x=>x.Path.EndsWith("/ask"))==asks,"own pickup capture does not ask AI or announce every item");
@@ -120,12 +153,12 @@ internal static class KeyferChecks
                 "absorption capture is observation only, without an AI request or automatic game echo");
             fake.Answer=new(){Ok=true,Answer="Detailed answer.",ReplyChannel="Tell",GeneralNotice="Let's take this to tells.",NoticeChannel="General",AllegianceNotice="LEGACY_GENERAL_MODERATION_MUST_NOT_REACH_GUILD"};
             clock=clock.AddSeconds(3);client.Capture("[General] Other says, \"Keyfer explain that?\"",1,DateTime.UtcNow);client.Pump(sent.Add,local.Add);
-            await Until(()=>fake.Calls.Count(x=>x.Path.EndsWith("/ask"))==asks+1);await Until(()=>{client.Pump(sent.Add,local.Add);return sent.LastOrDefault()=="/cg Let's take this to tells.";});
+            await Until(()=>fake.Calls.Count(x=>x.Path.EndsWith("/ask"))==asks+1);await Until(()=>client.Control("status").Contains("pending 0"));client.Pump(sent.Add,local.Add);
             using(var context=JsonDocument.Parse(fake.Calls.Last(x=>x.Path.EndsWith("/ask")).Json))
                 check(context.RootElement.GetProperty("LootObservation").GetProperty("ConfirmedKeepPickups").GetInt32()==1&&context.RootElement.GetProperty("LootObservation").GetProperty("RecentKeeps")[0].GetProperty("Name").GetString()=="Dolabra","current own-loot evidence reaches the next real ask as typed context, not injected question/chat text");
-            check(sent.Last()=="/cg Let's take this to tells.","public-to-private routing emits only the short notice on General first");
+            check(!sent.Any(x=>x.Contains("take this to tells")),"no automatic General redirect notice");
             clock=clock.AddSeconds(2);client.Pump(sent.Add,local.Add);
-            check(sent.Last()=="/t Other, Detailed answer."&&sent.All(x=>x!="/cg Detailed answer."),"actual detailed answer is delivered privately, preserving the Bridge's route decision");
+            check(!sent.Contains("/t Other, Detailed answer.")&&sent.All(x=>x!="/cg Detailed answer."),"legacy private content cannot leave the client on a public request");
             check(!sent.Any(x=>x.Contains("LEGACY_GENERAL_MODERATION")),"legacy General moderation notices are never cross-posted to allegiance");
             fake.Answer=new(){Ok=true,ArenaMatchId="test-arena",ArenaChannel="Allegiance",ArenaUpdates=["For fun only!","ROUND 1: both fighters act.","SIM RESULT: Toe wins."]};
             clock=clock.AddSeconds(3);client.Capture("[Allegiance] Samm says, \"!arena Toe vs Samm\"",1,DateTime.UtcNow);client.Pump(sent.Add,local.Add);
@@ -146,7 +179,7 @@ internal static class KeyferChecks
             await Until(()=>{client.Pump(sent.Add,local.Add);return sent.Skip(before).Contains("/say Right here with you.");});
             check(sent.Skip(before).All(x=>!x.StartsWith("/t ")),"Samm's addressed local question is answered locally");
             using(var localAsk=JsonDocument.Parse(fake.Calls.Last(x=>x.Path.EndsWith("/ask")).Json))
-                check(localAsk.RootElement.GetProperty("Channel").GetString()=="Allegiance"&&localAsk.RootElement.GetProperty("SpeakerId").GetString()!.StartsWith("public-")&&localAsk.RootElement.GetProperty("Speaker").GetString()=="Samm","legacy Bridge accepts local dialogue as public-context asks with an isolated public history key and real speaker name");
+                check(localAsk.RootElement.GetProperty("Channel").GetString()=="Local"&&localAsk.RootElement.GetProperty("SpeakerId").GetString()!.StartsWith("public-")&&localAsk.RootElement.GetProperty("Speaker").GetString()=="Samm","local dialogue stays local with an isolated public history key and real speaker name");
             clock=clock.AddSeconds(3);before=sent.Count;
             client.Capture("[Allegiance] Guild Friend says, \"Keyfer how are things?\"",1,clock);client.Pump(sent.Add,local.Add);
             await Until(()=>{client.Pump(sent.Add,local.Add);return sent.Skip(before).Contains("/a Right here with you.");});
@@ -167,7 +200,7 @@ internal static class KeyferChecks
             check(!guildState.Contains("guildunsafe"),"unsafe guild request does not create a persistent strike or timeout");
             clock=clock.AddMinutes(6);before=sent.Count;int beforeAsks=fake.Calls.Count(x=>x.Path.EndsWith("/ask"));
             for(int i=0;i<5;i++){client.Capture("Friendly says, \"lol that was funny\"",1,clock);client.Pump(sent.Add,local.Add);}
-            check(sent.Skip(before).SequenceEqual(new[]{"/e laughs."})&&fake.Calls.Count(x=>x.Path.EndsWith("/ask"))==beforeAsks,"five eligible nearby lines yield one safe local emote without AI calls or chatter");
+            check(sent.Count==before&&fake.Calls.Count(x=>x.Path.EndsWith("/ask"))==beforeAsks,"repeated laughter does not invite an automatic reaction");
             before=sent.Count;
             for(int i=0;i<10;i++){client.Capture("Friendly says, \"lol\"",1,clock);client.Pump(sent.Add,local.Add);}
             check(sent.Count==before,"ambient reaction cooldown suppresses a burst of funny chat");
@@ -194,6 +227,19 @@ internal static class KeyferChecks
             await Until(()=>{client.Pump(sent.Add,local.Add);return sent.Skip(before).Contains("/t Rampancy, Right here with you.");});
             check(sent.Skip(before).All(x=>x.StartsWith("/t Rampancy, ")),"direct incoming tell still gets a private reply despite a General-only timeout");
             beforeAsks=fake.Calls.Count(x=>x.Path.EndsWith("/ask"));
+            clock=clock.AddSeconds(6);before=sent.Count;
+            client.Capture("[Allegiance] Samm says, \"Keyfer two truths\"",1,DateTime.UtcNow);
+            client.Pump(sent.Add,local.Add);
+            check(sent.Count==before+1&&sent.Last().StartsWith("/a ")&&sent.Last().Contains("A)")&&sent.Last().Contains("C)"),"game opens in one public line");
+            client.Capture("[Allegiance] Soot says, \"lol definitely B!\"",1,DateTime.UtcNow);
+            client.Pump(sent.Add,local.Add);
+            clock=clock.AddSeconds(30);client.Pump(sent.Add,local.Add);
+            check(sent.Last().Contains("was my lie")&&!sent.Last().Contains("cards away")&&fake.Calls.Count(x=>x.Path.EndsWith("/ask"))==beforeAsks,"votes score without provider traffic");
+            clock=clock.AddSeconds(2);client.Pump(sent.Add,local.Add);
+            check(sent.Last() is "gesture:clap" or "gesture:laugh","native gesture queued for scored game");
+            clock=clock.AddSeconds(91);
+            check(client.Control("emotes test").Contains("queued"),"local wave test queues a fixed gesture");
+            client.Pump(sent.Add,local.Add);check(sent.Last()=="gesture:wave","wave test reaches the checked dispatcher");
             check(client.Control("quiet on").Contains("keep listening")&&client.Control("emotes off").Contains("OFF"),"quiet and emote controls persist local Keyfer state without native automation");
             before=sent.Count;clock=clock.AddSeconds(3);
             for(int i=0;i<5;i++){client.Capture("Friendly says, \"lol\"",1,clock);client.Pump(sent.Add,local.Add);}
@@ -245,7 +291,7 @@ internal static class KeyferChecks
             if(path.EndsWith("/ask"))
             {
                 using var ask=JsonDocument.Parse(body);
-                if(ask.RootElement.GetProperty("Channel").GetString() is not ("General" or "Allegiance" or "Tell"))
+                if(ask.RootElement.GetProperty("Channel").GetString() is not ("General" or "Allegiance" or "Tell" or "Local"))
                     return new(HttpStatusCode.BadRequest){Content=new StringContent("{\"Ok\":false,\"Error\":\"Unsupported conversation channel\"}",Encoding.UTF8,"application/json")};
             }
             if(path.EndsWith("/ask")&&bridge.BlockAsk)

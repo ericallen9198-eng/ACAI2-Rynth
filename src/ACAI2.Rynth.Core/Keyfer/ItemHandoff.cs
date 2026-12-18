@@ -27,7 +27,7 @@ public interface IItemHandoffNative
 }
 
 // Native actions are pump-owned. No Bridge/model text can create a request.
-public sealed class ItemHandoff
+public sealed partial class ItemHandoff
 {
     private sealed record Checkpoint(string Server,string Character,string Instance,HandoffRequest Request,CarriedItem Item,uint Recipient,DateTime SentUtc);
     private readonly string path,server,character,instance;
@@ -45,6 +45,7 @@ public sealed class ItemHandoff
     {
         this.server=server;this.character=character;this.instance=instance;this.native=native;
         path=Path.Combine(root,"KeyferInventory",IdentityPaths.SafeSegment(server),IdentityPaths.SafeSegment(character),"handoff-pending.json");
+        LoadJobs();
         blocked=File.Exists(path);if(blocked)Status="Previous handoff needs review. No automatic retry; inspect packs before /acai2r keyfer give clear.";
     }
     public static bool TryRequest(string raw,out HandoffRequest request)
@@ -61,9 +62,11 @@ public sealed class ItemHandoff
         if(!CarriedInventoryLedger.Text(name,160)||name.Contains(';')||name.Contains('/')||name.Contains('\\'))return false;
         request=new(chat.Channel,chat.Speaker,name);return true;
     }
-    public string Begin(HandoffRequest incoming,DateTime now)
+    public string Begin(HandoffRequest incoming,DateTime now)=>BeginCore(incoming,now,null,0);
+    private string BeginCore(HandoffRequest incoming,DateTime now,Job? delivery,uint expected)
     {
-        if(incoming.Channel is not ("Tell" or "Allegiance")||!(incoming.Speaker.Equals("Toe",StringComparison.OrdinalIgnoreCase)||incoming.Speaker.Equals("Samm",StringComparison.OrdinalIgnoreCase))||!CarriedInventoryLedger.Text(incoming.Item,160))return "That handoff request is not authorized.";
+        if(incoming.Channel is not ("Tell" or "Allegiance")||!(delivery==null?Owner(incoming.Speaker):delivery.State=="sending"&&Owner(delivery.Owner)&&expected!=0&&delivery.To.Equals(incoming.Speaker,StringComparison.OrdinalIgnoreCase))||!CarriedInventoryLedger.Text(incoming.Item,160))return "That handoff request is not authorized.";
+        if(unavailable)return "My delivery book needs review.";
         if(blocked||Active)return Status;
         if(now<nextRequest)return "Let the last handoff settle before asking again.";
         nextRequest=now.AddSeconds(5);
@@ -71,16 +74,17 @@ public sealed class ItemHandoff
         {
             var frame=native.Read();
             if(frame.Blocker.Length>0)return frame.Blocker;
-            var matches=frame.Items.Where(x=>x.Name.Equals(incoming.Item,StringComparison.OrdinalIgnoreCase)).ToArray();
+            var matches=frame.Items.Where(x=>(delivery==null||delivery.Same(x,instance))&&x.Name.Equals(incoming.Item,StringComparison.OrdinalIgnoreCase)).ToArray();
             if(matches.Length!=1)return matches.Length==0?"I couldn't find that exact item in my current packs.":"I have more than one with that name. I need a unique exact name; please handle this one manually.";
             var chosen=matches[0];
+            if(delivery==null&&jobs.Any(x=>x.Reserved&&x.Id==chosen.Id))return "That item is reserved.";
             if(!CarriedInventoryLedger.Valid(chosen)||chosen.Equipped||(chosen.ItemType&512)!=0)return "I won't hand over equipped items or containers.";
             // One explicitly requested object, never a whole stack or unknown quantity.
             // Weapon/armor/clothing/jewelry types are intrinsically single objects.
             bool single=(chosen.ItemType&(1u|2u|4u|8u|256u|32768u))!=0;
             if(chosen.Count!=1||chosen.Stackable==true||!single&&(!chosen.QuantityKnown||chosen.Stackable!=false))return "This handoff supports a single item, not stacks or unknown quantities.";
             var people=frame.Players.Where(p=>p.Id!=0&&p.Name.Equals(incoming.Speaker,StringComparison.OrdinalIgnoreCase)).ToArray();
-            if(people.Length!=1||HandoffPosition.Distance(frame.Position,people[0].Position)>2.75)return "Come within 3 yards of me and ask again; I only hand it to the actual requester.";
+            if(people.Length!=1||expected!=0&&people[0].Id!=expected||HandoffPosition.Distance(frame.Position,people[0].Position)>2.75)return "Come within 3 yards of me and ask again; I only hand it to the actual requester.";
             request=incoming;item=chosen;recipient=people[0].Id;anchor=frame.Position;started=now;issued=ack=false;
             native.Acquire();acquired=true;Status="Waiting for actions to settle before handing over "+chosen.Name+".";
             return Status;
@@ -127,6 +131,12 @@ public sealed class ItemHandoff
     private (HandoffRequest Request,string Reply) Finish(string message,bool unresolved,bool resume)
     {
         var owner=request!;blocked=unresolved;
+        if(sending is {} job)
+        {
+            sending=null;
+            try{Save(job,unresolved?"review":issued?"delivered":"held",DateTime.UtcNow);}
+            catch{blocked=true;message+=" Delivery record needs local review.";}
+        }
         if(!unresolved&&issued)try{File.Delete(path);}catch{blocked=true;message+=" Local handoff record needs review.";}
         request=null;item=null;anchor=null;
         if(acquired){acquired=false;try{native.Release(resume&&!blocked);}catch{message+=" RynthAi pause could not be restored.";}}

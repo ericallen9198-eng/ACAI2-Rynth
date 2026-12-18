@@ -225,3 +225,15 @@ uncertain result, reconnect or crash. A local review clear never sends/resumes.
 Keep source provenance, scoped item follow-ups, all audience/privacy safeguards
 and the original General-only game moderation unchanged. No general third-party
 recipient selection or arbitrary item movement is enabled by this first handoff.
+
+The user subsequently authorized conversational mule life and deferred deliveries
+for Keyfer. Toe and Samm may assign a named third party via a confirmed native
+proposal. Preserve exact object binding, nearby player verification, an explicit
+private acceptance, durable one-shot dispatch and manual uncertainty review.
+Ordinary chat never initiates tells. The pickup offer is a narrow exception.
+Keep arena behavior separate. See docs/KEYFER-SETUP.md for the current commands.
+
+Keyfer 0.6.0 adds owner-approved native identification for verified carried
+gear. Keep requests serial and outside chest pulling and transfers. This adds
+no authority to move items or approve deliveries. The two owner identities,
+recipient acceptance and all existing settlement checks remain mandatory.

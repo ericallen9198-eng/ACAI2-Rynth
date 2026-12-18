@@ -3,7 +3,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 namespace ACAI2.Rynth.Core.Keyfer;
 
-public sealed record CarriedItem(uint Id,uint Template,string Name,int Count,uint ItemType,long Created,bool Equipped,string[] CachedSpells,bool? Stackable=null,bool QuantityKnown=true,string SpellDetails="Cached names only; an empty list does not prove no spells.");
+public sealed record CarriedItem(uint Id,uint Template,string Name,int Count,uint ItemType,long Created,bool Equipped,string[] CachedSpells,bool? Stackable=null,bool QuantityKnown=true,string SpellDetails="Cached names only; an empty list does not prove no spells.",string Details="");
 public sealed record ItemOrigin(uint Id,uint Template,string Name,long Created,string Session,DateTime AcquiredUtc,uint SourceId,string Source,string Location,int? ObservedQuantity);
 public sealed record CarriedEvidence(CarriedItem Item,ItemOrigin? Origin,bool EntireStackSourceKnown);
 public sealed record CarriedSnapshot(string Server,string Character,string InstanceId,DateTime CapturedUtc,bool Available,int TotalItems,bool IsExcerpt,CarriedEvidence[] Items,string Status,string? FocusName=null,int? FocusMatches=null);
@@ -57,7 +57,7 @@ public sealed class CarriedInventoryLedger
     }
     public static bool Text(string? s,int max)=>s is {Length:>0}&&s.Length<=max&&!s.Any(char.IsControl);
     public static bool Valid(CarriedItem? x)=>x!=null&&x.Id!=0&&x.Template!=0&&Text(x.Name,160)&&x.Count is >0 and <=1000000&&(x.QuantityKnown||x.Count==1)&&!(x.Stackable==false&&x.Count!=1)&&x.Created>=0&&
-        Text(x.SpellDetails,240)&&x.CachedSpells is {Length:<=32}&&x.CachedSpells.All(s=>Text(s,100));
+        x.Details is {Length:<=320}&&!x.Details.Any(char.IsControl)&&Text(x.SpellDetails,240)&&x.CachedSpells is {Length:<=32}&&x.CachedSpells.All(s=>Text(s,100));
     public static bool ValidOrigin(ItemOrigin? x)=>x!=null&&x.Id!=0&&x.Template!=0&&Text(x.Name,160)&&x.Created>=0&&Text(x.Session,128)&&
         x.SourceId!=0&&Text(x.Source,160)&&x.Location is {Length:<=160}&&!x.Location.Any(char.IsControl)&&(x.ObservedQuantity==null||x.ObservedQuantity is >0 and <=1000000)&&x.AcquiredUtc.Year>=2020;
     public void Update(CarriedItem[] items,DateTime now)
@@ -113,17 +113,32 @@ public sealed class CarriedInventoryLedger
             .OrderByDescending(n=>n.Length).ToArray();
         return names.Length>0&&(names.Length==1||names.Skip(1).All(n=>names[0].Contains(n,StringComparison.OrdinalIgnoreCase)))?names[0]:null;
     }
+    internal IReadOnlyList<CarriedItem>? FreshItems(DateTime now)=>Summary(now).Available?current:null;
+    public CarriedItem[]? Find(string description,DateTime now)
+    {
+        if(!Summary(now).Available)return null;
+        var terms=PackSearch.Terms(description);
+        return terms.Length==0?[]:current.Where(x=>terms.All(t=>PackSearch.Matches(PackSearch.Index(x),t))).ToArray();
+    }
+    public CarriedSnapshot Summary(DateTime now)=>new(server,character,instance,captured,available&&now>=captured&&now-captured<=TimeSpan.FromSeconds(10),current.Length,current.Length>0,[],"Count only. No specific item check was requested. Do not claim presence or absence.");
     public CarriedSnapshot Snapshot(string question,DateTime now,string? focus=null)
     {
         bool fresh=available&&captured<=now.AddSeconds(5)&&now-captured<=TimeSpan.FromSeconds(10);
         if(!fresh)return new(server,character,instance,captured,false,0,false,[],"Current packs are unavailable or stale; historical records are not current ownership.");
         focus??=NamedItem(question,now);
-        var stop=new HashSet<string>("what which where when how your you yours have has from got get been carry carrying carries pack packs inventory item items weapon weapons equipment favorite favourite like liked that this them the and are was were did does would could please keyfer".Split(' '));
-        var terms=Regex.Matches(question.ToLowerInvariant(),@"[\p{L}\p{N}]{3,}").Select(m=>m.Value).Where(t=>!stop.Contains(t)).Take(16).ToArray();
-        bool weapons=Regex.IsMatch(question,@"\b(?:weapons?|axe|sword|wand|bow|spear|yari)\b",RegexOptions.IgnoreCase);
-        int Rank(CarriedItem x)=>(focus!=null&&x.Name.Equals(focus,StringComparison.OrdinalIgnoreCase)?10000:0)+terms.Count(t=>x.Name.Contains(t,StringComparison.OrdinalIgnoreCase))*100+(weapons&&(x.ItemType&(1u|256u|32768u))!=0?20:0);
+        var terms=PackSearch.Terms(question);
+        bool weapons=Regex.IsMatch(question,@"\b(?:weapons?|axes?|swords?|wands?|bows?|spear|yari)\b",RegexOptions.IgnoreCase);
+        int exact=0;
+        int Rank(CarriedItem x)
+        {
+            var index=PackSearch.Index(x);
+            int hits=terms.Count(t=>PackSearch.Matches(index,t));
+            if(terms.Length>0&&hits==terms.Length)exact++;
+            return (focus!=null&&x.Name.Equals(focus,StringComparison.OrdinalIgnoreCase)?10000:0)+hits*100+
+                (weapons&&(x.ItemType&(1u|256u|32768u))!=0?20:0);
+        }
         var selected=current.OrderByDescending(Rank).ThenByDescending(x=>Source(x)!=null).ThenBy(x=>x.Id).Take(24).Select(x=>new CarriedEvidence(x,Source(x),x.QuantityKnown&&x.Stackable==false&&x.Count==1&&Source(x)?.ObservedQuantity==1)).ToArray();
-        return new(server,character,instance,captured,true,current.Length,current.Length>selected.Length,selected,status+" This is a query-ranked excerpt; omission does not prove absence. Origins are native observed transfers; unknown origins remain unknown. Stack origins do not prove every unit's source.",focus,focus==null?null:current.Count(x=>x.Name.Equals(focus,StringComparison.OrdinalIgnoreCase)));
+        return new(server,character,instance,captured,true,current.Length,current.Length>selected.Length,selected,status+(terms.Length==0?"":$" Full scan: {exact} objects match all indexed words [{string.Join(", ",terms)}]. Missing cached fields and alternate names can hide matches.")+" This is a query-ranked excerpt; omission does not prove absence. Origins are native observed transfers; unknown origins remain unknown. Stack origins do not prove every unit's source.",focus,focus==null?null:current.Count(x=>x.Name.Equals(focus,StringComparison.OrdinalIgnoreCase)));
     }
     public bool Save(DateTime now,bool force=false)
     {
