@@ -1,4 +1,4 @@
-NAV RECORDER 1.1  |  RynthCore managed x86 plugin, API 92+
+NAV RECORDER 1.2  |  RynthCore managed x86 plugin, API 92+
 Requires Windows and the .NET 10 SDK for installation. No Lua needed.
 Internet access is needed on first build for ImGui.NET from NuGet.
 Extract all files, close the game and RynthCore, then double-click Install.cmd.
@@ -11,6 +11,13 @@ It uses the current user's Software\Rynth PendingPluginRegistration value.
 Enter an optional name, press Start Nav, walk, then press Stop Nav.
 Leave the name blank for a timestamp. Existing files get numbered copies.
 Closing the panel leaves recording active. Hover the point count for the path.
+For a dungeon lever or door, stand beside it, select it in game and click
++ Use once. Check the name, operate it yourself and continue walking.
+RynthAi uses a type 7 named interaction, so the editor shows [NPC] Lever
+or [NPC] Iron Door. Playback looks for a nearby name match and does not
+verify a puzzle result or check whether a door is already open. Avoid
+recording a second toggle if automatic door opening is enabled.
+
 During recording select a friendly NPC in the game and click + NPC once.
 Select a portal and click + Portal once. Check the displayed name. Enter
 the portal yourself to resume walking points on arrival, or use Stop Nav
@@ -23,7 +30,7 @@ Output defaults to C:\Games\RynthSuite\RynthAi\NavProfiles.
 For another location edit %LOCALAPPDATA%\RynthNavRecorder\folder.txt
 to the absolute NavProfiles path with the game closed, then restart.
 
-Walking routes with portal and NPC actions, uTank2 NAV 1.2, Once. Samples every 150 ms after
+Walking routes with portal, world object and NPC actions, uTank2 NAV 1.2, Once. Samples every 150 ms after
 3 world units of movement and captures the final point on Stop.
 An unmarked portal, session change, lost position, jump over 80 units or 10,000
 points ends recording. Stop before logout to ensure saving. A stationary

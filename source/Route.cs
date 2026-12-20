@@ -11,7 +11,7 @@ internal readonly record struct Position(double X,double Y,double Z)
         Math.Sqrt(Math.Pow(X-p.X,2)+Math.Pow(Y-p.Y,2)+Math.Pow(Z-p.Z,2));
 }
 
-internal enum Marker { Walk=0, Portal=6, Npc=7 }
+internal enum Marker { Walk, Portal, Use, Npc }
 
 internal sealed class Route
 {
@@ -19,18 +19,19 @@ internal sealed class Route
     private readonly List<Point> points = [];
     public bool Waiting => Count>0 && points[^1].Kind==Marker.Portal;
     public int Portals { get; private set; }
+    public int Uses { get; private set; }
     public int Npcs { get; private set; }
 
     public string Add(Marker kind, Position at, string target, Position location)
     {
-        if (Waiting || Count==0 || kind is not (Marker.Portal or Marker.Npc)) return "No marker added.";
+        if (Waiting || Count==0 || kind is not (Marker.Portal or Marker.Use or Marker.Npc)) return "No marker added.";
         if (string.IsNullOrWhiteSpace(target) || target.Length>256 || target.Any(char.IsControl)
             || !double.IsFinite(at.Distance(location))) return "Invalid target.";
         var last=points[^1];
         if (last.Kind==kind && last.Target==target && last.ObjectAt.Distance(location)<0.1)
             return "Already added.";
         points.Add(new(at,kind,target,location));
-        if(kind==Marker.Portal) Portals++; else Npcs++;
+        if(kind==Marker.Portal) Portals++; else if(kind==Marker.Use) Uses++; else Npcs++;
         return kind==Marker.Portal ? "Enter "+target+" or stop here." : "Added "+target;
     }
 
@@ -77,12 +78,13 @@ internal sealed class Route
                     writer.WriteLine(FormattableString.Invariant($"{(p.X-24468)/240:R}\r\n{(p.Y-24468)/240:R}\r\n{p.Z/240:R}"));
                 foreach (var point in points)
                 {
-                    writer.WriteLine((int)point.Kind);
+                    // RynthAi dispatches type 7 to its named landscape object use handler.
+                    writer.WriteLine(point.Kind switch { Marker.Walk=>0, Marker.Portal=>6, _=>7 });
                     Coordinates(point.At);
                     writer.WriteLine(0);
                     if(point.Kind==Marker.Walk) continue;
                     writer.WriteLine(point.Target);
-                    writer.WriteLine(point.Kind==Marker.Portal ? 14 : 37);
+                    writer.WriteLine(point.Kind switch { Marker.Portal=>14, Marker.Npc=>37, _=>0 });
                     writer.WriteLine("False");
                     Coordinates(point.ObjectAt);
                 }

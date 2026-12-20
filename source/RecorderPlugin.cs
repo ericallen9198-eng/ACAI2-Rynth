@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 using ImGuiNET;
 using RynthCore.PluginCore;
@@ -6,13 +7,13 @@ namespace NavRecorder;
 
 public sealed class RecorderPlugin : RynthPluginBase
 {
-    public const string Version="1.1.0";
+    public const string Version="1.2.0";
     public override uint MinimumApiVersion => 92;
     // Phosphor Path. Rynth owns the frame, toolbar and ImGui context.
     internal static readonly IntPtr Manifest=Marshal.StringToCoTaskMemUTF8(
-        """{"version":1,"windows":[{"id":"navrecorder","title":"Nav Recorder","surface":"window:navrecorder","icon":"\uE39C","width":312,"height":222,"minWidth":270,"minHeight":200,"bar":true}]}""");
+        """{"version":1,"windows":[{"id":"navrecorder","title":"Nav Recorder","surface":"window:navrecorder","icon":"\uE39C","width":312,"height":198,"minWidth":270,"minHeight":200,"bar":true}]}""");
 
-    private sealed record View(bool Active,bool Retry,int Count,double Length,string Status,int Revision,bool Waiting=false,int Portals=0,int Npcs=0);
+    private sealed record View(bool Active,bool Retry,int Count,double Length,string Status,int Revision,bool Waiting=false,int Portals=0,int Uses=0,int Npcs=0);
     private sealed record Request(View Snapshot,string Name,int Session,Marker Action);
     private volatile View view=new(false,false,0,0,"Start a route to add waypoints.",0);
     private Request? pending;
@@ -34,49 +35,78 @@ public sealed class RecorderPlugin : RynthPluginBase
     public override void OnLoginComplete() { Interlocked.Increment(ref epoch); loggedOut=false; }
     public override void OnLogout() { loggedOut=true; Interlocked.Increment(ref epoch); }
 
-    internal int RenderEmbedded(string? surface,float width,float height)
+    internal int RenderEmbedded(string? surface,float surfaceWidth,float height)
     {
         if(surface is not ("window:navrecorder" or "window:navrecorder:popout") || ImGui.GetCurrentContext()==IntPtr.Zero) return 0;
         var state=view;
         int current=Volatile.Read(ref epoch);
         void Queue(Marker action) =>
             Interlocked.CompareExchange(ref pending,new(state,input.Trim(),current,action),null);
-        ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding,5f);
-        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing,new System.Numerics.Vector2(7,6));
+        Vector4 cyan=new(.12f,.89f,.94f,1), gold=new(.91f,.77f,.44f,1);
+        Vector4 accent=state.Waiting || state.Retry ? gold : cyan;
+        var draw=ImGui.GetWindowDrawList();
+        ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding,4f);
+        ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize,1f);
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing,new Vector2(5,5));
+        ImGui.PushStyleColor(ImGuiCol.Border,new Vector4(.13f,.23f,.29f,1));
+        ImGui.PushStyleColor(ImGuiCol.FrameBg,new Vector4(.035f,.065f,.095f,1));
+        ImGui.PushStyleColor(ImGuiCol.Button,new Vector4(.055f,.105f,.15f,1));
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered,new Vector4(.05f,.26f,.31f,1));
+        ImGui.PushStyleColor(ImGuiCol.ButtonActive,new Vector4(.02f,.36f,.40f,1));
         try
         {
-            ImGui.TextColored(state.Active?new(1,.64f,.43f,1):new(.42f,.85f,.76f,1),
-                state.Waiting?"PORTAL":state.Active?"RECORDING":state.Retry?"UNSAVED":state.Count>1?"STOPPED":"READY");
-            ImGui.SameLine();
-            ImGui.TextDisabled($"{state.Count} points   /   {state.Length:F0} m");
+            var origin=ImGui.GetCursorScreenPos();
+            float width=ImGui.GetContentRegionAvail().X;
+            float line=ImGui.GetTextLineHeight();
+            uint tint=ImGui.ColorConvertFloat4ToU32(accent);
+            var center=origin+new Vector2(7,line/2);
+            draw.AddCircle(center,6,tint,20,1);
+            draw.AddCircleFilled(center,2.6f,tint,16);
+            string phase=state.Waiting?"PORTAL":state.Active?"REC":state.Retry?"UNSAVED":state.Count>1?"STOPPED":"READY";
+            draw.AddText(origin+new Vector2(20,0),tint,phase);
+            string stats=$"{state.Count} pts   /   {state.Length:0} m";
+            draw.AddText(origin+new Vector2(width-ImGui.CalcTextSize(stats).X,0),ImGui.ColorConvertFloat4ToU32(gold),stats);
+            ImGui.Dummy(new Vector2(width,line+1));
             if(ImGui.IsItemHovered()) ImGui.SetTooltip(folder);
             ImGui.SetNextItemWidth(-1);
             ImGui.InputTextWithHint("##route","Route name (optional)",ref input,49);
-            ImGui.PushStyleColor(ImGuiCol.Button,state.Active?new System.Numerics.Vector4(.63f,.22f,.16f,1):new(.03f,.38f,.33f,1));
-            ImGui.PushStyleColor(ImGuiCol.ButtonHovered,state.Active?new System.Numerics.Vector4(.78f,.30f,.21f,1):new(.04f,.49f,.42f,1));
+            Vector4 primary=state.Active?new(1,.48f,.39f,1):accent;
+            ImGui.PushStyleColor(ImGuiCol.Text,primary);
+            ImGui.PushStyleColor(ImGuiCol.Border,primary);
+            ImGui.PushStyleColor(ImGuiCol.Button,state.Active?new Vector4(.22f,.085f,.09f,1):new(.015f,.17f,.20f,1));
+            ImGui.PushStyleColor(ImGuiCol.ButtonHovered,state.Active?new Vector4(.36f,.12f,.10f,1):new(.02f,.25f,.29f,1));
             try
             {
-                if(ImGui.Button(state.Active?"Stop Nav":state.Retry?"Retry Save":"Start Nav",new(-1,30))) Queue(Marker.Walk);
+                if(ImGui.Button(state.Active?"STOP NAV":state.Retry?"RETRY SAVE":"START NAV",new(-1,line+13))) Queue(Marker.Walk);
             }
-            finally { ImGui.PopStyleColor(2); }
+            finally { ImGui.PopStyleColor(4); }
             ImGui.BeginDisabled(!state.Active || state.Waiting);
             try
             {
-                float half=(ImGui.GetContentRegionAvail().X-7)/2;
-                if(ImGui.Button($"+ Portal  ({state.Portals})###portal",new(half,26))) Queue(Marker.Portal);
+                float third=MathF.Floor((width-10)/3);
+                void AddButton(Marker marker,int count,string hint)
+                {
+                    if(ImGui.Button($"+ {(marker==Marker.Npc?"NPC":marker.ToString())}  {count}###{marker}",new(marker==Marker.Npc?-1:third,line+10))) Queue(marker);
+                    if(ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip(hint);
+                }
+                AddButton(Marker.Portal,state.Portals,"Add selected portal, then enter it.");
                 ImGui.SameLine();
-                if(ImGui.Button($"+ NPC  ({state.Npcs})###npc",new(-1,26))) Queue(Marker.Npc);
+                ImGui.PushStyleColor(ImGuiCol.Text,gold);
+                try { AddButton(Marker.Use,state.Uses,"Add selected door, lever or other world object."); }
+                finally { ImGui.PopStyleColor(); }
+                ImGui.SameLine();
+                AddButton(Marker.Npc,state.Npcs,"Add selected friendly NPC.");
             }
             finally { ImGui.EndDisabled(); }
             ImGui.Separator();
             ImGui.TextWrapped(state.Status);
         }
-        finally { ImGui.PopStyleVar(2); }
+        finally { ImGui.PopStyleColor(5); ImGui.PopStyleVar(3); }
         return 1;
     }
 
     private void Update(bool active,bool retry,string text) =>
-        view=new(active,retry,route.Count,route.Length,text,view.Revision+1,active && route.Waiting,route.Portals,route.Npcs);
+        view=new(active,retry,route.Count,route.Length,text,view.Revision+1,active && route.Waiting,route.Portals,route.Uses,route.Npcs);
 
     private void Finish(string reason)
     {
@@ -88,9 +118,19 @@ public sealed class RecorderPlugin : RynthPluginBase
     private string RecordSelection(Marker kind,Position here)
     {
         uint id=Host.GetSelectedItemId();
-        string hint=kind==Marker.Portal?"Select a portal first.":"Select a friendly NPC first.";
+        string hint=kind switch {
+            Marker.Portal=>"Select a portal first.",
+            Marker.Use=>"Select a door, lever or world object.",
+            _=>"Select a friendly NPC first."
+        };
         if(id==0 || id==owner || !Host.TryGetItemType(id,out uint type)) return hint;
-        if(kind==Marker.Portal ? (type & 0x10000)==0 :
+        if(kind==Marker.Use)
+        {
+            if((type & 0x10010)!=0 || (id>>28)==5 ||
+                !Host.TryGetObjectOwnershipInfo(id,out uint container,out uint wielder,out _) ||
+                container!=0 || wielder!=0) return hint;
+        }
+        else if(kind==Marker.Portal ? (type & 0x10000)==0 :
             (type & 0x10)==0 || (id>>28)==5 || !Host.HasObjectIsAttackable || Host.ObjectIsAttackable(id)) return hint;
         if(!Host.TryGetObjectName(id,out string label) ||
            !Host.TryGetObjectPosition(id,out uint cell,out float x,out float y,out float z) ||
