@@ -73,6 +73,10 @@ defaults, cache rotation and the 55-yard digsite boundary remain.
 This beta uses maphunt.nav; native Hunt mode awaits an acknowledged area-preserving
 pause/resume interface. The documented mission API 6 support is still required.
 
+## DreamWeave daily quest metas
+
+[Nexus Crawl Solo](metas/dailies/nexus-crawl/README.md) includes the native RynthAi meta, its quest loot filter, and supervised Drift playtest instructions.
+
 ## Generic MapHunt meta
 
 [MapHunt v0.1.0 beta](metas/maphunt/README.md) follows any user-supplied
