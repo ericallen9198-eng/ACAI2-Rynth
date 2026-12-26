@@ -1,6 +1,6 @@
 # ACAI2-Rynth
 
-**Independent Rynth plugins: Keyfer v0.3.11, Threads v0.1.6 and Combat v0.1.10.**
+**Independent Rynth plugins: Keyfer v0.3.11, Threads v0.1.6 and Combat v0.1.12.**
 Each has its own Windows package and setup guide. The Keyfer package excludes
 combat; the standalone Combat app is described below.
 
@@ -45,7 +45,7 @@ Build on Windows with `scripts/Publish-Threads.ps1`; pure checks use
 
 ## Standalone Combat app
 
-**ACAI2 Combat v0.1.10** is its own read-only plugin: an adaptive DPS/defense meter,
+**ACAI2 Combat v0.1.12** is its own read-only plugin: an adaptive DPS/defense meter,
 class/proc readouts, artistic outlined floating text, compact Thread run/mob
 summaries and exact server death/overkill notices. It requires neither Keyfer nor
 Threads/RynthAi and duplicates no debuff icons. [Combat setup](docs/COMBAT-SETUP.md)
@@ -59,7 +59,7 @@ The previous version added Hunter’s Echo afterimages and separate damage count
 shields and Destruction shards, and a Normal meter that fits its contents.
 Buffs/Debuffs/Skills scales, per-pack DPS, all three HUD modes and saved character
 preferences remain available.
-[Download Combat v0.1.10 for Windows](https://github.com/ericallen9198-eng/ACAI2-Rynth/releases/download/combat-v0.1.10/ACAI2-Combat-v0.1.10-Windows.zip).
+[Download Combat v0.1.12 for Windows](https://github.com/ericallen9198-eng/ACAI2-Rynth/releases/download/combat-v0.1.10/ACAI2-Combat-v0.1.10-Windows.zip).
 
 ## Standalone MapHunt app
 

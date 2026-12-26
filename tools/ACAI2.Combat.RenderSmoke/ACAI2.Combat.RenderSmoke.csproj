@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup><TargetFramework>net10.0-windows</TargetFramework><EnableWindowsTargeting>true</EnableWindowsTargeting><OutputType>Exe</OutputType><PlatformTarget>x86</PlatformTarget><RuntimeIdentifier>win-x86</RuntimeIdentifier><AllowUnsafeBlocks>true</AllowUnsafeBlocks></PropertyGroup>
+<ItemGroup><ProjectReference Include="../../src/ACAI2.Rynth.Combat.Plugin/ACAI2.Rynth.Combat.Plugin.csproj"/><PackageReference Include="ImGui.NET" Version="1.91.6.1"/></ItemGroup>
+</Project>

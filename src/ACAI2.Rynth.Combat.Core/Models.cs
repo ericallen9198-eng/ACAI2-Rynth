@@ -16,6 +16,10 @@ public sealed class Appearance
     public float PackIdleSeconds {get;set;}=4;
     public bool Visible {get;set;}=true;
     public bool Floating {get;set;}=true;
+    public string FloatingTheme {get;set;}="Classic";
+    public string ThemeMotion {get;set;}="default";
+    public bool ThemeShake {get;set;}
+
     public bool Locked {get;set;}
     public bool CustomLettering {get;set;}=true;
     public bool Bold {get;set;}=true;
@@ -48,6 +52,8 @@ public sealed class Appearance
     public static Dictionary<string,uint> Defaults()=>new(){["KineticReady"]=0xffffd970,["KineticRelease"]=0xff51dafa,["VulnLightning"]=0xffff91d7,["VulnFrost"]=0xffffbf62,["VulnFire"]=0xff509dff,["VulnAcid"]=0xff6ae67a,["VulnNether"]=0xffe28bc4,["VulnBludgeon"]=0xff91b8d6,["VulnSlash"]=0xffd2d4dc,["VulnPierce"]=0xffb0c7e0,["Imperil"]=0xff68a3ff,["Direct"]=0xffece8e3,["Critical"]=0xff51dafa,["Sneak"]=0xffffa0df,["Acid"]=0xff86f9be,["Poison"]=0xff5fd779,["SurgeProtection"]=0xffffd9a6,["SurgeDestruction"]=0xff539bff,["Echo"]=0xffffcf9c,["EchoRenew"]=0xffffe5b4,["Cleanse"]=0xffe5f2c7,["Healing"]=0xffb4f59a,["Taken"]=0xff7774ff,["Evade"]=0xffdfd0bd,["Resist"]=0xffffbb95,["Ward"]=0xffffc774,["Utility"]=0xffeec3dd,["Summons"]=0xffffb77b,["Thorns"]=0xff85cb87,["Drain"]=0xffb797ff,["Kill"]=0xff7ceac1,["Death"]=0xff6565ff,["Fire"]=0xff63a8ff,["Cold"]=0xffffe08a,["Electrical"]=0xff9cf3ff,["Nether"]=0xffe694cb};
     public void Validate()
     {
+        if(!SctTheme.Key(FloatingTheme))FloatingTheme="Classic";
+        if(ThemeMotion!="default"&&!SctTheme.Patterns.Contains(ThemeMotion))ThemeMotion="default";
         if(Schema!=1)throw new InvalidDataException("Unsupported Combat settings schema");
         float Clamp(float v,float lo,float hi,float fallback)=>float.IsFinite(v)?Math.Clamp(v,lo,hi):fallback;
         if(!Enum.IsDefined(MeterMode))MeterMode=MeterMode.Normal;

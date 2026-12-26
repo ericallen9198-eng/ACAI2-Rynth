@@ -7,6 +7,7 @@ using ACAI2.Rynth.Combat.Core;
 
 CultureInfo.CurrentCulture=CultureInfo.InvariantCulture;
 string output=args.Length>0?args[0]:"/tmp/acai2-combat-design";Directory.CreateDirectory(output);
+SctThemePreview.Export(output);
 string[] frames=[Frame(.04),Frame(.18),Frame(.55),Frame(1.1)];
 File.WriteAllText(Path.Combine(output,"combat-design.svg"),frames[1]);
 File.WriteAllText(Path.Combine(output,"cleanse-preview.svg"),frames[1]);

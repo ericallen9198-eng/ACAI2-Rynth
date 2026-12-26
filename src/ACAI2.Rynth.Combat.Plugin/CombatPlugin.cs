@@ -1,13 +1,16 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using ACAI2.Rynth.Combat.Core;
+using ACAI2.Rynth.Ui;
+using ImGuiNET;
 using RynthCore.PluginCore;
 using RynthCore.PluginSdk;
 namespace ACAI2.Rynth.Combat.Plugin;
 
 public sealed class CombatPlugin : RynthPluginBase
 {
-    public const string Version="0.1.10";
+    public const string Version="0.1.12";
+    internal static readonly ToolbarWindow Toolbar=new("combat","ACAI2 Combat","\uE5BA",490,590);
     public override uint MinimumApiVersion=>92;
     private readonly ConcurrentQueue<(string Text,int Type,DateTime Utc,double Now,long Epoch,uint EffectId,bool Added,double Duration,bool Missile)> incoming=new();
     private readonly ConcurrentQueue<string> commands=new();
@@ -21,7 +24,7 @@ public sealed class CombatPlugin : RynthPluginBase
     private CombatView view=CombatView.Empty;
     private uint player;
     private string server="",character="",notice="Waiting for login";
-    private bool waiting,profileApplied,renderFailed;
+    private bool waiting,profileApplied,renderFailed,themesLoaded;
     private int lifecycle,queued,dropped;
     private long epoch,savedRevision=-1,droppedSinceTicks;
     private double nextEffects;
@@ -95,6 +98,7 @@ public sealed class CombatPlugin : RynthPluginBase
             }
         }
         if(engine==null||archive==null)return;
+        if(!themesLoaded){ReloadThemes();themesLoaded=true;}
         if(archive.Ready&&!profileApplied){lock(settingsGate){appearance=archive.LoadedAppearance;panel.Reset();}engine.RestoreRuns(archive.History);profileApplied=true;}
         if(!profileApplied){if(!archive.Completion.IsCompleted)return;profileApplied=true;notice=archive.Notice;}
         engine.BigHitMinimum=appearance.BigHitMinimum;engine.Pack.IdleSeconds=appearance.PackIdleSeconds;
@@ -110,7 +114,29 @@ public sealed class CombatPlugin : RynthPluginBase
         bool portaling=Host.HasIsPortaling&&Host.IsPortaling();if(portaling)engine.Pause(DateTime.UtcNow,true);else{if(engine.EntryConfirmed&&!engine.Inside)engine.Enter(DateTime.UtcNow);engine.Tick(DateTime.UtcNow);}
         while(commands.TryDequeue(out string? cmd))
         {
-            if(cmd is "show" or "" or "setup"){lock(settingsGate)appearance.Visible=true;panel.Setup=cmd=="setup";renderFailed=false;}
+            if(cmd is "show" or "" or "setup")
+            {
+                bool hostedSetup=cmd=="setup"&&Host.HasSetPanelOpen;
+                lock(settingsGate)
+                {
+                    appearance.Visible=true;
+                    panel.Setup=cmd=="setup"&&!hostedSetup;
+                }
+                if(hostedSetup)Host.SetPanelOpen(Toolbar.Title,RynthPanelOpen.Open);
+                renderFailed=false;
+            }
+            else if(cmd=="toggle-setup")
+            {
+                if(Host.HasSetPanelOpen)Host.SetPanelOpen(Toolbar.Title,RynthPanelOpen.Toggle);
+                else lock(settingsGate)panel.Setup=!panel.Setup;
+            }
+            else if(cmd=="reload-themes")ReloadThemes();
+            else if(cmd.StartsWith("theme ",StringComparison.Ordinal))
+            {
+                string key=cmd[6..].Trim();lock(settingsGate)
+                    if(key.Equals("Classic",StringComparison.OrdinalIgnoreCase)||panel.Themes.Themes.ContainsKey(key)){appearance.FloatingTheme=key;panel.Dirty=true;renderFailed=false;}
+                    else Local("Theme unavailable. Open Setup to choose a loaded theme.");
+            }
             else if(cmd is "normal" or "compact" or "ultra"){lock(settingsGate){appearance.MeterMode=cmd=="normal"?MeterMode.Normal:cmd=="compact"?MeterMode.Compact:MeterMode.UltraCompact;appearance.Visible=true;panel.ResetPlacement();panel.Dirty=true;}}
             else if(cmd is "lock" or "unlock"){lock(settingsGate){appearance.DigitsLocked=cmd=="lock";panel.Dirty=true;}}
             else if(cmd=="hide"){lock(settingsGate)appearance.Visible=false;panel.Dirty=true;}
@@ -144,7 +170,7 @@ public sealed class CombatPlugin : RynthPluginBase
         if(now<previewUntil&&now>=nextPreview)
         {
             nextPreview=now+.4;
-            string[] kinds=["SurgeProtection","SurgeDestruction","EchoRenew","Echo","Cleanse","Acid","Poison","Healing","Critical","Sneak","Ward","Taken","VulnLightning","VulnFrost","VulnAcid","Imperil","KineticReady","KineticRelease"];
+            string[] kinds=["SurgeProtection","SurgeDestruction","EchoRenew","Echo","Cleanse","Fire","Cold","Electrical","Nether","Acid","Poison","Healing","Critical","Sneak","Ward","Taken","VulnLightning","VulnFrost","VulnAcid","Imperil","KineticReady","KineticRelease"];
             int n=(int)(now*2.5)%kinds.Length;
             string kind=kinds[n];string label=kind switch{"SurgeProtection"=>"PROTECTION", "SurgeDestruction"=>"DESTRUCTION", "EchoRenew"=>"ECHO RENEWED", "Echo"=>"ECHO", "Cleanse"=>"IMPERIL REMOVED", "Critical"=>"", "Taken"=>"HIT", "KineticReady"=>"KINETIC READY", "KineticRelease"=>"KINETIC RELEASE", "VulnLightning"=>"LIGHT VULN","VulnFrost"=>"FROST VULN","VulnAcid"=>"ACID VULN",_=>kind.ToUpperInvariant()};preview.Add(now,kind,label,amount:kind.StartsWith("Vuln")||kind.StartsWith("Surge")||kind is "Imperil" or "KineticReady" or "EchoRenew" or "Cleanse"?0:kind=="Critical"?2313:kind=="Healing"?118:249,incoming:kind is "SurgeProtection" or "Healing" or "Ward" or "Taken" or "Imperil"||kind.StartsWith("Vuln"),critical:kind is "Critical" or "Taken");
         }
@@ -165,10 +191,26 @@ public sealed class CombatPlugin : RynthPluginBase
     {
         try{if(archive==null||engine==null)return;string path=Path.Combine(archive.Folder,"export-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+".json");Profiles.Save(path,new{Schema=1,Server=server,Character=character,Session=engine.Session,Runs=engine.Runs});notice="Export: "+path;Local(notice);}catch(Exception ex){Local("Export failed: "+ex.Message);}
     }
+    private void ReloadThemes()
+    {
+        lock(settingsGate)panel.Themes.Reload(Path.Combine(Root,"Themes"));
+    }
+    private void QueueCommand(string command)
+    {
+        if(commands.Count<16)commands.Enqueue(command);
+    }
+    internal int RenderEmbedded(string? surface,float width,float height)
+    {
+        if(player==0||waiting||!profileApplied||ImGui.GetCurrentContext()==IntPtr.Zero)return 0;
+        return Toolbar.Draw(surface,width,height,()=>
+        {
+            lock(settingsGate)panel.DrawSettings(appearance,Volatile.Read(ref view),QueueCommand);
+        });
+    }
     public override void OnRender()
     {
         if(player==0||renderFailed)return;
-        try{lock(settingsGate)panel.Draw(character,appearance,Volatile.Read(ref view),Now,s=>{if(commands.Count<16)commands.Enqueue(s);},Host.GetUiFont(RynthUiFont.Ui18),Host.GetUiFont(RynthUiFont.UiBold14));}
+        try{lock(settingsGate)panel.Draw(character,appearance,Volatile.Read(ref view),Now,QueueCommand,Host.GetUiFont(RynthUiFont.Ui18),Host.GetUiFont(RynthUiFont.UiBold14),Host.HasSetPanelOpen);}
         catch(Exception ex){renderFailed=true;Local("Combat panel hidden after display error: "+ex.GetType().Name+" "+ex.Message);}
     }
     private void End()

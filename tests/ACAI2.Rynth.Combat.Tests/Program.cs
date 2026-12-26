@@ -348,4 +348,5 @@ var oldAccuracy=JsonSerializer.Deserialize<Totals>("{\"DirectHits\":100}")!;
 Check(oldAccuracy.MissileHits==0&&oldAccuracy.MissileEvaded==0&&double.IsFinite(oldAccuracy.MissileHitPercent),"old records remain unknown rather than guessed missile hits");
 Shot("[Allegiance] Samm says, \"Test Guardian evaded your attack.\"");
 Check(accuracy.Session.MissileEvaded==1,"player chat cannot spoof missile misses");
+SctThemeChecks.Run(Check);
 Console.WriteLine($"All {checks} Combat checks passed. No game actions, production network or AI calls were made.");

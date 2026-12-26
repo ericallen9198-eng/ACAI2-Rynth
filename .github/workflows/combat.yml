@@ -1,7 +1,7 @@
 name: Standalone Combat app checks
 on:
   push:
-    paths: ['src/ACAI2.Rynth.Combat.*/**', 'tests/ACAI2.Rynth.Combat.Tests/**', 'tools/ACAI2.Combat.DesignPreview/**', 'scripts/*Combat*', 'scripts/test-combat.sh', 'docs/COMBAT-SETUP.md', '.github/workflows/combat.yml']
+    paths: ['src/ACAI2.Rynth.Combat.*/**', 'tests/ACAI2.Rynth.Combat.Tests/**', 'tools/ACAI2.Combat.DesignPreview/**', 'tools/ACAI2.Combat.RenderSmoke/**', 'scripts/*Combat*', 'scripts/test-combat.sh', 'docs/COMBAT-SETUP.md', '.github/workflows/combat.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,6 +25,22 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: scripts/Publish-Combat.ps1
+      - name: Verify Windows toolbar exports
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          dotnet publish tools/ACAI2.ToolbarSmoke -c Release -r win-x86 --self-contained true -o "$env:RUNNER_TEMP/toolbar-smoke"
+          if ($LASTEXITCODE) { throw 'Toolbar smoke build failed' }
+          & "$env:RUNNER_TEMP/toolbar-smoke/ACAI2.ToolbarSmoke.exe" "artifacts/combat-managed/ACAI2.Rynth.Combat.Plugin.dll" "ACAI2 Combat"
+          if ($LASTEXITCODE) { throw 'Combat toolbar exports failed' }
+      - name: Verify real Windows SCT renderer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          dotnet publish tools/ACAI2.Combat.RenderSmoke -c Release -r win-x86 --self-contained true -o "$env:RUNNER_TEMP/sct-render-smoke"
+          if ($LASTEXITCODE) { throw 'SCT renderer smoke build failed' }
+          & "$env:RUNNER_TEMP/sct-render-smoke/ACAI2.Combat.RenderSmoke.exe"
+          if ($LASTEXITCODE) { throw 'SCT renderer smoke failed' }
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Windows'
         with:

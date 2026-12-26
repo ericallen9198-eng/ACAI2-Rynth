@@ -1,4 +1,4 @@
-# ACAI2 Combat v0.1.10 — standalone Rynth plugin
+# ACAI2 Combat v0.1.12 — standalone Rynth plugin
 
 A separate read-only combat meter and floating text app. Requires managed CoreCLR
 RynthCore API 92+ and the engine's matching ImGui bindings. It does not need
@@ -12,12 +12,63 @@ vendor/bank or renders debuff icons. Settings and data are separate from Threads
    folder, such as `C:\Games\ACAI2-Combat`. Keep its dependency DLLs together.
 2. Reopen RynthCore. In Plugins, add `ACAI2.Rynth.Combat.Plugin.dll` and enable
    it. Do not register the dependency DLLs as plugins. Launch the game.
-3. Open with `/acai2combat`. Setup opens the settings; its Preview button shows
+3. Click the **sword icon** in the Rynth toolbar for Combat Setup. `/acai2combat`
+   shows the meter and `/acai2combat setup` opens Setup. Its Preview button shows
    synthetic effects for 30 seconds without changing real statistics.
 4. To avoid duplicate floating numbers, enter `/rv plates numbers off`.
    Keep floating XP/Luminance with `/rv plates gains on`. These commands
    leave Rynth's nameplates and debuff icons enabled. The app does not change
    Rynth settings automatically. Restore either with the command ending in `on`.
+
+## v0.1.12 — Empyrean Gold and theme scrolling
+
+Open Combat Setup with the **sword icon**, then select **Floating theme →
+Empyrean Gold**. Classic remains the default for existing profiles. All DLLs in
+this full ZIP belong together; close the game before replacing program files and
+keep your existing `%LOCALAPPDATA%/ACAI2-Combat` settings/history.
+
+The supplied SCT theme contributes its gold/elemental palette, hot-core gradients,
+outlines, letter spacing, larger criticals, elemental trails, shards, nether wisps,
+lightning arcs, flashes and shockwave rings. **Theme scrolling** selects Fountain,
+Vertical, Sideways, Pop and hold, Spiral, or the theme's default. Healing stays
+centered above the existing anchor; incoming and outgoing numbers keep their lanes.
+The native parser, damage accounting, class/skill notices and toolbar remain in use.
+
+- **Critical overlay shake** is optional and defaults off. It moves the text layer.
+- **Subdued effects** removes decorative particles/flash/shake. Floating text can
+  still be disabled with its existing toggle.
+- Existing font-size, quiet-hit, critical-emphasis, duration and anchor controls
+  continue to scale the theme. Classic lettering/color controls apply to Classic
+  and notices that are not mapped by the theme.
+- Theme JSON can disable an event's presentation; combat totals still count it.
+- The `mana` style is retained as theme data; no unverified mana/stamina parser is
+  imported. Resist and sneak labels remain accurate even when sharing an imported style.
+
+The checked SDK exposes the engine's font atlas, not safe custom font registration.
+**Cinzel is not bundled or loaded**: family/weight/font-override requests use the
+larger Rynth font. Italic, letter spacing, palette and gradients are applied to its
+geometry. Shadows/glows use bounded overlay approximations rather than a postprocess
+blur. Decorative impact markers are screen effects, not world-target tracking.
+
+### Add or edit a theme
+
+1. Open `%LOCALAPPDATA%/ACAI2-Combat` in Explorer and create a `Themes` folder.
+2. Copy `Themes/EmpyreanGold.json` from this ZIP into that folder. Edit its colors,
+   supported motion or effects, or save a new copy such as `Ocean.json` with a new
+   JSON `name`. Filenames use letters, numbers, underscores or hyphens.
+3. Click **Reload themes** in Setup, then select the theme. An invalid edit keeps
+   the previous loaded version and shows an error summary. Missing themes use Classic.
+
+Files are limited to 64 KiB, 16 custom files and bounded effect settings. There is
+no per-frame disk polling. A selection is saved per character; the theme files are
+shared by this app. To restore the bundled Gold, remove its custom override and reload.
+
+Local commands: `/acai2combat theme EmpyreanGold`, `/acai2combat theme Classic`,
+and `/acai2combat reload-themes`.
+
+`SCT-THEMES-PREVIEW.html` is an offline synthetic reference for scrolling/palette.
+In game, use **Preview effects** for 30 seconds; preview never changes real totals.
+See `COMBAT-SCT-REVIEW.md` for the original ZIP's compatibility findings and port details.
 
 ## v0.1.7 open notices and grouped scaling
 

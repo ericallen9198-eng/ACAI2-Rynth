@@ -15,6 +15,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Shared vector preview export failed.' }
     Remove-Item (Join-Path $Output 'cimgui.dll') -Force -ErrorAction SilentlyContinue
     Copy-Item docs\COMBAT-SETUP.md $Output
+    Copy-Item docs\COMBAT-SCT-REVIEW.md $Output
     Copy-Item external\RynthCore\LICENSE (Join-Path $Output 'RynthCore-LICENSE.txt')
     Copy-Item THIRD-PARTY-NOTICES.md $Output
     Copy-Item THIRD-PARTY-NOTICES $Output -Recurse -Force

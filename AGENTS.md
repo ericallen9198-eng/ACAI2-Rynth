@@ -225,3 +225,13 @@ uncertain result, reconnect or crash. A local review clear never sends/resumes.
 Keep source provenance, scoped item follow-ups, all audience/privacy safeguards
 and the original General-only game moderation unchanged. No general third-party
 recipient selection or arbitrary item movement is enabled by this first handoff.
+
+
+The user explicitly authorized salvaging their uploaded Empyrean Gold SCT theme,
+scrolling motion and effects into the native Combat app. Keep the supported native
+parser, accounting, special notices, toolbar and per-character settings. Theme JSON
+is presentation-only, validated and bounded; use pump-owned reloads, engine-owned
+fonts/context and no new gameplay actions, engine patches or global atlas writes.
+A separate synthetic Windows renderer smoke process may own its sole test context;
+production rendering must never create another context. Test real native bindings,
+finite/bounded geometry and hot-core gradients before a complete Windows release.
