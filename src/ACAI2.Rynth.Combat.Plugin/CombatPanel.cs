@@ -65,7 +65,36 @@ internal sealed class CombatPanel
         if(a.Visible&&a.MeterMode==MeterMode.Compact)Compact(a,v,screen);
         if(a.Visible&&a.MeterMode==MeterMode.UltraCompact)Ultra(a,v,screen);
         if(Setup&&!hostedSetup)Settings(a,v,command);
+        if(a.BloodMeter)BloodMeter(a,v,screen,now);
         if(a.Floating||v.Preview)Floating(a,v.Floats,screen,now,floatFont,boldFont);
+    }
+    private void BloodMeter(Appearance a,CombatView v,Vector2 screen,double now)
+    {
+        var state=v.Preview?new BloodChargeView(5,52,now):v.Blood;
+        if(state.Charges==null&&a.BloodLocked)return;
+        Vector2 size=new(148,44),origin=Vector2.Clamp(new(a.BloodX,a.BloodY),Vector2.Zero,Vector2.Max(Vector2.Zero,screen-size));
+        if(!a.BloodLocked)
+        {
+            ImGui.SetNextWindowPos(origin,ImGuiCond.Always);ImGui.SetNextWindowSize(size,ImGuiCond.Always);
+            ImGui.Begin("Blood charges###acai2-blood-position",ImGuiWindowFlags.NoTitleBar|ImGuiWindowFlags.NoBackground|ImGuiWindowFlags.NoResize|ImGuiWindowFlags.NoMove|ImGuiWindowFlags.NoScrollbar|ImGuiWindowFlags.NoSavedSettings);
+            try
+            {
+                ImGui.SetCursorScreenPos(origin);ImGui.InvisibleButton("##drag-blood",size);
+                if(ImGui.IsItemActive()&&ImGui.IsMouseDragging(ImGuiMouseButton.Left))
+                {origin=Vector2.Clamp(origin+ImGui.GetIO().MouseDelta,Vector2.Zero,Vector2.Max(Vector2.Zero,screen-size));a.BloodX=origin.X;a.BloodY=origin.Y;Dirty=true;}
+            }
+            finally{ImGui.End();}
+        }
+        var d=ImGui.GetForegroundDrawList();bool stale=now-state.ObservedAt>30;
+        float pulse=state.Charges==5&&!stale&&!a.Subdued?.85f+.15f*MathF.Sin((float)now*3):1;
+        for(int i=0;i<5;i++)
+        {
+            Vector2 p=origin+new Vector2(13+i*24,12);bool full=i<(state.Charges??0);
+            uint c=ImGui.ColorConvertFloat4ToU32(full?new Vector4(.88f,.09f,.2f,(stale?.4f:.85f)*pulse):new Vector4(.35f,.25f,.3f,.4f));
+            d.AddTriangleFilled(p+new Vector2(0,-8),p+new Vector2(-4,1),p+new Vector2(4,1),c);d.AddCircleFilled(p+new Vector2(0,1),4,c,12);
+        }
+        string label=state.Charges==null?"Blood charges - drag":stale?$"{state.Charges}/5 last seen":state.Charges==5?"EXSANGUINATE READY":$"{state.Charges}/5"+(state.Bonus is int bonus?$"  +{bonus}% Life":"");
+        d.AddText(origin+new Vector2(3,27),0xffbca4da,label);
     }
     private static string Digits(CombatView v)=>v.Dps.ToString("N0",System.Globalization.CultureInfo.InvariantCulture);
     private static void DrawDigits(ImDrawListPtr draw,string text,Vector2 origin,float size,Appearance a)
@@ -221,6 +250,10 @@ internal sealed class CombatPanel
         if(themeIndex<0)themeIndex=0;
         string themeLabels=string.Join("\0",themeKeys.Select(k=>k=="Classic"?"Classic":Themes.Themes[k].Name))+"\0";
         if(ImGui.Combo("Floating theme",ref themeIndex,themeLabels)){a.FloatingTheme=themeKeys[themeIndex];Dirty=true;}
+        Toggle("Blood charge meter",a.BloodMeter,x=>a.BloodMeter=x);
+        Toggle("Lock blood meter (click through)",a.BloodLocked,x=>a.BloodLocked=x);
+        Toggle("Raven Fury blood effects",a.RavenEffects,x=>a.RavenEffects=x);
+        Slider("Raven Fury big hit",a.RavenBigHit,1000,100000,x=>a.RavenBigHit=x);
         if(!a.FloatingTheme.Equals("Classic",StringComparison.OrdinalIgnoreCase))
         {
             if(!Themes.Themes.ContainsKey(a.FloatingTheme))ImGui.TextWrapped("Selected theme unavailable; using Classic until it is restored.");
@@ -299,13 +332,15 @@ internal sealed class CombatPanel
             double age=now-e.Start;if(age<0||age>=a.Lifetime)continue;
             var arc=FloatStream.Arc(e,now,a);float alpha=arc.Alpha;
             string label=NoticeStyle.Label(e,age);if(label.Length==0)continue;
-            bool regular=FloatStream.Regular(e),impact=e.Critical||e.Kind is "Critical" or "KineticRelease",effect=e.Kind is "KineticReady" or "EchoRenew"||e.Kind=="Imperil"||e.Kind.StartsWith("Vuln",StringComparison.Ordinal);
+            bool raven=e.Kind=="RavenFury"&&a.RavenEffects;
+            float ravenPower=raven?RavenArt.Power(e.Amount,a.RavenBigHit,e.Critical):0;
+            bool regular=FloatStream.Regular(e)&&!raven,impact=e.Critical||e.Kind is "Critical" or "KineticRelease",effect=e.Kind is "KineticReady" or "EchoRenew"||e.Kind=="Imperil"||e.Kind.StartsWith("Vuln",StringComparison.Ordinal);
             bool numeric=FloatStream.HasNumber(e)&&a.CustomLettering;
             float baseSize=MathF.Round(a.FontSize*(impact?a.CritScale*(a.CustomLettering?1.3f:1):regular?a.RegularScale:1)*(impact?ImpactLettering.Punch(age):1));
             if(e.Kind=="Cleanse")baseSize=MathF.Round(a.FontSize*.78f);
             if(effect)baseSize=MathF.Round(a.FontSize*1.08f);
             float noticeScale=NoticeStyle.Scale(e,a)*NoticeStyle.Focus(e,age);
-            float size=baseSize*noticeScale;
+            float size=baseSize*noticeScale*(raven?1+.18f*ravenPower:1);
             if(regular)alpha*=a.RegularAlpha;
             // Prefer the larger baked font for labels; never enlarge the small bold atlas for crits.
             IntPtr chosen=floatFont!=IntPtr.Zero?floatFont:boldFont;
@@ -313,7 +348,7 @@ internal sealed class CombatPanel
             try
             {
                 string headline=e.Kind=="Cleanse"?"CLEANSED":label,caption=e.Kind=="Cleanse"?label:"";
-                if(numeric||impact&&FloatStream.HasNumber(e))
+                if(numeric||raven||impact&&FloatStream.HasNumber(e))
                 {
                     headline=ImpactLettering.Number(e);
                     caption=ImpactLettering.Caption(e)+(e.Count>1?" ×"+e.Count:"");
@@ -327,7 +362,7 @@ internal sealed class CombatPanel
                 float captionWidth=vectorCaption?ImpactLettering.Width(caption,captionSize):Width(caption,captionSize);
                 float width=Math.Max(headlineWidth,captionWidth);
                 float height=size+(caption.Length>0?captionSize+3*noticeScale:0);
-                Vector2 padding=(e.Kind.StartsWith("Surge",StringComparison.Ordinal)?new Vector2(60,36):e.Kind=="EchoRenew"?new Vector2(54,8):e.Kind=="Echo"?new Vector2(30,8):e.Kind=="Cleanse"?new Vector2(36,28):effect?new Vector2(6,4):impact?new Vector2(32,8):Vector2.Zero)*noticeScale;
+                Vector2 padding=(raven?new Vector2(55+25*ravenPower,36):e.Kind.StartsWith("Surge",StringComparison.Ordinal)?new Vector2(60,36):e.Kind=="EchoRenew"?new Vector2(54,8):e.Kind=="Echo"?new Vector2(30,8):e.Kind=="Cleanse"?new Vector2(36,28):effect?new Vector2(6,4):impact?new Vector2(32,8):Vector2.Zero)*noticeScale;
                 Vector2 bounds=new(width+padding.X*2,height+padding.Y*2);
                 // Large group sizes are capped to their screen lane rather than disappearing.
                 if(NoticeStyle.Group(e)!=NoticeGroup.None)
@@ -342,10 +377,13 @@ internal sealed class CombatPanel
                 if(impact){p.X+=(e.Incoming?-1:1)*14*MathF.Exp(-(float)age*9);p.Y+=a.Rise*Math.Min((float)age,.20f)/a.Lifetime;}
                 if(!layout.TryPlace(p,bounds,e.Kind is "Healing" or "Cleanse"?0:e.Incoming?-1:1,out p))continue;
                 Vector4 c=Color(a,e.Kind);
+                if(raven)c=new(1,.12f+.18f*ravenPower,.2f+.15f*ravenPower,c.W);
                 if(impact&&e.Incoming&&e.Kind=="Taken")c=new(1,.32f,.29f,c.W);
                 float l=(c.X+c.Y+c.Z)/3,saturation=(impact||effect?1:a.Intensity)*(a.Subdued?.65f:1);
                 c.X=l+(c.X-l)*saturation;c.Y=l+(c.Y-l)*saturation;c.Z=l+(c.Z-l)*saturation;c.W*=alpha;
                 Vector2 textP=p+padding;
+                if(raven&&!a.Subdued&&a.Intensity>.05f)
+                    RavenArt.Draw(textP,new(width,height),age,ravenPower,a.Intensity,noticeScale,(from,to,tint,thickness)=>draw.AddLine(Pixel(from),Pixel(to),ImGui.ColorConvertFloat4ToU32(tint),thickness));
                 if(!a.Subdued&&a.Intensity>.05f&&(!regular||e.Kind is "Acid" or "Poison" or "Sneak" or "Echo"))Art(draw,e,textP,new(width,height),c,age,a.Intensity*(regular?.85f:1),noticeScale);
                 if(e.Kind is "Echo" or "EchoRenew"&&!a.Subdued&&a.Intensity>.05f)
                     for(int ghost=1;ghost>=0;ghost--)
@@ -424,7 +462,7 @@ internal sealed class CombatPanel
         {
             ImpactArt.Charge(p,text,color,age,intensity,(from,to,tint,width)=>d.AddLine(Pixel(from),Pixel(to),ImGui.ColorConvertFloat4ToU32(tint),width),scale);
         }
-        if(e.Critical||e.Kind is "Critical" or "Kill" or "KineticRelease")
+        if(e.Kind!="RavenFury"&&(e.Critical||e.Kind is "Critical" or "Kill" or "KineticRelease"))
         {
             ImpactArt.Burst(p,text,color,age,intensity,(from,to,tint,thickness)=>d.AddLine(Pixel(from),Pixel(to),ImGui.ColorConvertFloat4ToU32(tint),thickness),(points,tint)=>Polygon(d,points,tint),scale);
         }
@@ -435,6 +473,6 @@ internal sealed class CombatPanel
             ImpactArt.Notice(p,text,color,age,intensity,(from,to,tint,width)=>d.AddLine(Pixel(from),Pixel(to),ImGui.ColorConvertFloat4ToU32(tint),width),scale);
         }
         else if(e.Kind=="Sneak")
-        {d.AddLine(p+new Vector2(-7,text.Y),p+new Vector2(-2,0),Tint(MathF.Exp(-t*3)*.7f),2);}
+        {float accent=Math.Clamp(text.Y/23,.4f,2)*scale;d.AddLine(Pixel(p+new Vector2(-7*accent,text.Y)),Pixel(p+new Vector2(-2*accent,0)),Tint(MathF.Exp(-t*3)*.7f),Math.Max(1,1.4f*accent));}
     }
 }

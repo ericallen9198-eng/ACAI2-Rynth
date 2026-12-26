@@ -19,6 +19,12 @@ public sealed class Appearance
     public string FloatingTheme {get;set;}="Classic";
     public string ThemeMotion {get;set;}="default";
     public bool ThemeShake {get;set;}
+    public bool BloodMeter {get;set;}=true;
+    public bool BloodLocked {get;set;}=true;
+    public float BloodX {get;set;}=300;
+    public float BloodY {get;set;}=200;
+    public bool RavenEffects {get;set;}=true;
+    public float RavenBigHit {get;set;}=5000;
 
     public bool Locked {get;set;}
     public bool CustomLettering {get;set;}=true;
@@ -49,7 +55,7 @@ public sealed class Appearance
     public int BigHitMinimum {get;set;}=100;
     public Dictionary<string,bool> Modules {get;set;}=[]; // Missing = automatic discovery.
     public Dictionary<string,uint> Colors {get;set;}=Defaults();
-    public static Dictionary<string,uint> Defaults()=>new(){["KineticReady"]=0xffffd970,["KineticRelease"]=0xff51dafa,["VulnLightning"]=0xffff91d7,["VulnFrost"]=0xffffbf62,["VulnFire"]=0xff509dff,["VulnAcid"]=0xff6ae67a,["VulnNether"]=0xffe28bc4,["VulnBludgeon"]=0xff91b8d6,["VulnSlash"]=0xffd2d4dc,["VulnPierce"]=0xffb0c7e0,["Imperil"]=0xff68a3ff,["Direct"]=0xffece8e3,["Critical"]=0xff51dafa,["Sneak"]=0xffffa0df,["Acid"]=0xff86f9be,["Poison"]=0xff5fd779,["SurgeProtection"]=0xffffd9a6,["SurgeDestruction"]=0xff539bff,["Echo"]=0xffffcf9c,["EchoRenew"]=0xffffe5b4,["Cleanse"]=0xffe5f2c7,["Healing"]=0xffb4f59a,["Taken"]=0xff7774ff,["Evade"]=0xffdfd0bd,["Resist"]=0xffffbb95,["Ward"]=0xffffc774,["Utility"]=0xffeec3dd,["Summons"]=0xffffb77b,["Thorns"]=0xff85cb87,["Drain"]=0xffb797ff,["Kill"]=0xff7ceac1,["Death"]=0xff6565ff,["Fire"]=0xff63a8ff,["Cold"]=0xffffe08a,["Electrical"]=0xff9cf3ff,["Nether"]=0xffe694cb};
+    public static Dictionary<string,uint> Defaults()=>new(){["KineticReady"]=0xffffd970,["KineticRelease"]=0xff51dafa,["VulnLightning"]=0xffff91d7,["VulnFrost"]=0xffffbf62,["VulnFire"]=0xff509dff,["VulnAcid"]=0xff6ae67a,["VulnNether"]=0xffe28bc4,["VulnBludgeon"]=0xff91b8d6,["VulnSlash"]=0xffd2d4dc,["VulnPierce"]=0xffb0c7e0,["Imperil"]=0xff68a3ff,["RavenFury"]=0xff5750ef,["Direct"]=0xffece8e3,["Critical"]=0xff51dafa,["Sneak"]=0xffffa0df,["Acid"]=0xff86f9be,["Poison"]=0xff5fd779,["SurgeProtection"]=0xffffd9a6,["SurgeDestruction"]=0xff539bff,["Echo"]=0xffffcf9c,["EchoRenew"]=0xffffe5b4,["Cleanse"]=0xffe5f2c7,["Healing"]=0xffb4f59a,["Taken"]=0xff7774ff,["Evade"]=0xffdfd0bd,["Resist"]=0xffffbb95,["Ward"]=0xffffc774,["Utility"]=0xffeec3dd,["Summons"]=0xffffb77b,["Thorns"]=0xff85cb87,["Drain"]=0xffb797ff,["Kill"]=0xff7ceac1,["Death"]=0xff6565ff,["Fire"]=0xff63a8ff,["Cold"]=0xffffe08a,["Electrical"]=0xff9cf3ff,["Nether"]=0xffe694cb};
     public void Validate()
     {
         if(!SctTheme.Key(FloatingTheme))FloatingTheme="Classic";
@@ -60,6 +66,8 @@ public sealed class Appearance
         DigitsX=Clamp(DigitsX,0,16000,30);DigitsY=Clamp(DigitsY,0,16000,120);DigitsSize=Clamp(DigitsSize,18,90,36);PackIdleSeconds=Clamp(PackIdleSeconds,2,12,4);
         BigHitMinimum=Math.Clamp(BigHitMinimum,1,10000);
         BuffsScale=Clamp(BuffsScale,.5f,2,1);DebuffsScale=Clamp(DebuffsScale,.5f,2,1);SkillsScale=Clamp(SkillsScale,.5f,2,1);
+        BloodX=Clamp(BloodX,0,16000,300);BloodY=Clamp(BloodY,0,16000,200);
+        RavenBigHit=Clamp(RavenBigHit,1000,100000,5000);
         RegularScale=Clamp(RegularScale,.6f,1,.85f);RegularAlpha=Clamp(RegularAlpha,.25f,1,.65f);CritScale=Clamp(CritScale,1.05f,1.8f,1.35f);HealOffset=Clamp(HealOffset,0,300,150);
         X=Clamp(X,0,16000,30);Y=Clamp(Y,0,16000,120);Opacity=Clamp(Opacity,0,1,.72f);Scale=Clamp(Scale,.7f,2,1);
         FontSize=Clamp(FontSize,12,42,23);Outline=Clamp(Outline,0,3,1.3f);Gap=Clamp(Gap,40,300,120);Curve=Clamp(Curve,0,160,65);Rise=Clamp(Rise,30,300,145);Lifetime=Clamp(Lifetime,.7f,5,2.6f);Overlap=Clamp(Overlap,0,1,.35f);Intensity=Clamp(Intensity,0,1,.85f);AnchorX=Clamp(AnchorX,.05f,.95f,.5f);AnchorY=Clamp(AnchorY,.1f,.95f,.65f);

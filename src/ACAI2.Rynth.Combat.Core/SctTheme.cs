@@ -66,6 +66,7 @@ public sealed class SctTheme
     }
     public string? KeyFor(FloatEvent e)
     {
+        if(e.Kind=="RavenFury")return null;
         if(NoticeStyle.Group(e)!=NoticeGroup.None||e.Kind is "Kill" or "Death")return null;
         if(e.Kind=="Healing")return "heal";
         if(e.Kind=="Taken")return e.Critical?"incoming_crit":"incoming";

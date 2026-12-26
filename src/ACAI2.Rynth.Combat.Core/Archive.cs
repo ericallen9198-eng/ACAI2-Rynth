@@ -53,6 +53,7 @@ public sealed record CombatView(Totals Session,RunRecord? Current,RunRecord[] Hi
 {
     public PackView Pack {get;init;}=PackView.Empty;
     public RecklessView Reckless {get;init;}=RecklessView.Empty;
+    public BloodChargeView Blood {get;init;}=BloodChargeView.Unknown;
     public int KineticDuplicates {get;init;}
     public Totals Stats=>RunScope&&Current!=null?Current.Stats:Session;
     public static CombatView Empty=new(new(),null,[],[],0,0,false,"Session","Loading",0,false);

@@ -5,6 +5,29 @@ using ACAI2.Rynth.Combat.Core;
 int checks=0;
 void Check(bool value,string name){if(!value)throw new Exception("FAIL: "+name);checks++;Console.WriteLine("PASS: "+name);}
 var utc=new DateTime(2026,11,14,0,0,0,DateTimeKind.Utc);
+var raven=new CombatEngine("DreamWeave","Samm");
+raven.Observe("You drain Seraph for 3062 points with Curse of Raven Fury.",0,utc,0);
+raven.Observe("Critical hit! You drain Seraph for 12,500 points with Curse of Raven Fury.",0,utc.AddSeconds(1),1);
+var rf=raven.Floats.Read(1);
+Check(rf.Length==2&&rf.All(x=>x.Kind=="RavenFury")&&!rf[0].Critical&&rf[1].Critical&&raven.Session.Damage==15562,"Raven Fury decorates exact observed spell hits without inventing crits or damage");
+raven.Observe("You drain Seraph for 3062 points with Another Spell.",0,utc.AddSeconds(2),2);
+Check(raven.Floats.Read(2).Last().Kind!="RavenFury"&&!raven.Observe("[Allegiance] Toe says, \"You drain Seraph for 3062 points with Curse of Raven Fury.\"",0,utc,3),"Raven Fury ignores other drain spells and player quotations");
+Check(RavenArt.Power(12500,5000,true)>RavenArt.Power(3062,5000,false)&&RavenArt.Power(12500,5000,true)>RavenArt.Power(12500,5000,false),"Raven art amplifies damage and confirmed criticals separately");
+int ravenSegments=0;
+foreach(double age in new[]{0,.1,.3,.8,1.3})
+{
+ bool finite=true;int segments=0;RavenArt.Draw(new(400,300),new(150,50),age,1.6f,1,1,(from,to,color,width)=>{finite&=float.IsFinite(from.X+from.Y+to.X+to.Y+color.W+width)&&width>0;segments++;});
+ Check(finite&&segments<=76,"finite bounded Raven geometry");ravenSegments+=segments;
+}
+Check(ravenSegments>0,"Raven art draws visible segments");
+var blood=new CombatEngine("DreamWeave","Samm");
+Check(blood.Observe("You gain a blood charge. (4/5 charges, +41% Life Magic damage)",0,utc,0)&&blood.Blood.View.Charges==4&&blood.Blood.View.Bonus==41,"blood meter uses server reported count and bonus");
+blood.Observe("Your blood charge reaches its peak! (5/5 charges, +52% Life Magic damage) Your next Martyr's Hecatomb or Curse of Raven Fury will EXSANGUINATE.",0,utc,1);
+Check(blood.Blood.View.Charges==5&&blood.Blood.View.Bonus==52,"blood peak is confirmed by native message");
+blood.Observe("You EXSANGUINATE, spending your full pool of 5 blood charges for +155% damage on this cast. Your pool settles at 2/5 charges; an exsanguinating cast gains no charge.",0,utc,2);
+Check(blood.Blood.View.Charges==2&&blood.Blood.View.Bonus==null,"release settles at reported count without inventing a bonus");
+Check(!blood.Observe("[Allegiance] Toe says, \"You gain a blood charge. (5/5 charges, +52% Life Magic damage)\"",0,utc,3)&&blood.Blood.View.Charges==2,"player chat cannot spoof blood charge meter");
+blood.Pause(utc);Check(blood.Blood.View.Charges==null,"blood meter invalidates on session interruption");
 var e=new CombatEngine("DreamWeave","Toe");
 bool Observe(string text,double second=0,int type=0)=>e.Observe(text,type,utc.AddSeconds(second),second);
 Check(!Observe("[Allegiance] Samm says, \"Your acid deals 999 points of periodic damage to Mob!\"")&&!Observe("Your acid deals 999 points of periodic damage to Mob!",0,3),"player quotations and private chat do not spoof combat totals");

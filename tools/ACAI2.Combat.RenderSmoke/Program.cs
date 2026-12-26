@@ -43,6 +43,21 @@ try
         Check(center,"Hot-core glyph geometry lost its bright center");
         for(int i=0;i<draw.IdxBuffer.Size;i++)Check(draw.IdxBuffer[i]<draw.VtxBuffer.Size,"Hot-core glyph index outside vertex buffer");ImGui.Render();
     }
+    // Exercise the actual Classic renderer at the small archer sizes and both Raven hit strengths.
+    foreach(float size in new[]{12f,23f,42f})
+    {
+        var panelType=typeof(CombatPlugin).Assembly.GetType("ACAI2.Rynth.Combat.Plugin.CombatPanel",true)!;
+        var panel=Activator.CreateInstance(panelType,true)!;
+        var a=new Appearance{FontSize=size,RegularScale=.6f};
+        var samples=new[]{new FloatEvent(1,0,"Sneak","SNEAK","Synthetic",1,1,0),new FloatEvent(2,0,"Sneak","SNEAK","Synthetic",9,3,1),new FloatEvent(3,0,"RavenFury","RAVEN FURY","Synthetic",3062,1,2),new FloatEvent(4,0,"RavenFury","RAVEN FURY","Synthetic",12500,1,3,false,true)};
+        ImGui.NewFrame();var draw=ImGui.GetForegroundDrawList();
+        panelType.GetMethod("Floating",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(panel,[a,samples,io.DisplaySize,.18,IntPtr.Zero,IntPtr.Zero]);
+        panelType.GetMethod("BloodMeter",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(panel,[a,CombatView.Empty with{Blood=new(5,52,0)},io.DisplaySize,.18]);
+        ImGui.Render();Check(draw.VtxBuffer.Size>0&&draw.VtxBuffer.Size<60000,"Classic Raven/small sneak geometry escaped bound");
+        bool finite=true;for(int i=0;i<draw.VtxBuffer.Size;i++)finite&=float.IsFinite(draw.VtxBuffer[i].pos.X+draw.VtxBuffer[i].pos.Y);
+        Check(finite,"Classic Raven/small sneak has non-finite geometry");
+        Check(!io.WantCaptureMouse,"Locked blood meter captured game clicks");
+    }
     // Extreme allowed theme parameters remain bounded when the full native stream is busy.
     {
         var theme=SctTheme.Builtin();theme.Particles.Density=2;theme.Particles.Style="supernova";

@@ -9,7 +9,7 @@ namespace ACAI2.Rynth.Combat.Plugin;
 
 public sealed class CombatPlugin : RynthPluginBase
 {
-    public const string Version="0.1.12";
+    public const string Version="0.1.13";
     internal static readonly ToolbarWindow Toolbar=new("combat","ACAI2 Combat","\uE5BA",490,590);
     public override uint MinimumApiVersion=>92;
     private readonly ConcurrentQueue<(string Text,int Type,DateTime Utc,double Now,long Epoch,uint EffectId,bool Added,double Duration,bool Missile)> incoming=new();
@@ -170,9 +170,9 @@ public sealed class CombatPlugin : RynthPluginBase
         if(now<previewUntil&&now>=nextPreview)
         {
             nextPreview=now+.4;
-            string[] kinds=["SurgeProtection","SurgeDestruction","EchoRenew","Echo","Cleanse","Fire","Cold","Electrical","Nether","Acid","Poison","Healing","Critical","Sneak","Ward","Taken","VulnLightning","VulnFrost","VulnAcid","Imperil","KineticReady","KineticRelease"];
+            string[] kinds=["RavenFury","SurgeProtection","SurgeDestruction","EchoRenew","Echo","Cleanse","Fire","Cold","Electrical","Nether","Acid","Poison","Healing","Critical","Sneak","Ward","Taken","VulnLightning","VulnFrost","VulnAcid","Imperil","KineticReady","KineticRelease"];
             int n=(int)(now*2.5)%kinds.Length;
-            string kind=kinds[n];string label=kind switch{"SurgeProtection"=>"PROTECTION", "SurgeDestruction"=>"DESTRUCTION", "EchoRenew"=>"ECHO RENEWED", "Echo"=>"ECHO", "Cleanse"=>"IMPERIL REMOVED", "Critical"=>"", "Taken"=>"HIT", "KineticReady"=>"KINETIC READY", "KineticRelease"=>"KINETIC RELEASE", "VulnLightning"=>"LIGHT VULN","VulnFrost"=>"FROST VULN","VulnAcid"=>"ACID VULN",_=>kind.ToUpperInvariant()};preview.Add(now,kind,label,amount:kind.StartsWith("Vuln")||kind.StartsWith("Surge")||kind is "Imperil" or "KineticReady" or "EchoRenew" or "Cleanse"?0:kind=="Critical"?2313:kind=="Healing"?118:249,incoming:kind is "SurgeProtection" or "Healing" or "Ward" or "Taken" or "Imperil"||kind.StartsWith("Vuln"),critical:kind is "Critical" or "Taken");
+            string kind=kinds[n];string label=kind switch{"RavenFury"=>"RAVEN FURY","SurgeProtection"=>"PROTECTION", "SurgeDestruction"=>"DESTRUCTION", "EchoRenew"=>"ECHO RENEWED", "Echo"=>"ECHO", "Cleanse"=>"IMPERIL REMOVED", "Critical"=>"", "Taken"=>"HIT", "KineticReady"=>"KINETIC READY", "KineticRelease"=>"KINETIC RELEASE", "VulnLightning"=>"LIGHT VULN","VulnFrost"=>"FROST VULN","VulnAcid"=>"ACID VULN",_=>kind.ToUpperInvariant()};preview.Add(now,kind,label,amount:kind.StartsWith("Vuln")||kind.StartsWith("Surge")||kind is "Imperil" or "KineticReady" or "EchoRenew" or "Cleanse"?0:kind=="RavenFury"?12500:kind=="Critical"?2313:kind=="Healing"?118:249,incoming:kind is "SurgeProtection" or "Healing" or "Ward" or "Taken" or "Imperil"||kind.StartsWith("Vuln"),critical:kind is "RavenFury" or "Critical" or "Taken");
         }
         if(now>=nextView)
         {
@@ -184,7 +184,7 @@ public sealed class CombatPlugin : RynthPluginBase
             foreach(string id in frozenRuns.Keys.Where(id=>!engine.Runs.Any(r=>r.Id==id)).ToArray())frozenRuns.Remove(id);
             foreach(var r in engine.Runs.Where(r=>r.Entered!=null&&r.Id!=current?.Id))if(!frozenRuns.ContainsKey(r.Id))frozenRuns[r.Id]=JsonSerializer.Deserialize<RunRecord>(JsonSerializer.Serialize(r))!;
             var history=(current is {Entered:not null}?new[]{current}:Array.Empty<RunRecord>()).Concat(frozenRuns.Values).Concat(archive.History).GroupBy(r=>r.Id).Select(g=>g.First()).OrderByDescending(r=>r.Opened).Take(50).ToArray();
-            Volatile.Write(ref view,new(engine.Session.Copy(),current,history,previewUntil>now?preview.Read(now):engine.Floats.Read(now),engine.Pack.Read(now).Dps,rates.Taken,run,run?"Thread: "+engine.Current!.Name:"Session",notice.Length>0?notice:archive.Notice,dropped,previewUntil>now){Pack=engine.Pack.Read(now),Reckless=engine.Reckless.Read(now),KineticDuplicates=engine.Kinetic.Suppressed});
+            Volatile.Write(ref view,new(engine.Session.Copy(),current,history,previewUntil>now?preview.Read(now):engine.Floats.Read(now),engine.Pack.Read(now).Dps,rates.Taken,run,run?"Thread: "+engine.Current!.Name:"Session",notice.Length>0?notice:archive.Notice,dropped,previewUntil>now){Blood=engine.Blood.View,Pack=engine.Pack.Read(now),Reckless=engine.Reckless.Read(now),KineticDuplicates=engine.Kinetic.Suppressed});
         }
     }
     private void Export()

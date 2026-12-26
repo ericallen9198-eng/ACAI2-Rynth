@@ -58,6 +58,7 @@ public sealed class CombatEngine(string server,string character)
     public EffectHistory Effects {get;}=new();
     public PackTracker Pack {get;}=new();
     public RecklessActivity Reckless {get;}=new();
+    public BloodCharges Blood {get;}=new();
     public KineticActivity Kinetic {get;}=new();
     public int BigHitMinimum {get;set;}=100;
     private readonly List<IncomingHit> recentHits=[];
@@ -82,6 +83,7 @@ public sealed class CombatEngine(string server,string character)
     public bool Observe(string raw,int type,DateTime utc,double now,bool missileContext=false)
     {
         if(!Native(raw,type))return false;string text=Regex.Replace(raw.Trim(),@"^\d{2}:\d{2}:\d{2}\s+","");var open=Opener.Match(text);
+        if(Blood.Observe(text,now))return true;
         if(open.Success)
         {
             Pause(utc);Current=new(){Server=server,Character=character,ParserVersion=ParserVersion,Name=open.Groups["name"].Value,Opened=utc};Runs.Add(Current);if(Runs.Count>50)Runs.RemoveAt(0);Revision++;return true;
@@ -172,9 +174,10 @@ public sealed class CombatEngine(string server,string character)
             recentHits.Add(hit);if(recentHits.Count>16)recentHits.RemoveAt(0);
             if(e.Damage>=BigHitMinimum){SaveHit(Session,hit);if(Inside&&Current is {Cleared:null} hitRun)SaveHit(hitRun.Stats,hit);}
         }
+        bool raven=e.Direction=="Outgoing"&&e.Component=="Direct"&&e.AttackType=="Magic"&&Regex.IsMatch(text,@" with Curse of Raven Fury[.!]?$",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
         bool kineticHit=Kinetic.ClaimHit(e,now);
-        string kind=kineticHit?"KineticRelease":e.Direction=="Healing"?"Healing":e.Direction=="Incoming"?e.Result=="Damage"?"Taken":e.Result:e.Component!="Direct"?e.Component:e.SneakAttack?"Sneak":e.Critical?"Critical":e.Element;
-        if(e.Result=="Damage"&&(e.Damage>0||kineticHit))Floats.Add(now,kind,kineticHit?"KINETIC RELEASE":e.Direction=="Incoming"?e.AttackType=="Periodic"?"DOT":"HIT":e.Component=="Direct"?e.SneakAttack?"SNEAK":"":e.Component.ToUpperInvariant(),e.Mob,e.Damage,e.Direction=="Incoming",e.Critical,e.AttackType);
+        string kind=raven?"RavenFury":kineticHit?"KineticRelease":e.Direction=="Healing"?"Healing":e.Direction=="Incoming"?e.Result=="Damage"?"Taken":e.Result:e.Component!="Direct"?e.Component:e.SneakAttack?"Sneak":e.Critical?"Critical":e.Element;
+        if(e.Result=="Damage"&&(e.Damage>0||kineticHit))Floats.Add(now,kind,raven?"RAVEN FURY":kineticHit?"KINETIC RELEASE":e.Direction=="Incoming"?e.AttackType=="Periodic"?"DOT":"HIT":e.Component=="Direct"?e.SneakAttack?"SNEAK":"":e.Component.ToUpperInvariant(),e.Mob,e.Damage,e.Direction=="Incoming",e.Critical,e.AttackType);
         else if(e.Result=="Healing"&&e.Amount>0)Floats.Add(now,"Healing",e.Component=="Summons"?"PET HEAL":"HEAL",e.Recipient,e.Amount,incoming:true,critical:e.Critical);
         else if(e.Result is "Evade" or "Resist"&&e.Direction=="Incoming")Floats.Add(now,kind,e.Result.ToUpperInvariant(),e.Mob,0,true);
         else if(e.Result=="Block")Floats.Add(now,"Ward","BLOCK",e.Mob,incoming:true,group:NoticeGroup.Skill);
@@ -241,6 +244,7 @@ public sealed class CombatEngine(string server,string character)
     }
     private void AddDeath(DeathRecord death,double now)
     {
+        Blood.Reset();
         if(lastDeath!=null&&(death.Utc-lastDeath.Utc).TotalSeconds<2&&lastDeath.Message==death.Message)return;
         void Save(Totals t){if(t.Deaths.Count>0&&(death.Utc-t.Deaths[^1].Utc).TotalSeconds<2&&t.Deaths[^1].Blow==null)t.Deaths.RemoveAt(t.Deaths.Count-1);else t.DeathCount++;t.Deaths.Add(death);if(t.Deaths.Count>64){t.Deaths.RemoveAt(0);t.Truncated=true;}}
         Save(Session);if(Inside&&Current is {Cleared:null} r){Save(r.Stats);Revision++;}
@@ -249,7 +253,7 @@ public sealed class CombatEngine(string server,string character)
     }
     public void Enter(DateTime utc)
     {if(Current is not {Ended:null} r)return;Inside=true;EntryConfirmed=true;tick=utc;r.Entered??=utc;Revision++;}
-    public void Pause(DateTime utc,bool transient=false){Pack.Finish();Reckless.Stop();Kinetic.Stop();Tick(utc);Inside=false;if(!transient)EntryConfirmed=false;tick=null;}
+    public void Pause(DateTime utc,bool transient=false){Pack.Finish();Reckless.Stop();Kinetic.Stop();Blood.Reset();Tick(utc);Inside=false;if(!transient)EntryConfirmed=false;tick=null;}
     public void Tick(DateTime utc)
     {
         if(Inside&&Current is {Cleared:null} r&&tick.HasValue){double dt=(utc-tick.Value).TotalSeconds;if(dt is >=0 and <=2)r.Observed+=dt;else r.Gaps=true;Revision++;}
@@ -266,5 +270,5 @@ public sealed class CombatEngine(string server,string character)
         Current??=Runs.Where(r=>r.Ended==null).OrderByDescending(r=>r.Opened).FirstOrDefault();
         Revision++;
     }
-    public void NewSession(){Session=new();sessionRate=new();lastDeath=null;recentHits.Clear();Pack.Reset();Reckless.Reset();Kinetic.Reset();}
+    public void NewSession(){Session=new();sessionRate=new();lastDeath=null;recentHits.Clear();Pack.Reset();Reckless.Reset();Kinetic.Reset();Blood.Reset();}
 }

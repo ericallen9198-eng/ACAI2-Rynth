@@ -1,4 +1,4 @@
-# ACAI2 Combat v0.1.12 — standalone Rynth plugin
+# ACAI2 Combat v0.1.13 — standalone Rynth plugin
 
 A separate read-only combat meter and floating text app. Requires managed CoreCLR
 RynthCore API 92+ and the engine's matching ImGui bindings. It does not need
@@ -442,3 +442,24 @@ results crossing stance changes cannot be reliably attributed; this is observed
 accuracy, not a count of every fired arrow. Spells, procs, Echo, pets, incoming
 hits/evades and quoted player chat never enter this denominator. Old records are
 not backfilled. Existing physical evade, spell resist and sneak rates are unchanged.
+
+## v0.1.13 Bloodmage
+
+Classic includes crimson Raven Fury numbers, hooked blood arcs and falling droplets.
+The effect grows with observed damage and confirmed critical hits. Setup includes
+Raven Fury blood effects and a big-hit threshold, initially 5,000 damage. Large
+unmarked hits retain their actual critical status. Subdued effects suppress the spray.
+The spell is recognized only from native Curse of Raven Fury damage messages.
+Repeated hits keep their individual accounting and existing xN display.
+
+Blood charge meter is enabled by default, appears after an observed charge message,
+and uses only the server-reported count and Life Magic bonus. After Exsanguinate it
+shows the reported remaining count. It is click-through when locked. Unlock it in
+Setup, drag the droplets, then lock again. Position saves per character. Preview
+shows a synthetic full meter. After 30 seconds without a charge message, the meter
+says last seen and stops its ready pulse. Death, session interruption and a new
+session clear its observation. No charge values are restored from disk.
+
+Small Classic sneak accents now scale with the text and snap to pixels. This
+addresses a graphics inconsistency found in the audit. Live archer testing remains
+necessary to determine whether it accounts for the reported intermittent glitch.
