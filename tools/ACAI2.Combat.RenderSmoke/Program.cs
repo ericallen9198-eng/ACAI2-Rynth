@@ -67,6 +67,16 @@ try
         }
         ImGui.Render();Check(draw.VtxBuffer.Size>20000&&draw.VtxBuffer.Size<=SctVisuals.FrameVertexBudget,"Full-stream long labels escaped the native vertex budget");
     }
+    {
+        var panelType=typeof(CombatPlugin).Assembly.GetType("ACAI2.Rynth.Combat.Plugin.CombatPanel",true)!;
+        var panel=Activator.CreateInstance(panelType,true)!;
+        var catalog=(SctThemeCatalog)panelType.GetProperty("Themes",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(panel)!;
+        catalog.Reload(Path.Combine(Path.GetTempPath(),"synthetic-no-theme-folder-"+Guid.NewGuid().ToString("N")));
+        var a=new Appearance{FloatingTheme="EmpyreanGold"};int commands=0;
+        ImGui.NewFrame();ImGui.SetNextWindowSize(new(490,590));ImGui.Begin("Synthetic Combat Setup");
+        panelType.GetMethod("DrawSettings",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(panel,[a,CombatView.Empty,new Action<string>(_=>commands++)]);
+        ImGui.End();ImGui.Render();Check(ImGui.GetDrawData().TotalVtxCount>0&&commands==0,"Native theme setup body did not draw safely/inertly");
+    }
     Console.WriteLine($"PASS: real Windows ImGui renderer smoke ({checks} checks), five motions, finite geometry, full-stream budget. Synthetic process only; no game or AI calls.");
 }
 finally{ImGui.DestroyContext(context);}

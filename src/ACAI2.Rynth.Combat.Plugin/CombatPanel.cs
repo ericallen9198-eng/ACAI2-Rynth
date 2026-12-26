@@ -229,7 +229,9 @@ internal sealed class CombatPanel
             Toggle("Critical overlay shake",a.ThemeShake,x=>a.ThemeShake=x);
             if(ImGui.Button("Reload themes"))command("reload-themes");
             ImGui.TextWrapped(Themes.Status);
-            ImGui.TextWrapped("Custom JSON: %LOCALAPPDATA%/ACAI2-Combat/Themes. Theme palette/motion come from JSON. Fonts use Rynth's atlas; Classic lettering/colors apply to Classic and unmapped notices.");
+            ImGui.PushTextWrapPos(0);
+            ImGui.TextUnformatted("Custom JSON: %LOCALAPPDATA%/ACAI2-Combat/Themes. Theme palette/motion come from JSON. Fonts use Rynth's atlas; Classic lettering/colors apply to Classic and unmapped notices.");
+            ImGui.PopTextWrapPos();
         }
         Toggle("Custom combat lettering",a.CustomLettering,x=>a.CustomLettering=x);
         Toggle("Subdued effects",a.Subdued,x=>a.Subdued=x);Toggle("Bold effects and crits",a.Bold,x=>a.Bold=x);
