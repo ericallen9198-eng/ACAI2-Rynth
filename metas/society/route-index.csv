@@ -1,0 +1,16 @@
+Leg,Branch,Destination,Source,Start,End,Guide,Check,Nodes,Portals
+01,Radiant Blood,Jondor Torgren,TownNetworkToJondorTorgren.af,96.671S 101.675W,13.644N 0.671E,13.6N 0.7E,Match,16,Portal to Zaikhal
+02,Radiant Blood,Jawaq ibn Janath,GYBunkerToJawaqIbnJanath.af,65.379S 43.968W,65.269S 42.344W,65.3S 42.3W,Match,48,
+03,Radiant Blood,Blight Lictor pit,JawaqToBlightRevenantPit.af,65.261S 42.336W,65.550S 42.193W,,Route only,15,
+04,Radiant Blood,Jawaq ibn Janath,BlightRevenantPitBacktoJawaq.af,65.549S 42.191W,65.269S 42.342W,65.3S 42.3W,Match,11,
+05,Radiant Blood,Vierana du Canamorra,TownNetworkToVieranaDuCanamorra.af,96.688S 101.655W,60.013S 87.781W,60.0S 87.8W,Match,204,Portal to Zaikhal > Sharvale Portal > Halls of Metos > Surface Portal
+06,Radiant Blood,Return Tenets to Jondor,TownNetworkToJondorTorgren.af,96.671S 101.675W,13.644N 0.671E,13.6N 0.7E,Match,16,Portal to Zaikhal
+07,Eldrytch Web,Kousu Temo,JawaqToKousuTemo.af,65.269S 42.340W,64.233S 43.959W,64.2S 44.0W,Match,52,
+08,Eldrytch Web,Large Blight Rat,KousuToBlightRatBunker.af,64.223S 43.972W,63.963S 44.201W,64.0S 44.2W,Match,20,
+09,Eldrytch Web,Blight Rat Chest,LargeBlightRatToBlightRatChest.af,63.963S 44.201W,64.057S 44.197W,,Route only,16,
+10,Eldrytch Web,Return to Kousu,BlightRatChestToKousu.af,64.057S 44.179W,64.234S 43.959W,64.2S 44.0W,Match,24,
+11,Eldrytch Web,Qurakh al-Taal,TownNetworkToQurakhAlTaal.af,96.688S 101.655W,59.912S 87.864W,59.9S 87.9W,Match,196,Portal to Zaikhal > Sharvale Portal > Halls of Metos > Surface Portal
+12,Celestial Hand,Candrus Steady-Hand,KousuToCandrusSteadyHand.af,64.232S 43.961W,65.819S 45.335W,65.8S 45.3W,Match,43,
+13,Celestial Hand,Blight Spirits,CandrusToBlightSpirits.af,65.819S 45.334W,66.014S 45.662W,,Route only,15,
+14,Celestial Hand,Return to Candrus,BlightSpiritsBackToCandrus.af,66.014S 45.662W,65.819S 45.332W,65.8S 45.3W,Match,11,
+15,Celestial Hand,Joku Shunja,TownNetworkToJokuShunja.af,96.688S 101.655W,60.119S 87.975W,60.1S 88.0W,Match,214,Portal to Zaikhal > Sharvale Portal > Halls of Metos > Surface Portal
