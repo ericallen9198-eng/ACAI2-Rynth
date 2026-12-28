@@ -1,0 +1,102 @@
+Nav,State,Nodes,End,EW,NS,Z,Next
+nav1,Metos,9,Tufa Portal,-101.9220,-96.6833,0.0000,MetosP1
+nav2,MetosP1,33,Halls of Metos,-0.5999,-4.3893,0.1250,Motes
+nav3,Motes,34,walk,-100.2812,91.6141,-0.0500,MotesBack
+nav4,MotesBack,30,walk,-99.9340,91.0941,0.0000,Motes
+nav5,StoneRun1,40,walk,90.5374,-71.8445,-0.0004,StoneRun40
+nav6,StoneRun40,26,walk,90.7964,-70.8123,0.0000,StoneRun65
+nav7,StoneRun65,21,walk,91.4816,-70.1453,0.0000,StoneRun85
+nav8,StoneRun85,11,walk,91.7923,-69.8317,0.0000,StoneRun95
+nav9,StoneRun95,11,walk,91.9346,-69.5582,0.0000,StoneRun105
+nav10,StoneRun105,11,walk,92.2846,-69.6030,0.0550,StoneRun115
+nav11,StoneRun115,11,walk,92.7251,-69.5920,0.0000,StoneRun125
+nav12,StoneRun125,11,walk,92.8247,-69.1037,-0.0004,StoneRun135
+nav13,StoneRun135,11,walk,93.2168,-68.8301,0.0000,StoneEdge
+nav14,StoneJoin156,41,walk,93.7164,-69.7386,0.1472,StonesBack
+nav15,StoneJoin166,31,walk,93.7164,-69.7386,0.1472,StonesBack
+nav16,StoneJoin176,21,walk,93.7164,-69.7386,0.1472,StonesBack
+nav17,StoneJoin186,11,walk,93.7164,-69.7386,0.1472,StonesBack
+nav18,StoneJoin193,4,walk,93.7164,-69.7386,0.1472,StonesBack
+nav19,Freehold,19,Freehold Portal,-101.3560,-96.6788,0.0000,StoneRun1
+nav20,StoneEdge,6,walk,93.4227,-68.6746,0.0000,Stones
+nav21,Stones,47,walk,93.7164,-69.7386,0.1472,StonesBack
+nav22,StonesBack,47,walk,93.4227,-68.6746,0.0000,Stones
+nav23,Jewels,13,walk,-88.7658,-57.1729,0.2339,Jewels12
+nav24,JewelJoin2,11,walk,-88.7658,-57.1729,0.2339,Jewels12
+nav25,JewelJoin4,9,walk,-88.7658,-57.1729,0.2339,Jewels12
+nav26,JewelJoin6,7,walk,-88.7658,-57.1729,0.2339,Jewels12
+nav27,JewelJoin8,5,walk,-88.7658,-57.1729,0.2339,Jewels12
+nav28,JewelJoin10,3,walk,-88.7658,-57.1729,0.2339,Jewels12
+nav29,Jewels12,15,walk,-88.0857,-57.1077,0.1325,Jewels26
+nav30,JewelJoin14,13,walk,-88.0857,-57.1077,0.1325,Jewels26
+nav31,JewelJoin16,11,walk,-88.0857,-57.1077,0.1325,Jewels26
+nav32,JewelJoin18,9,walk,-88.0857,-57.1077,0.1325,Jewels26
+nav33,JewelJoin20,7,walk,-88.0857,-57.1077,0.1325,Jewels26
+nav34,JewelJoin22,5,walk,-88.0857,-57.1077,0.1325,Jewels26
+nav35,JewelJoin24,3,walk,-88.0857,-57.1077,0.1325,Jewels26
+nav36,Jewels26,13,walk,-87.4900,-56.2500,0.0900,Jewels38
+nav37,JewelJoin28,11,walk,-87.4900,-56.2500,0.0900,Jewels38
+nav38,JewelJoin30,9,walk,-87.4900,-56.2500,0.0900,Jewels38
+nav39,JewelJoin32,7,walk,-87.4900,-56.2500,0.0900,Jewels38
+nav40,JewelJoin34,5,walk,-87.4900,-56.2500,0.0900,Jewels38
+nav41,JewelJoin36,3,walk,-87.4900,-56.2500,0.0900,Jewels38
+nav42,Jewels38,15,walk,-88.4091,-56.6631,0.2000,Jewels
+nav43,JewelJoin40,13,walk,-88.4091,-56.6631,0.2000,Jewels
+nav44,JewelJoin42,11,walk,-88.4091,-56.6631,0.2000,Jewels
+nav45,JewelJoin44,9,walk,-88.4091,-56.6631,0.2000,Jewels
+nav46,JewelJoin46,7,walk,-88.4091,-56.6631,0.2000,Jewels
+nav47,JewelJoin48,5,walk,-88.4091,-56.6631,0.2000,Jewels
+nav48,JewelJoin50,3,walk,-88.4091,-56.6631,0.2000,Jewels
+nav49,Yellow,9,Portal to Zaikhal,-101.9099,-96.5898,0.0000,YellowP1
+nav50,YellowP1,21,Sharvale Portal,-1.7813,12.7301,0.5167,YellowP2
+nav51,YellowP2,41,Halls of Metos,-12.1263,12.8478,0.9998,YellowP3
+nav52,YellowP3,8,Surface Portal,-99.9049,91.8375,0.0000,YellowP4
+nav53,YellowP4,6,walk,-88.3876,-56.6708,0.2000,Jewels
+nav54,MarketToMine,6,Abandoned Mine,-100.9442,93.4356,0.0000,MineToCaul
+nav55,MineToCaul,19,Singularity Caul,-100.8714,58.5165,-0.0250,CaulStart
+nav56,CaulStart,18,walk,-94.0873,-98.4664,0.0673,Fallen
+nav57,Fallen,118,walk,-96.5981,-97.7783,0.2323,FallenBack
+nav58,FallenBack,118,walk,-94.0972,-98.5113,0.0743,Fallen
+nav59,Ayan,9,Portal to Zaikhal,-101.9099,-96.5898,0.0000,AyanP1
+nav60,AyanP1,21,Sharvale Portal,-1.7813,12.7301,0.5167,AyanP2
+nav61,AyanP2,41,Halls of Metos,-12.1263,12.8478,0.9998,AyanP3
+nav62,AyanP3,8,Surface Portal,-99.9027,91.8370,0.0000,AyanP4
+nav63,AyanP4,32,walk,-87.6920,-60.0634,0.1631,Shuthoth
+nav64,AerlintheMarket,7,Abandoned Mine,-100.9411,93.4250,0.0000,MineToAerlinthe
+nav65,MineToAerlinthe,20,Aerlinthe Island Portal,-100.6080,58.6479,-0.0250,Beach
+nav66,Beach,22,walk,51.1895,87.2619,-0.0004,Devastated
+nav67,Temple,100,Gatekeepers,-101.8628,-54.0564,0.0250,GatePlan
+nav68,Shortcut,9,Portal to Zaikhal,-101.9099,-96.5898,0.0000,ShortcutP1
+nav69,ShortcutP1,21,Sharvale Portal,-1.7813,12.7301,0.5167,ShortcutP2
+nav70,ShortcutP2,41,Halls of Metos,-12.1263,12.8478,0.9998,ShortcutP3
+nav71,ShortcutP3,8,Surface Portal,-99.9049,91.8375,0.0000,ShortcutP4
+nav72,ShortcutP4,29,Gatekeepers,-90.6961,-60.2787,-0.0037,GatePlan
+nav73,ApproachShemza,1,walk,-4.4382,-87.5765,0.8333,SpeakShemza
+nav74,RunShemza,49,walk,-101.6577,-55.4530,-0.1500,PickRadiant
+nav75,ReturnRadiant,4,Gatekeepers,-101.6575,-55.4869,-0.1500,GatePlan
+nav76,ApproachLurza,1,walk,-4.4036,-87.6045,0.8333,SpeakLurza
+nav77,RunLurza,57,walk,-101.2522,-55.8333,-0.1500,PickDazzling
+nav78,ReturnDazzling,3,Gatekeepers,-101.2423,-55.8631,-0.1500,GatePlan
+nav79,ApproachDmesne,1,walk,-4.3753,-87.6399,0.8333,SpeakDmesne
+nav80,RunDmesne,54,walk,-100.1962,-55.6236,-0.1250,PickBrilliant
+nav81,ReturnBrilliant,2,Gatekeepers,-100.1632,-55.6414,-0.1250,GatePlan
+nav82,ApproachRhujun,1,walk,-4.4406,-87.6400,0.8333,SpeakRhujun
+nav83,FlameHunt,19,walk,-65.4069,38.0758,0.0793,FlameBack
+nav84,FlameBack,19,walk,-65.7574,38.5630,0.2000,FlameTurn
+nav85,WaterHunt,16,walk,-77.1242,-94.3119,-0.0004,WaterBack
+nav86,WaterBack,16,walk,-77.8675,-94.1293,0.2000,WaterTurn
+nav87,Mirror,32,walk,-101.5779,-54.6795,-0.1750,BurLizk
+nav88,WatcherRun,11,Portal to Cragstone,-101.7160,-96.4731,0.0000,WatcherRunP1
+nav89,WatcherRunP1,12,Haliana Portal,46.2366,26.2463,0.2253,WatcherRunP2
+nav90,WatcherRunP2,16,walk,65.6126,70.1533,-0.0004,FinalToken
+nav91,Bandit,8,Portal to Arwic,-101.6040,-96.5163,0.0000,BanditP1
+nav92,BanditP1,16,Eotensfang Cottages Portal,59.5155,32.8491,0.2029,BanditP2
+nav93,BanditP2,8,Bandit Castle Portal,60.5353,42.4629,1.1933,BanditP3
+nav94,BanditP3,33,walk,50.4787,70.3654,1.2462,Lanaith
+nav95,NestTravel,11,Portal to Cragstone,-101.7160,-96.4731,0.0000,NestTravelP1
+nav96,NestTravelP1,12,Haliana Portal,46.2366,26.2463,0.2253,NestTravelP2
+nav97,NestTravelP2,17,Vissidal Island,65.6126,70.1533,-0.0004,NestTravelP3
+nav98,NestTravelP3,14,Deep Mukkir Nest,59.3078,80.9601,-0.0004,Nest
+nav99,Nest,87,walk,-101.8077,-35.4592,-0.2500,Ward
+nav100,DoorRun,2,walk,-101.8836,-35.4576,-0.2500,Unlock
+nav101,Beyond,17,walk,-101.6841,-34.7949,-0.2750,Spire

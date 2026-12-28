@@ -1,0 +1,9 @@
+UTL
+1
+1
+Dark Isle objectives
+
+0;1;1
+0
+(?i)^(?:Pyreal Mote|Pyreal Sliver|Pyreal Nugget|Pyreal Bar|Swamp Stone|Yellow Jewel|Sezzherei's Lair(?: Portal Gem)?|Locked Gate Key)$
+1

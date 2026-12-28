@@ -1,0 +1,7 @@
+{
+  "name": "SammBloodMageSupport",
+  "description": "Samm combat with optional fellowship support. Stop SammBloodMage first. /bm support",
+  "version": "2.9.0",
+  "author": "",
+  "autostart": "none"
+}
