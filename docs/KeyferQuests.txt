@@ -1,0 +1,71 @@
+# Quest or nickname aliases | default reply. + lines are contextual details.
+# Retail contract list https://acportalstorm.com/wiki/Legendary_Key_Quests
+# Virindi Rescue is a bonus route. Lugian room 4 follows Eric's DreamWeave notes.
+Defeating the Curator of Torment,Curator of Torment,curator,cot,catacombs of torment,morgethais|Catacombs of Torment portal 62.31S, 65.52W. All four warding crystals must be down. Morgethais is at the Rynthid camp, 61.6S, 63.3W.
++ramp,climb|Start climbing at 62.5S, 65.4W. Jump south, go west, then north to the T. West leads to Path of Torment.
++crystals,crystal,wards|Four wards. Ground crystal 62.77S, 65.98W. Jump from the nearby cliff to the Sorrow platforms. The other two are on Torment and Rage.
++rage|The Rage platform drop is 63.1S, 66.7W. Follow ramps down to the ward.
++torment crystal|Look ahead from the Torment platforms drop at 62.0S, 65.9W.
+Lugian Assault,lugian,lugians,presk,presks bunker,raksaa,pressk|Raksaa at the Rynthid camp 61.6S, 63.2W gives the scroll. Presk's Bunker portal is 63.6S, 66.3W. Commander Presk is inside.
++levers,lever,order,sequence|Presk rooms 1-6: NW, SW, middle north, second south, NW north wall, NE east wall.
++room 1|Room 1 has four levers. Pull NW.
++room 2|Room 2 has four levers. Pull SW.
++room 3|Room 3 has six levers. Pull the middle one on the north wall.
++room 4|Room 4 has eight levers. Pull the second one on the south wall.
++room 5|Room 5 has four levers. Pull NW on the north wall.
++room 6|Room 6 has four levers. Pull NE on the east wall.
+Bloodstone Investigation,bloodstone,blood stone,bsi,donovan,donovans,sir donovan,bloodstone factory,kastellar|Sir Donovan's cabin by Frozen Valley is 83.8N, 4.3W. Gurog Ice Cave 84.9N, 7.1W. Factory hole 84.5N, 5.1W.
++hole,factory,ground|Bloodstone Factory hole 84.5N, 5.1W. Once flagged, use the pillar inside.
++cave,lab,tomb|Gurog Ice Cave 84.9N, 7.1W is the approach to Frozen Tomb and Lord Kastellar's Lab.
++translator,translate,tome,notes,flag|Take Kastellar's Large Tome to Kuyiza bint Zayi in Zaikhal Library 14.0N, 0.1E. Give the translated notes to Sir Donovan at 83.8N, 4.3W for the factory flag.
++shortcut,travel|Wisp Lake Cottages portal in Stonehold 69.6N, 20.2W. Run west to Donovan's cabin 83.8N, 4.3W.
+Virindi Rescue,virindi research facility,vr,omarah,dravann|Omarah is in the Agent of the Arcanum basement in Plateau Village 44.2N, 43.2W. Virindi Research Facility entrance 43.3N, 43.7W. Return Dravann's Essence to Omarah.
++shortcut,travel|Town Network, Aluvian wing to Plateau Village. Omarah is downstairs at 44.2N, 43.2W.
+Purging the Corruption,curators study,curator study,curator of torments study,journey to madness|Curator of Torment's Study 79.0S, 39.2W, hot drop. Optional contact at Candeth Keep 87.5S, 66.8W. South Direlands portal 88.5S, 66.8W.
+Hoshino Must Die,hmd,defeat hoshino kei,lord brem|Lord Brem, Royal Tent 80.7N, 43.0W. Each player needs the three hatch dungeons at 79.9N, 41.5W / 77.9N, 42.5W / 78.9N, 40.1W.
+Hive Queen Assault,hive queen,hqa|Virindi Delegate, Greenspire 43.3N, 66.7W. Chiming Portal 45.0N, 73.5W. West Fork Dam Hive 49.1N, 80.0W.
++aun,totems,locations|Aun Kahmaula 53.0N, 73.3W / Gehaua 49.2N, 74.6W / Tanaua 46.5N, 75.8W / Laiaua 44.7N, 80.9W / Aanaua 50.1N, 80.4W.
+Four Corners of Dereth,four corners,4 corners,elyst maggann|El'Yst Maggann in Yanshi around 12.0S, 42.5E. Sanctuary of the Recluse 20.8S, 7.5E. Ask for the four portals.
++portals,all|Charged Niche 91.6N, 46.8E / Fiery Alcove 79.1S, 90.1E / Frozen Recess 95.0N, 39.1W / Stinging Corner 95.3S, 89.7W.
+End of Days,eod,aun oltra,bahktars tower|Aun Ol'tra at the Rynthid camp 61.6S, 63.3W. Bah'Ktar's Tower 62.7S, 66.6W.
+Fear Factory Quest,fear factory,geilla|Geilla 61.6S, 63.3W. Start at the ramp 62.5S, 65.4W, jump south, go west then north. Turn east at the T for Fear Factory.
+Gurog Creation,gurog ice cave,fayza,gregoria|Fayza in Xarabydun 41.9S, 15.9E is optional. Gregoria 83.8N, 4.3W for the kill task. Gurog Ice Cave 84.9N, 7.1W.
+Rynthid Training,rynth training,assessment crystal|Use the Rynthid Assessment Crystal at 62.3S, 66.2W to enter the trials.
+Hoshino Fortress Infiltration,hoshino fort,hfi,mareeno donn|Mareeno Donn outside Royal Tent 80.7N, 43.0W. Hoshino main gate lock 79.1N, 41.5W.
++keys,key,pieces|Venerable Mausoleum 78.9N, 41.7W / Falatacot Temple 79.6N, 42.5W / Hoshino Tower 79.2N, 40.4W. Combine the three gate key pieces.
+Oubliette of Mhoire Castle Quest,oubliette,terelev|Graveyard west gargoyle 64.6S, 44.1W for Mhoire Castle. Find Shade of Terelev in the northeast tower.
+Halt Dericost Ritual Quest,halt dericost,lady daenerah|After Dericost Ritual Investigation, see Lady Daenerah at the Frozen Valley cabin 83.8N, 4.3W. Use the west Menhir at 21.7S, 9.4E.
+Slave Master Quest,slave master,slavemaster,nephthys|Nephthys in the Neftet tent 22.2S, 6.2E. Sand Caves 21.7S, 7.8E. Temple 20.7S, 7.8E.
++rod,cliffs,device|Try the scrying rod atop cliffs at 21.7S, 8.0E / 20.0S, 7.1E / 21.7S, 7.4E / 19.8S, 8.0E.
+Geraine's Study,geraine study,mhoire infiltration|Mhoire Soldier at Graveyard 65.4S, 44.0W. Geraine's Study 82.9N, 6.4W. Snowy Valley portal in Tou-Tou 30.5S, 94.6E.
+Deewain's Dark Cavern,deewain,dark cavern|Dark Cavern 87.9N, 9.3W. Shortcut via Snowy Valley in Tou-Tou 30.5S, 94.6E.
+Empyrean Rescue Quest,empyrean rescue,emissary of asheron|Emissary of Asheron, Cragstone 24.4N, 48.3E. Look for an open magma tube on Freebooter Isle 54.0S, 97.6E.
+Rynthid Foothold,foothold,rynthid recall|Vision of Horror at the Rynthid camp around 61.6S, 63.2W. Start climbing at the ramp 62.5S, 65.4W. Return to the camp for recall.
+Mhoire Castle,castle of lord mhoire,antemy|Use the west gargoyle statue at 64.6S, 44.1W in Graveyard. Find Shade of Antemy at the northeast tower drop.
+Liberation of Uziz,uziz liberation,virindi edifice|Virindi Edifice in the desert 19.4S, 18.2E. Ahr-Zona portal in Al-Arqas 33.5S, 13.1E.
+Dream Reaver Investigation,dream reaver,behind the mask,masked preface|Optional Yanshi contact 11.7S, 42.2E. Masked Preface 48.1S, 10.7E. Nearby Empyrean Ruins lifestone 47.5S, 10.5E.
+Janthef's Release,janthef,nekshla,desert dwelling|Nekshla at Neftet camp 22.2S, 6.2E. Desert Dwelling portal 21.0S, 7.6E.
+Shroud of Emotion,shroud,rinne gorber,path of torment|Rinne Gorber at the Rynthid camp 61.6S, 63.3W. Ramp 62.5S, 65.4W. Path of Torment portal on platforms 62.1S, 65.8W.
+Rescuing Mouf P,mouf,uber p,penguin quest,frigid grotto|Uber P 94.6N, 53.2W. Frigid Grotto 97.1N, 51.8W. Mr. P near Freehold 72.8S, 93.0E. Optional pet shop Larinne 35.2N, 39.4E.
+Serpent Burial Grounds Quest,serpent burial grounds,sbg,kraytuss|Kraytuss Nallah in Stonehold 68.8N, 21.7W flags you. Serpent Burial Grounds 67.6N, 25.3W.
+Lost Lore,popkin,lost ruins|Popkin of the Gate in Cragstone 26.2N, 47.1E. Lost Ruins 82.6S, 94.8E. Fanzen San near Hebian-To 39.2S, 81.6E.
+Rynthid Foundry Quest,rynthid foundry,ilte krongal|Ilte Krongal at the Rynthid camp 61.6S, 63.3W. Climb from 62.5S, 65.4W to the Foundry at 62.5S, 64.9W.
+Releasing the Light,blessed cave,shah hi|Shah-hi at the excavation site 77.7S, 97.0E. Hole 77.6S, 96.8E. Blessed Cave portal inside around 77.6S, 96.7E.
+First Sister,1st sister,bulb of mornings,kaltus|Kaltus at Neftet Excavation Site 22.2S, 8.6E.
+Second Sister,2nd sister,bulb of harvests,adrenkus|Adrenkus in the Temple of Harvests in Valley of Death 37.6S, 62.2W.
+Third Sister,3rd sister,bulb of twilight,norus|Tunnel by the burning tent at 34.5S, 8.4E. Go down and look left for Norus. Al-Kasan portal in Al-Arqas around 33.6S, 13.1E.
+Nanjou Stockade,stockade,shorikan|Shorikan upstairs in Hoshino Town 2 at 78.0N, 41.6W. He sends you after his speech.
+Tanada Intercept and Slaughter,tanada intercept,tanada slaughter,kousha,kinchou|Kousha and Kinchou upstairs in Hoshino Town 3 at 78.4N, 40.5W. Tanada Toresen Temple around 42.5S, 72.3E.
+Count Phainor's Amulet,phainor,grularr|Grularr Wa'ydo upstairs in Kara 83.4S, 47.2E. Count Phainor's Tomb in Graveyard 65.0S, 44.1W.
+Save Karul,karul,roothe,samurai hausu|Lieutenant Roothe at Royal Tent 80.7N, 43.0W. Samurai Hausu portal upstairs at the front of the house 79.7N, 40.8W.
+Seed of Power,crystal access device|Virindi Delegate at the crater rim 61.6S, 63.3W. Rynthid Crystal Access Device 63.1S, 65.5W by the three dungeons.
+Foundry of Izexi Quest,izexi,fahneph|Fahneph behind the Neftet camp tent 22.2S, 6.2E. Foundry of Izexi 19.4S, 6.7E.
+Ninja Academy,ninja,darviss|Darviss inside a building in Hoshino Town 2 at 78.1N, 42.2W.
+Geraine's Hosts,geraine hosts|Mhoire Soldier in the Graveyard recall bunker 65.4S, 44.0W. Ask for fiery, charged, frozen, acidic, cavernous, shadowy or twisted refuge.
++fiery|Fiery Refuge on Singularity Caul 95.3S, 94.1W.
++charged|Charged Refuge 86.8S, 10.5E. Artifice Cottages portal in Arwic 32.9N, 59.6E.
++frozen|Frozen Refuge 93.9N, 45.4W from Eastwatch.
++acidic|Acidic Refuge 59.0N, 65.8E. Explorer's Villas portal in Sawato 27.2S, 59.9E.
++cavernous|Cavernous Refuge 7.3S, 13.4E. Jackcat Canyon portal in Al-Jalima 5.7N, 4.3E.
++shadowy|Shadowy Refuge 26.8S, 96.0E from Tou-Tou.
++twisted|Twisted Refuge 62.7S, 64.9W in the Obsidian Plains.

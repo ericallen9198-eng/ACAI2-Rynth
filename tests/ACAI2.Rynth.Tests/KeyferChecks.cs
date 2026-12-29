@@ -20,6 +20,21 @@ internal static class KeyferChecks
             check(GuildTravelInfo.Answer(new(){Channel="Allegiance",Speaker="Any Guildmate",Message=text})==GuildTravelInfo.Curator,"guild Curator info recognizes both requested keywords after Keyfer");
         foreach(var (channel,text) in new[]{("General","Keyfer curator info"),("Tell","Keyfer curator info"),("Allegiance","curator info"),("Allegiance","Keyfer curator fight"),("Allegiance","Keyfer info"),("Allegiance","Other says, Keyfer curator info")})
             check(GuildTravelInfo.Answer(new(){Channel=channel,Speaker="Any Guildmate",Message=text})==null,"fixed guild reference requires allegiance, Keyfer address and both whole keywords");
+        {
+            var guide=new QuestGuide(Path.GetTempPath());
+            var at=DateTime.UtcNow;
+            string? Ask(string q,string who="Samm")=>guide.Answer("Tell",who,q,at);
+            check(guide.Titles.Count()==41,"legendary routes plus Virindi Rescue");
+            foreach(var title in guide.Titles)
+                check(Ask(title+" coords?") is string answer&&System.Text.RegularExpressions.Regex.IsMatch(answer,@"\d[NS], \d"),"quest question: "+title+" coords?");
+            check(Ask("curator coords?")!.Contains("62.31S")&&Ask("where's the ramp?")!.Contains("65.4W"),"curator and contextual ramp");
+            check(Ask("curator's study portal?")!.Contains("79.0S"),"study is distinct");
+            check(Ask("what are donovans coords for bloodstone?")!.Contains("83.8N")&&Ask("and the cave?")!.Contains("84.9N")&&Ask("bloodstone hole?")!.Contains("84.5N"),"Donovan, cave and hole");
+            check(Ask("virindi rescue?")!.Contains("43.3N")&&Ask("omarah coords?")!.Contains("44.2N"),"facility and basement");
+            check(Ask("lugian levers?")!.Contains("second south")&&Ask("which lever in room 4?")!.Contains("eight"),"DreamWeave room four");
+            check(Ask("room 4?","Toe")==null&&guide.Answer("Allegiance","Samm","room 4?",at)==null&&Ask("give me the bow")==null,"no cross-talk or handoff interception");
+            check(guide.Answer("Tell","Samm","room 4?",at.AddMinutes(6))==null,"quest context expires");
+        }
         var who=new GameIdentity("DreamWeave","Keyfer Sutherland",0x50001234);
         check(!new KeyferSettings().Matches(who),"Keyfer defaults off until local configuration enables its exact identity");
         bool bad=false;try{new KeyferSettings{bridgeUrl="https://example.com"}.Validate();}catch(InvalidDataException){bad=true;}
@@ -70,6 +85,15 @@ internal static class KeyferChecks
             check(sent.Contains("/ra itemtool chest stop")&&sent.Any(x=>x.StartsWith("/t Samm, ")),"owner stop replies in the requesting channel");
             check(!fake.Calls.Any(x=>x.Path.EndsWith("/ask")),"fixed chest controls do not invoke the model");
             sent.Clear();local.Clear();
+            foreach(var title in new QuestGuide(root).Titles)
+            {
+                clock=clock.AddSeconds(2);
+                client.Capture($"Samm tells you, \"{title} coords?\"",3,DateTime.UtcNow);
+                client.Pump(sent.Add,local.Add);
+                check(sent.Count==1&&sent[0].StartsWith("/t Samm, ")&&System.Text.RegularExpressions.Regex.IsMatch(sent[0],@"\d[NS], \d")&&!fake.Calls.Any(x=>x.Path.EndsWith("/ask")),"private location through chat: "+title);
+                sent.Clear();
+            }
+            clock=clock.AddSeconds(3);
             int giftCalls=0;
             client.Capture("Toe tells you, \"give me the Acid Tetsubo\"",3,DateTime.UtcNow);
             check(giftCalls==0,"handoff callback only queues the owner request");

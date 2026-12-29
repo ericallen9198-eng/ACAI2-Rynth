@@ -19,6 +19,8 @@ try {
     Copy-Item lua/* (Join-Path $Output 'Lua') -Recurse -Force
     Copy-Item keyfer.example.json $Output
     Copy-Item docs\KEYFER-APPRAISAL.md $Output
+    Copy-Item docs\KEYFER-QUESTS.md $Output
+    Copy-Item docs\KeyferQuests.txt $Output
     Copy-Item docs\KEYFER-SETUP.md $Output
     Copy-Item docs\KEYFER-BEHAVIOR.md $Output
     Copy-Item external\RynthCore\LICENSE (Join-Path $Output 'RynthCore-LICENSE.txt')

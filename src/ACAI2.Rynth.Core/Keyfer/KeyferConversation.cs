@@ -43,6 +43,9 @@ namespace ACAI2.Rynth.Core.Keyfer
         private DateTime lastTreasureErrorUtc;
         private readonly OwnLootLedger ownLoot;
         private readonly CarriedInventoryLedger inventory;
+        private readonly QuestGuide guide;
+        private (string Text,string Speaker,int Revision,DateTime Due)? guildHint;
+        private DateTime lastHint;
         private readonly InventoryQuestions inventoryQuestions=new();
         private readonly Dictionary<string,(string Text, DateTime At)> lastInspection=new();
         public void RememberInventoryTopic(string channel,string speaker,string name)=>inventoryQuestions.For(inventory,channel,speaker,name,config.UtcNow);
@@ -114,7 +117,7 @@ namespace ACAI2.Rynth.Core.Keyfer
             else speech.Enqueue(new Delivery{Server=server,Character=character,Channel=chat.Channel,Speaker=chat.Speaker,Text=ConversationEmotes.Command(reaction.Emote),EmoteOnly=true,Revision=revision,Ambient=true,EmoteExpires=config.UtcNow.AddSeconds(10)});
         }
 
-        public KeyferConversation(KeyferSettings config) { this.config = config; Appraiser=new(config.DataRoot,config.keyferServer,config.keyferCharacter); diary=new(config); game=new(config); inventory=new(config.keyferServer,config.keyferCharacter,config.InstanceId,config.DataRoot); ownLoot=new(config.keyferServer,config.keyferCharacter,config.InstanceId,config.DataRoot,config.UtcNow); http=config.CreateHttp(); treasure = new TreasureClient(config); leaderboards = new LeaderboardClient(config); }
+        public KeyferConversation(KeyferSettings config) { this.config = config; guide=new(config.DataRoot); Appraiser=new(config.DataRoot,config.keyferServer,config.keyferCharacter); diary=new(config); game=new(config); inventory=new(config.keyferServer,config.keyferCharacter,config.InstanceId,config.DataRoot); ownLoot=new(config.keyferServer,config.keyferCharacter,config.InstanceId,config.DataRoot,config.UtcNow); http=config.CreateHttp(); treasure = new TreasureClient(config); leaderboards = new LeaderboardClient(config); }
 
         public bool Enabled(string server, string character)
         {
@@ -371,7 +374,18 @@ namespace ACAI2.Rynth.Core.Keyfer
                 chat.Speaker == threadSpeaker && config.UtcNow < threadUntil && GameChat.IsFollowUp(chat.Message) && floor.Join(chat,config.UtcNow,false);
             bool ask = (direct || continuation) && !(state.GeneralQuiet && chat.Channel == "General" && !ConversationSafety.Familiar(chat.Speaker));
             bool observe = chat.Channel == "Allegiance" || chat.Channel == "General";
-            if(ask&&!arenaCommand&&(Appraiser.Ask(inventory,inventoryQuestions,chat.Channel,chat.Speaker,chat.Message,config.UtcNow)??inventoryQuestions.Inspection(inventory,chat.Channel,chat.Speaker,chat.Message,config.UtcNow)) is string inspection)
+            string route=null;
+            bool openQuestion=!ask&&chat.Channel=="Allegiance"&&!inPassing&&!quiet&&config.keyferPublicReplies&&
+                !game.Active&&config.UtcNow-lastHint>TimeSpan.FromSeconds(45)&&
+                (chat.Message.Contains('?')||Regex.IsMatch(chat.Message,@"(?i)\b(coords?|cords?|loc|levers)\s*$"));
+            if(!arenaCommand&&(ask||openQuestion)&&server.Equals("DreamWeave",StringComparison.OrdinalIgnoreCase))
+                route=guide.Answer(chat.Channel,chat.Speaker,chat.Message,config.UtcNow,openQuestion);
+            if(openQuestion&&route!=null)
+            {
+                guildHint=(route,chat.Speaker,revision,config.UtcNow.AddSeconds(4));
+                return;
+            }
+            if(ask&&!arenaCommand&&(route??Appraiser.Ask(inventory,inventoryQuestions,chat.Channel,chat.Speaker,chat.Message,config.UtcNow)??inventoryQuestions.Inspection(inventory,chat.Channel,chat.Speaker,chat.Message,config.UtcNow)) is string inspection)
             {
                 // Native inspection bypasses the provider. Coalesce repeated public readouts here.
                 if(chat.Channel!="Tell")
@@ -496,6 +510,15 @@ namespace ACAI2.Rynth.Core.Keyfer
             if (Enabled(server, character))
             {
                 LoadState(server, character);
+                if(guildHint is {} hint&&config.UtcNow>=hint.Due)
+                {
+                    guildHint=null;
+                    if(!quiet&&!game.Active&&config.keyferPublicReplies&&config.UtcNow-hint.Due<TimeSpan.FromSeconds(5)&&floor.Current("Allegiance",hint.Revision))
+                    {
+                        lastHint=config.UtcNow;
+                        deliveries.Enqueue(new Delivery{Server=server,Character=character,Channel="Allegiance",Speaker=hint.Speaker,Text=hint.Text,Revision=hint.Revision});
+                    }
+                }
                 if(timeoutStateDirty){try{SaveState(server,character);}catch{timeoutStateDirty=false;local("[ACAI2] Timeout state could not be saved; current-session timeouts remain active.");}}
                 if(!ownLoot.Save()&&config.UtcNow-lastTreasureErrorUtc>TimeSpan.FromMinutes(1)){lastTreasureErrorUtc=config.UtcNow;local("[ACAI2] Notable-loot history could not be saved; current-session context remains available.");}
                 leaderboards.Tick(instance, server, character, send, local);
