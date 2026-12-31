@@ -18,16 +18,7 @@ internal sealed class RookDesk(string root,string ai){
     static string Who(string s)=>Has(s,"toe")?"Toe":Has(s,"samm")?"Samm":"";
     string Check(Job job,string who){
         if(!File.Exists(Path.Combine(Metas,job.Name+".af")))return "missing file";
-        if(job.Check is "NXC" or "VRS"){
-            string file=Path.Combine(ai,"pvars",who+".txt");
-            if(File.Exists(file)){
-                string? line=File.ReadLines(file).FirstOrDefault(l=>l.StartsWith(job.Check+"_ReadyAt\t",StringComparison.Ordinal));
-                if(line!=null&&long.TryParse(line.Split('\t').Last(),out long at)&&at>0&&at<253402300790)
-                    return "cached recheck "+DateTimeOffset.FromUnixTimeSeconds(at+5).ToLocalTime().ToString("g")+" | verify live";
-            }
-            return "timer unknown";
-        }
-        return "unverified | "+job.Check;
+        return QuestClock.Read(ai,who,job.Name);
     }
     string Show(Plan p){
         var lines=new List<string>{"PREVIEW ONLY / "+p.Who+" / no game actions",
@@ -42,7 +33,7 @@ internal sealed class RookDesk(string root,string ai){
     const string Help="""
     Try: Toe, run all dailies, attend every event and hunt Drift Marae Lassel for maps and loot
     Then: skip Nexus | include Nexus | events off | events on | plan | save | load Toe
-    Ask: list metas | status | report | report Toe 6 hours | help | exit
+    Ask: timers Toe | timers Samm | list metas | status | report | report Toe 6 hours | help | exit
     New requests name one character and replace the working preview. Save stores one draft per character.
     """;
     string Reply(string s){
@@ -54,6 +45,7 @@ internal sealed class RookDesk(string root,string ai){
         }
         if(Has(s,"samm")&&Has(s,"toe"))return "Choose Samm or Toe separately.";
         string who=Who(s);
+        if(Has(s,"timers|cooldowns"))return who==""?"Use timers Toe or timers Samm":QuestClock.Read(ai,who);
         if(s=="save"){
             if(draft==null)return "Create a preview first.";
             Directory.CreateDirectory(root);
@@ -113,6 +105,7 @@ internal sealed class RookDesk(string root,string ai){
         }
     }
     internal static void Test(){
+        QuestClock.Test();
         var dir=Directory.CreateTempSubdirectory("rook-desk-");
         try{
             var r=new RookDesk(dir.FullName,dir.FullName);
