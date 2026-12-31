@@ -5,7 +5,7 @@ using ImGuiNET;
 namespace RynthIntelligence;
 
 public sealed partial class RisPlugin:RynthPluginBase {
-    public const string Version="0.12.0";
+    public const string Version="0.13.0";
     sealed record Session(uint Id,string Name);
     sealed record Line(Session Owner,string Text,int Type,DateTime At);
     sealed record Snapshot(Session Owner,Notice[] Events,int Duplicates,int Drops,bool Dead,int Deaths,string Opening,string Leg);
@@ -18,12 +18,28 @@ public sealed partial class RisPlugin:RynthPluginBase {
     bool dead;
     long next,nextPosition; string leg="";
     Notice? mapped; Route? hint; volatile bool show=true;
-    public override int Initialize(){Host.Log("[RIS] Event Director 0.12.0 | /ris arm | /ris cancel");return 0;}
+    bool incomingEnabled;
+    volatile IncomingFire incoming=new();
+    volatile int fire;
+    internal void Incoming(ReadOnlySpan<byte> body){
+        if(incomingEnabled&&owner?.Id==Frame.Toe)incoming.Record(body,Environment.TickCount64);
+    }
+    Spot LocateAttacker(uint id,string name){
+        if(!Host.TryGetObjectPosition(id,out var cell,out var x,out var y,out var z)||
+           !Host.TryGetObjectName(id,out var current)||!name.Equals(current,StringComparison.OrdinalIgnoreCase)||
+           !Host.TryGetObjectBitfield(id,out var flags)||(flags&(8|16|0x2000))!=16||
+           !Host.ObjectIsAttackable(id)||(Host.TryGetObjectInstanceIdProperty(id,44,out var pet)&&pet!=0))return default;
+        return new(cell,x,y,z);
+    }
+    public override int Initialize(){
+        try{incomingEnabled=Host.HasServerMessages&&Host.SetServerMessageInterest(ReadOnlySpan<uint>.Empty,new uint[]{0x01B2})==1;}catch{incomingEnabled=false;}
+        Host.Log("[RIS] Physical hit stream | "+(incomingEnabled?"on":"unavailable"));
+        Host.Log("[RIS] Event Director 0.13.0 | /ris arm | /ris cancel");return 0;}
     WorldScan scanner=new();
     volatile Telemetry? telemetry;
     bool bridgeUnavailable;
     void Clear(){
-        telemetry?.Dispose();telemetry=null;scanner=new();bridgeUnavailable=false;
+        incoming=new();fire=0;telemetry?.Dispose();telemetry=null;scanner=new();bridgeUnavailable=false;
         watch=null;avatarHud="";muted=false;avatarQueue.Clear();
         trial=null;trialHud="";defend=false;owner=null;view=null;travel=new();pending=null;engaged=false;message="";inbox.Clear();director=new();guide=new();openings=new();opening="";leg="";nextPosition=0;dead=false;deaths=0;dropped=0;next=0;
     }
@@ -122,10 +138,15 @@ public sealed partial class RisPlugin:RynthPluginBase {
                 telemetry??=new Telemetry(who.Id);
                 telemetry.Sync.Expire(now);
                 var worldSample=scanner.Step(Host,who.Id,position&&!transit?new Spot(loc,px,py,pz):default,now,telemetry.Connected);
+                if(who.Id==Frame.Toe&&incomingEnabled){
+                    try{
+                        fire=incoming.Step(new(position&&!transit&&!dead?new Spot(loc,px,py,pz):default,qw,qz,now),worldSample,LocateAttacker);
+                    }catch{fire=0;incomingEnabled=false;Host.Log("[RIS] Incoming monitor unavailable");}
+                }
                 telemetry.Publish(new Frame{
                     Player=who.Id,Hp=(int)hp,MaxHp=(int)max,Stamina=(int)st,MaxStamina=(int)sm,Mana=(int)mp,MaxMana=(int)mm,
                     Cell=position&&!transit?loc:0,X=position&&!transit?px:0,Y=position&&!transit?py:0,Z=position&&!transit?pz:0,
-                    Flags=(who.Id==Frame.Toe?telemetry.Bow.Flags(position&&!transit&&!dead&&Host.HasGetCurrentCombatMode&&Host.GetCurrentCombatMode()==4,qw,qz,now):0)|(dead?1:0)|(transit?2:0)|(travel.Armed?4:0)|(travel.Live?8:0)|(trial!=null?16:0)|(watch!=null?32:0)
+                    Flags=fire|(who.Id==Frame.Toe?telemetry.Bow.Flags(position&&!transit&&!dead&&Host.HasGetCurrentCombatMode&&Host.GetCurrentCombatMode()==4,qw,qz,now):0)|(dead?1:0)|(transit?2:0)|(travel.Armed?4:0)|(travel.Live?8:0)|(trial!=null?16:0)|(watch!=null?32:0)
                 },worldSample);
             }catch(Exception ex){
                 bridgeUnavailable=true;
@@ -154,6 +175,7 @@ public sealed partial class RisPlugin:RynthPluginBase {
             DateTime now=DateTime.UtcNow;
             var n=snap.Events.FirstOrDefault(x=>x.Phase!=Phase.Review&&now>=x.At&&now-x.At<TimeSpan.FromMinutes(30));
             RookMark.Header(w,watch!=null?"Avatar":trial is {} currentTrial?(currentTrial.Rewards.Ended?"Rewards":"Defense"):engaged?(defend?"Armed":"Travel"):n==null?"Listening":n.Phase.ToString(),engaged||n!=null?Gold:Soft,Mint,()=>details=!details,()=>show=false,details);
+            if((fire&IncomingFire.Rear)!=0)ImGui.TextColored(Gold,"Hit | likely rear fire");
             if(details&&telemetry?.Sync.Status is {Length:>0} sync)ImGui.TextWrapped(sync);
             if(details)ImGui.TextColored(Soft,telemetry?.Connected==true?"Director | connected":"Director | offline");
             if(watch!=null){

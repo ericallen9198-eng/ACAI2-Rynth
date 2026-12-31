@@ -89,6 +89,30 @@ static class Checks {
         World behind=new(){Total=2,Inspected=2};
         behind.Add(mob with{Id=1,Range=14,Point=new(archerFrame.Cell,90,76,80)});
         behind.Add(mob with{Id=2,Range=4,Point=new(archerFrame.Cell,90,94,80)});
+        var hitPacket=new byte[40];hitPacket[0]=6;"Hurler"u8.CopyTo(hitPacket.AsSpan(2));
+        Verify(IncomingFire.Attacker(hitPacket)==null,"zero damage ignored");
+        hitPacket[20]=45;
+        Verify(IncomingFire.Attacker(hitPacket)=="Hurler"&&IncomingFire.Attacker(hitPacket.AsSpan(0,28))==null,"defender notification and truncation");
+        var pos=new Spot(archerFrame.Cell,90,90,80);
+        var shooter=new Spot(archerFrame.Cell,90,74,80);
+        int ObserveFire(Spot where,bool duplicate=false,bool turn=false,bool incomplete=false,bool late=false,bool wait=false){
+            var radar=new World{Total=3,Inspected=incomplete?2:3};
+            radar.Add(mob with{Id=1,Label="Hurler",Point=where,Range=16});
+            if(duplicate)radar.Add(mob with{Id=2,Label="Hurler",Point=where,Range=16});
+            var detector=new IncomingFire();
+            Spot Locate(uint id,string name)=>where;
+            Verify(detector.Step(new(pos,1,0,1000),radar,Locate)==IncomingFire.Enabled,"presence alone is not fire");
+            detector.Record(hitPacket,1100);
+            int state=detector.Step(new(pos,1,0,late?1700:1250),null,Locate);
+            if(turn)return detector.Step(new(pos,0,1,1500),null,Locate);
+            if(wait)for(int tick=1500;tick<=5500;tick+=250)state=detector.Step(new(pos,1,0,tick),null,Locate);
+            return state;
+        }
+        int fired=ObserveFire(shooter);
+        Verify(Tactics.From(archerFrame with{Flags=fired},behind,100,0,12) is {LikelyRearFire:true,RecentPhysicalHit:true,BowPlan:"guard"}&&
+            !Tactics.From(archerFrame with{Player=Frame.Samm,Flags=fired},behind,100,0,12).LikelyRearFire,"Toe only, hit and rear shooter");
+        foreach(int state in new[]{ObserveFire(shooter,true),ObserveFire(shooter,turn:true),ObserveFire(shooter,incomplete:true),ObserveFire(shooter,late:true),ObserveFire(shooter,wait:true),ObserveFire(shooter with{Y=87}),ObserveFire(shooter with{Y=105}),ObserveFire(default)})
+            Verify((state&IncomingFire.Rear)==0,"reject ambiguous, nearby, front, stale or missing attacker");
         var guard=Tactics.From(archerFrame,behind,100,0,12);
         var adjust=guard with{RearDistant=0};
         Verify(guard.RearDistant==1&&guard.RearClose==0&&guard.BowPlan=="guard"&&guard.Evades==3&&guard.Outcomes==8,"rear arc and bow evidence");

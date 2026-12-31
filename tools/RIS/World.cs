@@ -58,10 +58,12 @@ internal sealed class World {
         return null;
     }
     readonly int[] counts=new int[Caps.Length];
+    public bool MobOverflow;
     public void Add(Nearby obj){
         int k=(int)obj.Type;
         Matches++;
         if(counts[k]<Caps[k]){Items.Add(obj);counts[k]++;return;}
+        if(obj.Type==Kind.Mob)MobOverflow=true;
         int replace=-1;float far=obj.Range;
         for(int i=0;i<Items.Count;i++)if(Items[i].Type==obj.Type&&Items[i].Range>far){far=Items[i].Range;replace=i;}
         if(replace>=0)Items[replace]=obj;

@@ -1,4 +1,4 @@
-# RIS 0.12.0 | Supervised defense and reward discovery
+# RIS 0.13.0 | Supervised defense and reward discovery
 
 Installed for Samm and Toe on DreamWeave. A reload or logout clears the travel request. The plugin starts as an observer.
 
@@ -62,3 +62,6 @@ On a verified DreamWeave login, enter /facet and /abilities within two minutes, 
 ## Situational advice
 Read only. With Toe in missile stance the existing frame carries quantized facing plus counts for up to 12 recognized attack results within 30 seconds. A different target name or leaving missile mode resets the sample. These are chat observations, not guaranteed individual arrow counts. No combat text or target name is sent by this feature. Rear candidates use a 120-degree rear sector to 40 yards. They do not identify confirmed shooters. Protect the rear before tuning speed. Start around 50% and consider one 5 percentage point increase after at least 3 evades among 8–12 outcomes. Wait for a fresh sample before repeating. Lower only on known low missile defense. Quiver owns fletching. No slider writes or combat control.
 Use --advice for live bow hints and --codex preview Toe or --codex preview Samm for illustrative situations. Samm's selected facts depend on recovery, allies, pets, ring and ranged conditions. No changes to request limits.
+
+## Incoming physical hits
+Toe only. RIS subscribes to defender notification 0x01B2. Positive damage is required. Names remain local. A complete recent scan without mob overflow must show a unique matching hostile. RIS checks the current position against the poses bracketing the hit, within the 120 degree rear sector and at least 10 horizontal yards away, within 40 yards overall. The HUD and --advice show likely rear fire for up to four seconds, clearing earlier after turning or losing the source. Direction and missile use are estimates. The protocol supplies neither projectile identity nor source bearing. Evades, spell hits and unknown attackers do not cause alerts. Existing arrow accuracy logic stays independent. No new API call path or movement controls.

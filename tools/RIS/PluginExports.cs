@@ -29,6 +29,13 @@ public static unsafe class PluginExports
     public static void Render() { try { Runtime.OnRender(); } catch { } }
     [UnmanagedCallersOnly(EntryPoint="RynthPluginRenderOverlay",CallConvs=[typeof(CallConvCdecl)])]
     public static void Overlay() { try { Runtime.OnRender(); } catch { } }
+    [UnmanagedCallersOnly(EntryPoint="RynthPluginOnServerMessage",CallConvs=[typeof(CallConvCdecl)])]
+    public static void Message(uint opcode,byte* data,int length){
+        try{
+            var msg=RynthCore.PluginSdk.Net.ServerMessage.FromCallback(opcode,data,length);
+            if(msg.IsGameEvent&&msg.EventType==0x01B2)Runtime.Plugin?.Incoming(msg.EventBody);
+        }catch{}
+    }
     [UnmanagedCallersOnly(EntryPoint="RynthPluginOnChatWindowText",CallConvs=[typeof(CallConvCdecl)])]
     public static void Chat(IntPtr text,int type,IntPtr eat) { try { Runtime.OnChatWindowText(text,type,eat); } catch { } }
     [UnmanagedCallersOnly(EntryPoint="RynthPluginOnChatBarEnter",CallConvs=[typeof(CallConvCdecl)])]
