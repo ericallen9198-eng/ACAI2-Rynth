@@ -1,4 +1,4 @@
-# RIS Director 1.10 and RIS 0.15.0
+# RIS Director 1.11 and RIS 0.15.0
 
 This companion takes read-only DreamWeave telemetry from the existing RIS plugin. Reload the plugin and expand /ris to see the pipe connection. Existing RIS event features remain separate. The bridge never sends commands to the game. The Director makes external requests only when launched with --advisor. See [overnight review and roadmap](ROADMAP.md) for local summaries and review criteria.
 
@@ -121,3 +121,9 @@ Every DreamWeave character. RIS uses 0x01B2 for physical hits with positive dama
 ## Threat HUD
 Yellow indicates a rear candidate named Hurler, Archer or Thrower by suffix. Orange indicates an evaded rear physical attack. Red indicates a damaging rear physical hit and takes priority. Hit and evade attribution requires a unique name match, so multiple identical mobs can leave direction unknown. Spell damage, drains and resists use separate four-second indicators based on incoming combat text regardless of orientation. Beneficial casts and general enchantment messages are excluded.
 Samm and Toe retain their regular profiles. Other DreamWeave characters have a local threat HUD and an alert-only pipe (up to eight simultaneous extra sessions, identified by PID). They send no world list, vitals, character names or chat and do not enter the API advisor or event controller. Use /ris show or /ris hide.
+
+## Rook console
+
+Launch Rook.cmd from the Director folder. Copy the published x64 exe, dll, deps.json and runtimeconfig.json to the Console subfolder. The console runs --rook separately so an active collector can keep recording. It queries the existing local status pipe, local briefings and the installed RynthAi MetaFiles folder. No API requests or game input. Type help for examples.
+
+The parser supports a limited English vocabulary. Review every preview for omitted qualifiers. A new objective replaces the current preview. Save explicitly overwrites one local draft per character under %LOCALAPPDATA%\RISDirector. Loading a draft never schedules it. Five candidate daily entries include the RB batch. Other files remain visible through list metas. Cached ReadyAt values are hints, never live eligibility. Next steps are verifying per-character quest flags, identifying the Drift hunting route and loot profile, and testing recovery and resume before enabling execution.

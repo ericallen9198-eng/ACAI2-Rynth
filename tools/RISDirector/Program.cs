@@ -9,16 +9,7 @@ if(args.Length>0&&args[0] is "--codex" or "--import-facet"){Codex.Command(args);
 var book=new Briefing(Path.Combine(Advisor.Folder,"briefings"));
 if(args.Length>0&&args[0]=="--brief"){book.Show(args);return;}
 var status="Rynth.RIS.1."+Frame.Session+".status";
-if(args is ["--knowledge"]){Console.WriteLine(Knowledge.Local());return;}
-if(args is ["--test"]){await Checks.Run();return;}
-if(args is ["--pause-ai"] or ["--resume-ai"]){
-    Advisor.Pause(args[0]=="--pause-ai");Console.WriteLine(args[0]=="--pause-ai"?"AI paused":"Pause cleared");return;
-}
-if(args is ["--status"] or ["--world"] or ["--advice"] or ["--watch-advice"]){
-    bool watch=args[0]=="--watch-advice"&&!Console.IsOutputRedirected;
-    if(args[0] is "--advice" or "--watch-advice")status+=".advice";
-    if(args[0]=="--world")status+=".world";
-    async Task<string> Query(){
+    async Task<string> Query(string status){
     using var c=new NamedPipeClientStream(".",status,PipeDirection.In,PipeOptions.Asynchronous|PipeOptions.CurrentUserOnly,System.Security.Principal.TokenImpersonationLevel.Identification);
     using var limit=new CancellationTokenSource(2000);
     try{
@@ -29,11 +20,22 @@ if(args is ["--status"] or ["--world"] or ["--advice"] or ["--watch-advice"]){
         return Encoding.UTF8.GetString(data,0,len);
     }catch(Exception){return "Director unavailable";}
     }
+if(args is ["--rook"]){await new RookDesk(Advisor.Folder,@"C:\Games\RynthSuite\RynthAi").Open(book,()=>Query(status));return;}
+if(args is ["--test"])RookDesk.Test();
+if(args is ["--knowledge"]){Console.WriteLine(Knowledge.Local());return;}
+if(args is ["--test"]){await Checks.Run();return;}
+if(args is ["--pause-ai"] or ["--resume-ai"]){
+    Advisor.Pause(args[0]=="--pause-ai");Console.WriteLine(args[0]=="--pause-ai"?"AI paused":"Pause cleared");return;
+}
+if(args is ["--status"] or ["--world"] or ["--advice"] or ["--watch-advice"]){
+    bool watch=args[0]=="--watch-advice"&&!Console.IsOutputRedirected;
+    if(args[0] is "--advice" or "--watch-advice")status+=".advice";
+    if(args[0]=="--world")status+=".world";
     if(watch){
         Console.Title="ROOK | Tactical advisor";
         string previous="";
         while(true){
-            var line=await Query();
+            var line=await Query(status);
             if(line!=previous){
                 Console.Clear();
                 Console.ForegroundColor=ConsoleColor.Cyan;
@@ -48,7 +50,7 @@ if(args is ["--status"] or ["--world"] or ["--advice"] or ["--watch-advice"]){
             await Task.Delay(3000);
         }
     }
-    var reply=await Query();
+    var reply=await Query(status);
     if(reply=="Director unavailable")Environment.ExitCode=1;
     Console.WriteLine(reply.TrimEnd());
     return;
