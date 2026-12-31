@@ -1,0 +1,69 @@
+using System.Diagnostics;
+using System.IO.Pipes;
+using System.Runtime.InteropServices;
+using System.Threading.Channels;
+
+namespace RynthIntelligence;
+
+// Same little-endian packed layout on Windows x86 and x64. No strings or references.
+[StructLayout(LayoutKind.Sequential, Pack=1)]
+internal struct Frame {
+    public const uint Magic=0x31534952, Samm=1342177480, Toe=1342178333;
+    public uint Tag,Player,Cell;
+    public int Pid,Sequence,Hp,MaxHp,Stamina,MaxStamina,Mana,MaxMana,Flags;
+    public float X,Y,Z;
+    public long At;
+    public Guid Login;
+    public static readonly int Session=SessionNumber();
+    static int SessionNumber(){using var p=Process.GetCurrentProcess();return p.SessionId;}
+    public static string Pipe(uint id)=>"Rynth.RIS.1."+Session+"."+Name(id);
+    public static string Name(uint id)=>id switch{Samm=>"Samm",Toe=>"Toe",_=>"unknown"};
+    public readonly bool Valid(uint expected,double age)=>Tag==Magic&&Player==expected&&
+        Player is Samm or Toe&&Pid>0&&Login!=Guid.Empty&&Sequence>0&&age is >=0 and <2000&&
+        MaxHp>0&&MaxMana>=0&&MaxStamina>=0&&float.IsFinite(X)&&float.IsFinite(Y)&&float.IsFinite(Z);
+}
+
+internal sealed class Telemetry:IDisposable {
+    readonly Channel<Frame> queue=Channel.CreateBounded<Frame>(new BoundedChannelOptions(1){
+        SingleReader=true,SingleWriter=true,FullMode=BoundedChannelFullMode.DropOldest,
+        AllowSynchronousContinuations=false});
+    readonly CancellationTokenSource stop=new();
+    readonly Guid login=Guid.NewGuid();
+    readonly string pipe;
+    int sequence;
+    public volatile bool Connected;
+    public Task Completion {get;}
+    public Telemetry(uint id,string? testPipe=null){
+        pipe=testPipe??Frame.Pipe(id);
+        Completion=Task.Run(Send);
+    }
+    public void Publish(Frame value){
+        value.Tag=Frame.Magic;value.Pid=Environment.ProcessId;value.Login=login;
+        value.Sequence=++sequence;value.At=Stopwatch.GetTimestamp();
+        queue.Writer.TryWrite(value);
+    }
+    async Task Send(){
+        var ct=stop.Token;
+        byte[] bytes=new byte[Marshal.SizeOf<Frame>()];
+        try{
+            while(!ct.IsCancellationRequested){
+                try{
+                    using var client=new NamedPipeClientStream(".",pipe,PipeDirection.Out,
+                        PipeOptions.Asynchronous|PipeOptions.CurrentUserOnly,System.Security.Principal.TokenImpersonationLevel.Identification);
+                    await client.ConnectAsync(150,ct).ConfigureAwait(false);
+                    Connected=true;
+                    while(await queue.Reader.WaitToReadAsync(ct).ConfigureAwait(false)){
+                        if(!queue.Reader.TryRead(out var row)||Stopwatch.GetElapsedTime(row.At).TotalMilliseconds>1000)continue;
+                        MemoryMarshal.Write(bytes,in row);
+                        await client.WriteAsync(bytes,ct).ConfigureAwait(false);
+                    }
+                    break;
+                }catch(Exception e) when(e is IOException or TimeoutException or UnauthorizedAccessException){}
+                finally{Connected=false;}
+                await Task.Delay(3000,ct).ConfigureAwait(false);
+            }
+        }catch(OperationCanceledException){}
+        catch(Exception){Connected=false;} // Transport failure must never interrupt the game.
+    }
+    public void Dispose(){stop.Cancel();queue.Writer.TryComplete();}
+}
