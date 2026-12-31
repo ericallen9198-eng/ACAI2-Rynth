@@ -31,6 +31,11 @@ internal sealed class Telemetry:IDisposable {
     readonly Guid login=Guid.NewGuid();
     readonly string pipe;
     int sequence;
+    public readonly FacetSync Sync=new();
+    string? pendingReport;
+    public void Listen(string text,long now){
+        if(Sync.Feed(text,now) is string report)Interlocked.Exchange(ref pendingReport,report);
+    }
     public volatile bool Connected;
     public Task Completion {get;}
     public Telemetry(uint id,string? testPipe=null){
@@ -55,10 +60,22 @@ internal sealed class Telemetry:IDisposable {
                     Connected=true;
                     while(await queue.Reader.WaitToReadAsync(ct).ConfigureAwait(false)){
                         if(!queue.Reader.TryRead(out var row)||Stopwatch.GetElapsedTime(row.Data.At).TotalMilliseconds>1000)continue;
-                        MemoryMarshal.Write(bytes,in row.Data);
+                        var report=Interlocked.Exchange(ref pendingReport,null);
+                        var data=row.Data;
+                        if(report!=null)data.Flags|=FacetSync.Flag;
+                        MemoryMarshal.Write(bytes,in data);
                         int length=Marshal.SizeOf<Frame>();
                         if(row.Map!=null)length+=row.Map.Encode(bytes.AsSpan(length));
-                        await client.WriteAsync(bytes.AsMemory(0,length),ct).ConfigureAwait(false);
+                        if(report==null)await client.WriteAsync(bytes.AsMemory(0,length),ct).ConfigureAwait(false);
+                        else{
+                            int count=System.Text.Encoding.UTF8.GetByteCount(report);
+                            var packet=new byte[length+4+count];
+                            bytes.AsSpan(0,length).CopyTo(packet);
+                            BitConverter.TryWriteBytes(packet.AsSpan(length),count);
+                            System.Text.Encoding.UTF8.GetBytes(report,packet.AsSpan(length+4));
+                            try{await client.WriteAsync(packet,ct).ConfigureAwait(false);}
+                            catch(IOException){Interlocked.CompareExchange(ref pendingReport,report,null);throw;}
+                        }
                     }
                     break;
                 }catch(Exception e) when(e is IOException or TimeoutException or UnauthorizedAccessException){}

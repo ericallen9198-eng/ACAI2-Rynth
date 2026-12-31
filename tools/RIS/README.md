@@ -1,4 +1,4 @@
-# RIS 0.10.1 | Supervised defense and reward discovery
+# RIS 0.11.0 | Supervised defense and reward discovery
 
 Installed for Samm and Toe on DreamWeave. A reload or logout clears the travel request. The plugin starts as an observer.
 
@@ -55,3 +55,6 @@ The supplied sample yielded 12 warnings, 14 starts, two rallies and 13 completio
 ## Official mark
 
 Brand/Rook.png is the original transparent Rook logo. Rook24.rgba is its 24 x 24 straight-alpha HUD rendition, embedded in the DLL. The teal shades and chess battlements identify Rook across the suite.
+
+## Automatic facet sync
+On a verified DreamWeave login, enter /facet and /abilities within two minutes, in either order. Wait for each reply. Repeat after changing builds. RIS reads matching reports for up to 15 seconds after each typed command. It never sends commands or switches facets. A numbered active slot is required. Facet reports update the skill list and can reuse the previous slot snapshot. A complete ability report with its Points footer replaces ranks after catalog validation. The PK slot is excluded. The expanded HUD shows queue status. RISDirector.exe --status shows the last import result for this connection. Use --codex Samm or --codex Toe to inspect saved data. Queued data is transient and delivery is best effort, so repeat both commands after a disconnected import. Deploy Director first. No report-specific API calls.

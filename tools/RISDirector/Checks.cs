@@ -113,16 +113,35 @@ static class Checks {
             await read.WaitAsync(ct);
             Verify(server.Count==1&&server.Describe(true).Contains("received 1/1 "),"fragmented delivery and duplicate rejection");
         }
+        const string facet="Facets:\nFacet 1 - War Magic\nFacet 4 (active) - Life Magic, Summoning\nPK facet - always player killer";
+        const string ability="Your class abilities:  [skill/affinity/gear]\nExsanguinate 1/3  155.2% burst dmg  [155.2/0/0]  2 charges kept  [2/0/0]\nlimits: blood charges 0/5\nPoints: 0 available, 43 lifetime earned.";
+        var collector=new FacetSync();
+        Verify(collector.Feed(facet,100)==null,"no unsolicited sync");
+        collector.Command("/abilities",100);
+        Verify(collector.Feed(ability,101)==null,"no unpaired ranks");
+        collector.Command("/facet",102);
+        Verify(collector.Feed(facet,103)?.Contains("155.2%")==true,"reverse pairing");
+        collector.Command("/facet 1",104);
+        collector.Command("/abilities",105);
+        Verify(collector.Feed(ability,106)==null,"switch invalidates pairing");
+        collector.Command("/facet",140000);
+        Verify(collector.Feed(facet,140001)?.Contains("155.2%")==false,"expired report");
         using var tx=new Telemetry(Frame.Samm,name);
         for(int i=0;i<10000;i++)tx.Publish(frame);
         for(int round=0;round<2;round++){
             using var session=CancellationTokenSource.CreateLinkedTokenSource(ct);
-            var stream=new StreamState(Frame.Samm);
+            string captured="";
+            var stream=new StreamState(Frame.Samm){Import=(player,text)=>{captured=player==Frame.Samm?text:"";return "test";}};
             read=stream.Receive(name,session.Token);
             while(!tx.Connected)await Task.Delay(20,ct);
             frame.Hp=410+round;
+            tx.Sync.Command("/facet",200);
+            foreach(var line in facet.Split('\n'))tx.Listen(line,201);
+            tx.Sync.Command("/abilities",202);
+            tx.Listen(ability.Replace("limits:", "[General] PRIVATE\nYou hit an enemy!\nlimits:"),203);
             frame.Cell=point.Cell;tx.Publish(frame,full);
             while(!stream.Describe(false).Contains("HP "+frame.Hp+"/500"))await Task.Delay(20,ct);
+            Verify(captured.Contains("155.2%")&&!captured.Contains("PRIVATE")&&!captured.Contains("limits:")&&!captured.Contains("enemy"),"paired extension with world and no chat");
             Verify(stream.Describe(false).Contains("shown 72/83"),"world extension received");
             Verify(stream.Count<=2,round==0?"bounded backlog while offline":"reconnect after server loss");
             tx.Publish(frame,full);

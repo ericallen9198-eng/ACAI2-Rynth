@@ -5,7 +5,7 @@ using ImGuiNET;
 namespace RynthIntelligence;
 
 public sealed partial class RisPlugin:RynthPluginBase {
-    public const string Version="0.10.1";
+    public const string Version="0.11.0";
     sealed record Session(uint Id,string Name);
     sealed record Line(Session Owner,string Text,int Type,DateTime At);
     sealed record Snapshot(Session Owner,Notice[] Events,int Duplicates,int Drops,bool Dead,int Deaths,string Opening,string Leg);
@@ -18,7 +18,7 @@ public sealed partial class RisPlugin:RynthPluginBase {
     bool dead;
     long next,nextPosition; string leg="";
     Notice? mapped; Route? hint; volatile bool show=true;
-    public override int Initialize(){Host.Log("[RIS] Event Director 0.10.1 | /ris arm | /ris cancel");return 0;}
+    public override int Initialize(){Host.Log("[RIS] Event Director 0.11.0 | /ris arm | /ris cancel");return 0;}
     WorldScan scanner=new();
     volatile Telemetry? telemetry;
     bool bridgeUnavailable;
@@ -36,6 +36,7 @@ public sealed partial class RisPlugin:RynthPluginBase {
     public override void OnChatBarEnter(string? text,ref int eat){
         if(owner is not Session who||text==null||eat!=0||dispatching)return;
         var cmd=text.Trim().ToLowerInvariant();
+        if(cmd.StartsWith("/facet")||cmd.StartsWith("/abilities"))telemetry?.Sync.Command(cmd,Environment.TickCount64);
         if(engaged&&(cmd=="/rnav stop"||cmd.StartsWith("/rnav go ")||cmd.StartsWith("/rnav goto ")))Request(who,"override");
         if(engaged&&cmd=="/ra stop")Request(who,"cancel");
         switch(text.Trim().ToLowerInvariant()){
@@ -49,6 +50,7 @@ public sealed partial class RisPlugin:RynthPluginBase {
     public override void OnChatWindowText(string? text,int type,ref int eat){
         var who=owner;
         if(who==null||string.IsNullOrEmpty(text)||text.Length>12000)return;
+        telemetry?.Listen(text,Environment.TickCount64);
         if(text.Length<=512&&avatarQueue.Count<32&&
            (text.TrimStart().StartsWith("[Allegiance",StringComparison.OrdinalIgnoreCase)||
             (watch!=null&&(text.StartsWith("[Fellowship]")||text.StartsWith("You cast ")||text.StartsWith("You receive ")||text.StartsWith("You acquire ")||text.StartsWith("You obtain "))))){
@@ -117,6 +119,7 @@ public sealed partial class RisPlugin:RynthPluginBase {
                 bool transit=Host.HasIsPortaling&&Host.IsPortaling();
                 bool position=Host.TryGetPlayerPose(out uint loc,out float px,out float py,out float pz,out _,out _,out _,out _);
                 telemetry??=new Telemetry(who.Id);
+                telemetry.Sync.Expire(now);
                 var worldSample=scanner.Step(Host,who.Id,position&&!transit?new Spot(loc,px,py,pz):default,now,telemetry.Connected);
                 telemetry.Publish(new Frame{
                     Player=who.Id,Hp=(int)hp,MaxHp=(int)max,Stamina=(int)st,MaxStamina=(int)sm,Mana=(int)mp,MaxMana=(int)mm,
@@ -150,6 +153,7 @@ public sealed partial class RisPlugin:RynthPluginBase {
             DateTime now=DateTime.UtcNow;
             var n=snap.Events.FirstOrDefault(x=>x.Phase!=Phase.Review&&now>=x.At&&now-x.At<TimeSpan.FromMinutes(30));
             RookMark.Header(w,watch!=null?"Avatar":trial is {} currentTrial?(currentTrial.Rewards.Ended?"Rewards":"Defense"):engaged?(defend?"Armed":"Travel"):n==null?"Listening":n.Phase.ToString(),engaged||n!=null?Gold:Soft,Mint,()=>details=!details,()=>show=false,details);
+            if(details&&telemetry?.Sync.Status is {Length:>0} sync)ImGui.TextWrapped(sync);
             if(details)ImGui.TextColored(Soft,telemetry?.Connected==true?"Director | connected":"Director | offline");
             if(watch!=null){
                 if(details){

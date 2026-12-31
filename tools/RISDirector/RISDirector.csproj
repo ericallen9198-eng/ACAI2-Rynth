@@ -2,9 +2,9 @@
 <PropertyGroup>
   <OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework>
   <PlatformTarget>x64</PlatformTarget><RuntimeIdentifier>win-x64</RuntimeIdentifier>
-  <Version>1.5.0</Version><SelfContained>false</SelfContained>
+  <Version>1.6.0</Version><SelfContained>false</SelfContained>
   <Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
 </PropertyGroup>
-<ItemGroup><Compile Include="../RIS/Telemetry.cs;../RIS/World.cs"/><Compile Remove="Probe/**/*.cs"/></ItemGroup>
+<ItemGroup><Compile Include="../RIS/FacetSync.cs;../RIS/Telemetry.cs;../RIS/World.cs"/><Compile Remove="Probe/**/*.cs"/></ItemGroup>
 <ItemGroup><None Update="DreamWeave.sqlite" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/></ItemGroup>
 </Project>

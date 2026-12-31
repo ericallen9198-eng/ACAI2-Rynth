@@ -1,4 +1,4 @@
-# RIS Director 1.5 and RIS 0.10.1
+# RIS Director 1.6 and RIS 0.11.0
 
 This companion takes read-only DreamWeave telemetry from the existing RIS plugin. Reload the plugin and expand /ris to see the pipe connection. Existing RIS event features remain separate. The bridge never sends commands to the game. The Director makes external requests only when launched with --advisor. It does not log telemetry.
 
@@ -107,3 +107,6 @@ From C:\Games\RISDirector run these PowerShell commands.
     .\RISDirector.exe --import-facet Toe C:\path\paired.txt
 
 Supply a clean /facet report and the /abilities report for its active slot through the Points line in one UTF-8 file. One character per file. Reports do not switch builds or read chat. Each import updates that slot plus the last reported slot. Import again when switching back. Slot-specific stats are observations that can change with gear or buffs. Limits lines are transient. Advisor prompts contain selected rank and numeric facts only. No live facet or ownership inference. Missing catalog or report falls back to conditional advice. A reported cap takes precedence over a generic planner example. No API request is made by the CLI lookups.
+
+## Automatic facet sync
+On a verified DreamWeave login, enter /facet and /abilities within two minutes, in either order. Wait for each reply. Repeat after changing builds. RIS reads matching reports for up to 15 seconds after each typed command. It never sends commands or switches facets. A numbered active slot is required. Facet reports update the skill list and can reuse the previous slot snapshot. A complete ability report with its Points footer replaces ranks after catalog validation. The PK slot is excluded. The expanded HUD shows queue status. RISDirector.exe --status shows the last import result for this connection. Use --codex Samm or --codex Toe to inspect saved data. Queued data is transient and delivery is best effort, so repeat both commands after a disconnected import. Deploy Director first. No report-specific API calls.

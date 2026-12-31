@@ -91,6 +91,8 @@ async Task Loop(StreamState? stream,CancellationToken ct,bool detail=false,bool 
 await Task.WhenAll(Loop(sessions[0],shutdown.Token),Loop(sessions[1],shutdown.Token),Loop(null,shutdown.Token),Loop(null,shutdown.Token,true),Loop(null,shutdown.Token,false,true),advisor?.Run(sessions,shutdown.Token)??Task.CompletedTask);
 
 sealed partial class StreamState(uint id){
+    internal Func<uint,string,string> Import=Codex.Live;
+    volatile string sync="";
     public uint Id=>id;
     public int Count;
     readonly double[] times=new double[4096];
@@ -154,11 +156,26 @@ sealed partial class StreamState(uint id){
                     incoming=World.Decode(extension.AsSpan(0,size));
                     if(incoming==null)break;
                 }
-                frame.Flags&=~World.Flag;
+                string? report=null;
+                if((frame.Flags&FacetSync.Flag)!=0){
+                    await pipe.ReadExactlyAsync(extension.AsMemory(0,4),idle.Token);
+                    int length=BitConverter.ToInt32(extension,0);
+                    if(length is <=0 or >FacetSync.Max)break;
+                    var payload=new byte[length];
+                    await pipe.ReadExactlyAsync(payload,idle.Token);
+                    report=Encoding.UTF8.GetString(payload);
+                }
+                frame.Flags&=~(World.Flag|FacetSync.Flag);
                 double age=Stopwatch.GetElapsedTime(frame.At).TotalMilliseconds;
                 if(!frame.Valid(id,age)||frame.Sequence<=last.Sequence||
                    (Count>0&&(frame.Login!=last.Login||frame.Pid!=last.Pid)))break;
+                if(Count==0)sync="";
+                if(report!=null){
+                    try{sync=Import(id,report);}
+                    catch(Exception ex){sync="Report rejected | "+ex.GetType().Name;}
+                }
                 lock(times){
+                    if(report!=null)ResetTactics();
                     if(Count==0)firstSequence=frame.Sequence;
                     if((frame.Flags&11)!=0||frame.Hp<=0)ResetTactics();
                     if(frame.Cell==0||(frame.Flags&2)!=0||new Spot(last.Cell,last.X,last.Y,last.Z).Range(new(frame.Cell,frame.X,frame.Y,frame.Z))>48){world=null;memory.Clear();ResetTactics();}
@@ -183,7 +200,7 @@ sealed partial class StreamState(uint id){
             double Q(double q)=>samples[(int)Math.Ceiling(samples.Length*q)-1];
             string stats=$"{label} | received {Count}/{last.Sequence-firstSequence+1} | sample to receive ms p50 {Q(.5):F3} p95 {Q(.95):F3} p99 {Q(.99):F3} max {samples[^1]:F3}";
             if(test)return stats+View(true,false);
-            return stats+$"\n  PID {last.Pid} age {age:F0}ms | HP {last.Hp}/{last.MaxHp} ST {last.Stamina}/{last.MaxStamina} MP {last.Mana}/{last.MaxMana} | cell {last.Cell:X8} [{last.X:F1} {last.Y:F1} {last.Z:F1}] | {(State)last.Flags}"+View(false,detail);
+            return stats+(sync.Length>0?"\n  Codex | "+sync:"")+$"\n  PID {last.Pid} age {age:F0}ms | HP {last.Hp}/{last.MaxHp} ST {last.Stamina}/{last.MaxStamina} MP {last.Mana}/{last.MaxMana} | cell {last.Cell:X8} [{last.X:F1} {last.Y:F1} {last.Z:F1}] | {(State)last.Flags}"+View(false,detail);
         }
     }
 }

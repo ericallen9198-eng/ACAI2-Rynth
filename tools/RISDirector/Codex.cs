@@ -40,7 +40,7 @@ internal static class Codex {
         if(new FileInfo(file).Length>65536)throw new InvalidDataException("Profile size");
         return JsonSerializer.Deserialize<Profile>(File.ReadAllText(file));
     }
-    static Profile Parse(string text){
+    static Profile Parse(string text,bool skillsOnly=false){
         var skills=new Dictionary<int,string[]>();
         var ranks=new List<Rank>();
         var index=Catalog().Where(r=>r[8]=="1").ToDictionary(r=>r[1],StringComparer.OrdinalIgnoreCase);
@@ -63,19 +63,35 @@ internal static class Codex {
             m=Regex.Match(line,@"^Points: (\d+) available, (\d+) lifetime earned\.$");
             if(m.Success&&available<0){available=int.Parse(m.Groups[1].Value);lifetime=int.Parse(m.Groups[2].Value);continue;}
             if(available>=0)continue;
-            m=Regex.Match(line,@"^(.+?) (\d+)/(\d+)(?:\s+(.*))?$");
+            m=Regex.Match(line,@"^(.+?) +(\d+)/(\d+)(?:\s+(.*))?$");
             if(!m.Success||!index.TryGetValue(m.Groups[1].Value,out var row)||row[4]!=m.Groups[3].Value||
                ranks.Any(x=>x.Id==row[0]))throw new InvalidDataException("Unexpected or duplicate ability. Check planner revision.");
             int rank=int.Parse(m.Groups[2].Value);
             if(rank<1||rank>int.Parse(row[4]))throw new InvalidDataException("Invalid rank");
             ranks.Add(new(row[0],rank,m.Groups[4].Value));
         }
+        if(skillsOnly&&active!=0&&headers==0)return new(active,skills,[],-1,-1,DateTime.UtcNow);
         if(active==0||headers!=1||available<0||ranks.Count==0||lifetime<available)throw new InvalidDataException("Need a single paired facet and abilities report with Points");
         return new(active,skills,ranks,available,lifetime,DateTime.UtcNow);
     }
-    static void Save(string who,Profile p){
+    internal static void CheckReport(string file){
+        var sync=new RynthIntelligence.FacetSync();
+        sync.Command("/facet",10);sync.Command("/abilities",11);
+        var report=sync.Feed(File.ReadAllText(file),12)??throw new InvalidDataException("Unpaired test report");
+        var p=Parse(report);
+        Console.WriteLine($"Validated facet {p.Active} | {p.Skills.Count} slots | {p.Ranks.Count} abilities | {p.Lifetime} lifetime CAP");
+    }
+    internal static string Live(uint id,string text){
+        string who=Who(RynthIntelligence.Frame.Name(id));
+        bool only=!text.Contains("Your class abilities:");
+        var p=Parse(text,only);
+        if(only&&Read(who,p.Active) is {} previous)p=previous with{Skills=p.Skills};
+        Save(who,p,only);
+        return $"{who} facet {p.Active} | "+(only?"skills synced":$"{p.Ranks.Count} abilities synced")+$" | {DateTime.UtcNow:HH:mm:ss} UTC";
+    }
+    static void Save(string who,Profile p,bool only=false){
         Directory.CreateDirectory(Folder(who));
-        foreach(var file in new[]{p.Active+".json","latest.json"}){
+        foreach(var file in only?new[]{"latest.json"}:new[]{p.Active+".json","latest.json"}){
             string dest=Path.Combine(Folder(who),file);
             File.WriteAllText(dest+".new",JsonSerializer.Serialize(p));File.Move(dest+".new",dest,true);
         }
@@ -92,7 +108,7 @@ internal static class Codex {
             int slot=char.IsDigit(q[^1])?q[^1]-'0':0;
             var p=Read(who,slot);
             if(p==null)return "No ability report for this selection.";
-            return $"{who} | last reported facet {p.Active} | imported {p.Imported:u} | {p.Available}/{p.Lifetime} CAP available/lifetime\n"+
+            return $"{who} | last reported facet {p.Active} | imported {p.Imported:u} | {(p.Available<0?"Abilities unknown":$"{p.Available}/{p.Lifetime} CAP available/lifetime")}\n"+
                 string.Join("\n",p.Skills.Select(pair=>$"Facet {pair.Key} | {string.Join(", ",pair.Value)}"))+"\n"+
                 string.Join("\n",p.Ranks.Select(x=>{var a=rows.Single(r=>r[0]==x.Id);return $"{a[1]} {x.Value}/{a[4]} | {a[2]} | {x.Stats}";}));
         }
@@ -109,7 +125,8 @@ internal static class Codex {
     }
     public static void Command(string[] args){
         try{
-            if(args is ["--codex","preview",var name])Console.WriteLine("Healthy |"+Preview(name,100)+"\nRecovery |"+Preview(name,70));
+            if(args is ["--codex","check-report",var reportFile])CheckReport(reportFile);
+            else if(args is ["--codex","preview",var name])Console.WriteLine("Healthy |"+Preview(name,100)+"\nRecovery |"+Preview(name,70));
             else if(args[0]=="--import-facet"){
                 if(args.Length!=3||new FileInfo(args[2]).Length>65536)throw new InvalidDataException("Expected character and report file under 64 KiB");
                 var who=Who(args[1]);var p=Parse(File.ReadAllText(args[2]));
@@ -153,6 +170,7 @@ internal static class Codex {
             var profile=Read(t.Style=="caster"?"Samm":"Toe");
             string known=profile==null?"":Summary(profile,build,t);
             if(known.Length>0)return known;
+            if(profile!=null&&build=="auto")return $" Last reported slot {profile.Active}. No verified matching ability context. Avoid build-specific recommendations.";
             var id=t.Style=="archer"?(build=="rogue"?"parry":"hunters_echo"):build=="war"?"echocast":"crimson_harvest";
             if(!Catalog().Any(r=>r[0]==id&&r[8]=="1"))return "";
             return " Catalog only, ownership unknown. "+(id switch{
