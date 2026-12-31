@@ -7,8 +7,14 @@ using RynthIntelligence;
 if(!Environment.Is64BitProcess)throw new PlatformNotSupportedException("Use x64");
 var status="Rynth.RIS.1."+Frame.Session+".status";
 if(args is ["--test"]){await Checks.Run();return;}
-if(args is ["--status"] or ["--world"]){
+if(args is ["--pause-ai"] or ["--resume-ai"]){
+    Advisor.Pause(args[0]=="--pause-ai");Console.WriteLine(args[0]=="--pause-ai"?"AI paused":"Pause cleared");return;
+}
+if(args is ["--status"] or ["--world"] or ["--advice"] or ["--watch-advice"]){
+    bool watch=args[0]=="--watch-advice"&&!Console.IsOutputRedirected;
+    if(args[0] is "--advice" or "--watch-advice")status+=".advice";
     if(args[0]=="--world")status+=".world";
+    async Task<string> Query(){
     using var c=new NamedPipeClientStream(".",status,PipeDirection.In,PipeOptions.Asynchronous|PipeOptions.CurrentUserOnly,System.Security.Principal.TokenImpersonationLevel.Identification);
     using var limit=new CancellationTokenSource(2000);
     try{
@@ -16,8 +22,31 @@ if(args is ["--status"] or ["--world"]){
         var data=new byte[32768];
         int len=0,n;
         while(len<data.Length&&(n=await c.ReadAsync(data.AsMemory(len),limit.Token))>0)len+=n;
-        Console.Write(Encoding.UTF8.GetString(data,0,len));
-    }catch(Exception){Console.WriteLine("Director unavailable");Environment.ExitCode=1;}
+        return Encoding.UTF8.GetString(data,0,len);
+    }catch(Exception){return "Director unavailable";}
+    }
+    if(watch){
+        Console.Title="ROOK | Tactical advisor";
+        string previous="";
+        while(true){
+            var line=await Query();
+            if(line!=previous){
+                Console.Clear();
+                Console.ForegroundColor=ConsoleColor.Cyan;
+                Console.WriteLine("ROOK    /    TACTICAL ADVISOR                               READ ONLY");
+                Console.ResetColor();
+                Console.WriteLine("\n"+line+"\n");
+                Console.ForegroundColor=ConsoleColor.DarkGray;
+                Console.WriteLine("Ctrl+C closes this viewer. Use --pause-ai to suspend consultations.");
+                Console.ResetColor();
+                previous=line;
+            }
+            await Task.Delay(3000);
+        }
+    }
+    var reply=await Query();
+    if(reply=="Director unavailable")Environment.ExitCode=1;
+    Console.WriteLine(reply.TrimEnd());
     return;
 }
 if(args is ["--bench",var token]&&Guid.TryParseExact(token,"N",out _)){
@@ -34,30 +63,32 @@ if(args is ["--bench",var token]&&Guid.TryParseExact(token,"N",out _)){
     }
     return;
 }
-if(args.Length!=0){Console.WriteLine("RISDirector [--status | --world]");return;}
+if(args.Length!=0&&args is not ["--advisor"]){Console.WriteLine("RISDirector [--advisor | --advice | --watch-advice | --pause-ai | --resume-ai | --status | --world]");return;}
 using var singleton=new EventWaitHandle(false,EventResetMode.ManualReset,@"Local\RISDirector.v1",out bool first);
 if(!first)return;
 using var shutdown=new CancellationTokenSource();
 Console.CancelKeyPress+=(_,e)=>{e.Cancel=true;shutdown.Cancel();};
 var sessions=new[]{new StreamState(Frame.Samm),new StreamState(Frame.Toe)};
-async Task Loop(StreamState? stream,CancellationToken ct,bool detail=false){
+Advisor? advisor=args.Length==1?new Advisor():null;
+async Task Loop(StreamState? stream,CancellationToken ct,bool detail=false,bool advice=false){
     while(!ct.IsCancellationRequested){
         try{
             if(stream!=null){await stream.Receive(Frame.Pipe(stream.Id),ct);continue;}
-            using var server=StreamState.Server(detail?status+".world":status,PipeDirection.Out);
+            using var server=StreamState.Server(advice?status+".advice":detail?status+".world":status,PipeDirection.Out);
             await server.WaitForConnectionAsync(ct);
             using var p=Process.GetCurrentProcess();
             var text=$"RIS Director x64 PID {Environment.ProcessId} | private {p.PrivateMemorySize64/1048576.0:F1} MiB\n"+
                 string.Join("\n",sessions.Select(s=>s.Describe(false,detail)))+"\n";
+            if(advice)text=(advisor?.Summary??"AI disabled | start with --advisor")+"\n"+string.Join("\n",sessions.Select(s=>s.Advice()))+"\n";
             using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);deadline.CancelAfter(1500);
             try{await server.WriteAsync(Encoding.UTF8.GetBytes(text),deadline.Token);}catch(OperationCanceledException){}
         }catch(OperationCanceledException)when(ct.IsCancellationRequested){return;}
         catch(IOException){await Task.Delay(100);}
     }
 }
-await Task.WhenAll(Loop(sessions[0],shutdown.Token),Loop(sessions[1],shutdown.Token),Loop(null,shutdown.Token),Loop(null,shutdown.Token,true));
+await Task.WhenAll(Loop(sessions[0],shutdown.Token),Loop(sessions[1],shutdown.Token),Loop(null,shutdown.Token),Loop(null,shutdown.Token,true),Loop(null,shutdown.Token,false,true),advisor?.Run(sessions,shutdown.Token)??Task.CompletedTask);
 
-sealed class StreamState(uint id){
+sealed partial class StreamState(uint id){
     public uint Id=>id;
     public int Count;
     readonly double[] times=new double[4096];
@@ -104,7 +135,7 @@ sealed class StreamState(uint id){
         var bytes=new byte[Marshal.SizeOf<Frame>()];
         var extension=new byte[World.Limit];
         using var idle=CancellationTokenSource.CreateLinkedTokenSource(ct);
-        lock(times){last=default;Count=scans=worstSlice=0;extraBytes=totalScanUs=0;world=null;memory.Clear();online=false;}
+        lock(times){last=default;Count=scans=worstSlice=0;extraBytes=totalScanUs=0;world=null;memory.Clear();ResetTactics();online=false;}
         try{
             while(true){
                 idle.CancelAfter(5000);
@@ -127,16 +158,17 @@ sealed class StreamState(uint id){
                    (Count>0&&(frame.Login!=last.Login||frame.Pid!=last.Pid)))break;
                 lock(times){
                     if(Count==0)firstSequence=frame.Sequence;
-                    if(frame.Cell==0||(frame.Flags&2)!=0||new Spot(last.Cell,last.X,last.Y,last.Z).Range(new(frame.Cell,frame.X,frame.Y,frame.Z))>48){world=null;memory.Clear();}
+                    if((frame.Flags&11)!=0||frame.Hp<=0)ResetTactics();
+                    if(frame.Cell==0||(frame.Flags&2)!=0||new Spot(last.Cell,last.X,last.Y,last.Z).Range(new(frame.Cell,frame.X,frame.Y,frame.Z))>48){world=null;memory.Clear();ResetTactics();}
                     if(incoming!=null&&frame.Cell!=0){
-                        memory.Observe(incoming,frame.At);world=incoming;observed=frame.At;scans++;totalScanUs+=incoming.ScanUs;extraBytes+=size;worstSlice=Math.Max(worstSlice,world.PeakUs);
+                        Sample(frame,incoming);memory.Observe(incoming,frame.At);world=incoming;observed=frame.At;scans++;totalScanUs+=incoming.ScanUs;extraBytes+=size;worstSlice=Math.Max(worstSlice,world.PeakUs);
                     }
                     times[Count++%times.Length]=age;last=frame;online=true;
                 }
             }
         }catch(EndOfStreamException){}
         catch(OperationCanceledException)when(!ct.IsCancellationRequested){}
-        finally{lock(times){online=false;world=null;memory.Clear();}}
+        finally{lock(times){online=false;world=null;memory.Clear();ResetTactics();}}
     }
     public string Describe(bool test,bool detail=false){
         lock(times){

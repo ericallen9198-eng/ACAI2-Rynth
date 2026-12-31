@@ -1,8 +1,36 @@
-# RIS Director 1.2 and RIS 0.9.0
+# RIS Director 1.3 and RIS 0.9.0
 
-This companion takes read-only DreamWeave telemetry from the existing RIS plugin. Reload the plugin and expand /ris to see the pipe connection. Existing RIS event features remain separate. Neither the Director nor this bridge sends game commands, chat, API requests or writes telemetry logs.
+This companion takes read-only DreamWeave telemetry from the existing RIS plugin. Reload the plugin and expand /ris to see the pipe connection. Existing RIS event features remain separate. The bridge never sends commands to the game. The Director makes external requests only when launched with --advisor. It does not log telemetry.
 
-## Run
+## Rook tactical advisor
+
+The optional x64 advisor reads the same local snapshots as --world. It cannot steer the client, use items, cast, send chat or change an in-game setting. With the advisor running, double-click Rook-Advisor.cmd in C:\Games\RISDirector for a live console. The viewer polls locally every three seconds. Closing it does not pause requests.
+
+    C:\Games\RISDirector\RISDirector.exe --advice
+    C:\Games\RISDirector\RISDirector.exe --pause-ai
+    C:\Games\RISDirector\RISDirector.exe --resume-ai
+
+Start the companion with the following command after a reboot. Only one instance runs per Windows session. If a local-only instance is already running, close just that Director first. No client reload is needed.
+
+    Start-Process -WindowStyle Hidden C:\Games\RISDirector\RISDirector.exe -ArgumentList '--advisor'
+
+Provide OPENAI_API_KEY through the Windows user environment. Never put a key in this repository. The pause flag survives restarts and prevents new requests. An already submitted request may still incur usage. A timeout, HTTP failure or unusable reply suspends automatic calls until the process restarts. --resume-ai only clears the pause flag.
+
+### What goes to OpenAI
+
+The Director requests a short assessment via GPT-5.6 Luna Chat Completions with store=false and no tools. Snapshot input is built from a fixed set of numbers, booleans and a local style hint. It includes percentages for health, stamina and mana, HP change, a peak and current count of nearby attackable candidates, nearest distance, pet count, presence of own mule and Avatar, event flags, sample duration and whether coverage was partial. Character and object names, IDs, exact coordinates, inventory, chat and raw logs stay out. The caster and archer style hints reflect normal Samm and Toe builds and do not verify gear or facet. No model text enters the game. The advisor cannot verify account credit eligibility. Review provider usage separately.
+
+### When it runs
+
+A snapshot requires fresh vitals and world data and at least eight seconds of local observation. The lookback covers at most 30 seconds. Initial contact within 20 yards, close groups, low health, a significant health drop, low stamina or mana, and event contexts can prompt a review. Repeated routine contact within the same login is suppressed. Travel, death and portal transitions block review. A reply is discarded when the session, zone epoch, signal or event flags no longer match, HP changes by more than 15 points, or the data is stale. Replies shown after 30 seconds or on context change are labeled past snapshots. The latest accepted reply is held only in RAM and cleared on disconnect or reset.
+
+### Local usage safeguards
+
+Both characters share 12 attempts per UTC day and five minutes between attempts. Reserve before sending, including unsuccessful requests. Limit each reply to 140 completion tokens. A USD 0.05 estimated daily threshold blocks subsequent requests, not a guaranteed billing ceiling. The launch estimate uses $0.20 per million input tokens and $1.20 per million completion tokens. Rates and account terms may change. See [model documentation](https://developers.openai.com/api/docs/models/gpt-5.6-luna). Cached rates are not deducted. Only usage returned in a parsed response is counted. Other applications such as Keyfer and their spending limits remain independent.
+
+%LOCALAPPDATA%\RISDirector contains a single rolling usage.json with day, counts, token totals, estimate and last reservation time, an empty lock file and the optional paused flag. No prompts or answers are stored there. Keep runtime files outside Git. Use --test for synthetic checks without contacting OpenAI. Copy Rook-Advisor.cmd beside published files for the viewer.
+
+## Run without AI
 
 From PowerShell, start once per Windows session under the same account as the client. There is no startup task or service. Starting twice leaves the first instance running.
 

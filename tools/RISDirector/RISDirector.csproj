@@ -2,7 +2,7 @@
 <PropertyGroup>
   <OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework>
   <PlatformTarget>x64</PlatformTarget><RuntimeIdentifier>win-x64</RuntimeIdentifier>
-  <Version>1.2.0</Version><SelfContained>false</SelfContained>
+  <Version>1.3.0</Version><SelfContained>false</SelfContained>
   <Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
 </PropertyGroup>
 <ItemGroup><Compile Include="../RIS/Telemetry.cs;../RIS/World.cs"/><Compile Remove="Probe/**/*.cs"/></ItemGroup>

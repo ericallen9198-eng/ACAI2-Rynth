@@ -69,6 +69,25 @@ static class Checks {
         Verify(!System.Text.Encoding.ASCII.GetString(data2).Contains("PrivatePlayer")&&World.Decode(data2)?.Items.Count==World.Max,"player name omitted");
         Verify(World.Decode(data2.AsSpan(0,42))==null,"truncated");
         data2[0]=255;Verify(World.Size(data2)==-1,"oversize rejected");
+        var situation=Tactics.From(frame with{Hp=450},full,95,0,12);
+        var body=System.Text.Json.JsonSerializer.Serialize(Advisor.Body(situation));
+        Verify(!body.Contains("Synthetic")&&!body.Contains("PrivatePlayer")&&!body.Contains("Samm")&&
+          !body.Contains("Login")&&!body.Contains("Cell")&&!body.Contains("Pid")&&body.Contains("\"store\":false"),"redacted context only");
+        Verify(situation.Style=="caster"&&Tactics.From(frame with{Player=Frame.Toe},full,0,0,10).Style=="archer","tactical styles");
+        Verify(Advisor.ShouldAsk(situation,"")&&!Advisor.ShouldAsk(situation,situation.Signal)&&
+            !Advisor.ShouldAsk(situation with{Seconds=1},""),"fresh window and no repeated prompts");
+        var tmp=Directory.CreateTempSubdirectory("RIS-meter-");
+        try{
+            var ledger=new Budget(tmp.FullName);
+            Verify(ledger.Update(true)?.Calls==1&&new Budget(tmp.FullName).Update(true)==null,"restart-safe cooldown");
+            Verify(ledger.Update(false,1000,100)?.Dollars==0.00032m,"token estimate");
+            File.WriteAllBytes(Path.Combine(tmp.FullName,"usage.json"),System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(ledger.Read() with{Calls=12,Last=0}));
+            Verify(ledger.Update(true)==null,"shared request limit");
+        }finally{
+            File.Delete(Path.Combine(tmp.FullName,"usage.json"));File.Delete(Path.Combine(tmp.FullName,"meter.lock"));tmp.Delete();
+        }
+        using var fixture=System.Text.Json.JsonDocument.Parse("""{"usage":{"prompt_tokens":300,"completion_tokens":14},"choices":[{"finish_reason":"stop","message":{"content":"Hold position."}}]}""");
+        Verify(Advisor.Parse(fixture.RootElement)==("Hold position.",300,14),"plain reply");
         var name="RIS.check."+Guid.NewGuid().ToString("N");
         var server=new StreamState(Frame.Samm);
         var read=server.Receive(name,ct);
@@ -95,10 +114,16 @@ static class Checks {
             while(!stream.Describe(false).Contains("HP "+frame.Hp+"/500"))await Task.Delay(20,ct);
             Verify(stream.Describe(false).Contains("shown 72/83"),"world extension received");
             Verify(stream.Count<=2,round==0?"bounded backlog while offline":"reconnect after server loss");
+            tx.Publish(frame,full);
+            while(stream.ReadTactics()==null)await Task.Delay(20,ct);
+            var reading=stream.ReadTactics()!;
+            Verify(stream.Accept(reading,"Fixture")&&!stream.Accept(reading with{Login=Guid.NewGuid()},"Wrong"),"advice login gate");
             await Task.Delay(2100,ct);
+            Verify(!stream.Accept(reading,"Stale"),"discard stale reply");
             Verify(stream.Describe(false).Contains("stale"),"mark silent sender stale");
             session.Cancel();
             try{await read;}catch(OperationCanceledException){}
+            Verify(!stream.Advice().Contains("Fixture"),"forget on disconnect");
             Verify(stream.Describe(false).Contains("waiting"),"clear live status");
             tx.Publish(frame);
             while(tx.Connected)await Task.Delay(20,ct);
