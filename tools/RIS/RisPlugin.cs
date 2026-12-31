@@ -5,7 +5,7 @@ using ImGuiNET;
 namespace RynthIntelligence;
 
 public sealed partial class RisPlugin:RynthPluginBase {
-    public const string Version="0.9.0";
+    public const string Version="0.10.0";
     sealed record Session(uint Id,string Name);
     sealed record Line(Session Owner,string Text,int Type,DateTime At);
     sealed record Snapshot(Session Owner,Notice[] Events,int Duplicates,int Drops,bool Dead,int Deaths,string Opening,string Leg);
@@ -18,7 +18,7 @@ public sealed partial class RisPlugin:RynthPluginBase {
     bool dead;
     long next,nextPosition; string leg="";
     Notice? mapped; Route? hint; volatile bool show=true;
-    public override int Initialize(){Host.Log("[RIS] Event Director 0.9.0 | /ris arm | /ris cancel");return 0;}
+    public override int Initialize(){Host.Log("[RIS] Event Director 0.10.0 | /ris arm | /ris cancel");return 0;}
     WorldScan scanner=new();
     volatile Telemetry? telemetry;
     bool bridgeUnavailable;

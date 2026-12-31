@@ -70,6 +70,16 @@ static class Checks {
         Verify(World.Decode(data2.AsSpan(0,42))==null,"truncated");
         data2[0]=255;Verify(World.Size(data2)==-1,"oversize rejected");
         var situation=Tactics.From(frame with{Hp=450},full,95,0,12);
+        World ringTest=new(){Total=4,Inspected=4};
+        ringTest.Add(mob with{Id=31,Range=4.5f});
+        ringTest.Add(mob with{Id=32,Range=4.6f});
+        ringTest.Add(mob with{Id=33,Range=2,Label="Captain Tulmada",Template=1008758});
+        ringTest.Add(mob with{Id=34,Range=1});
+        var healthy=Tactics.From(frame,ringTest,99,0,15) with{HpPct=98,HpChange=0};
+        Verify(healthy.CaptainNearby&&healthy.InRing==2&&healthy.Within5yd==3,"ring and friendly");
+        string Advice(Tactics input,string mode="auto")=>Knowledge.Card(input,BloodRules.Default,mode);
+        Verify(Advice(healthy).Contains("Hold the pack")&&Advice(healthy with{HpPct=84}).Contains("restore HP")&&Advice(healthy with{InRing=1}).Contains("Prefer Hecatomb"),"sacrifice thresholds");
+        Verify(!Advice(healthy,"war").Contains("Raven")&&Advice(healthy with{Style="archer"}).Contains("Blunt bow")&&!Advice(healthy with{Style="archer"},"rogue").Contains("Blunt bow"),"build separation");
         var body=System.Text.Json.JsonSerializer.Serialize(Advisor.Body(situation));
         Verify(!body.Contains("Synthetic")&&!body.Contains("PrivatePlayer")&&!body.Contains("Samm")&&
           !body.Contains("Login")&&!body.Contains("Cell")&&!body.Contains("Pid")&&body.Contains("\"store\":false"),"redacted context only");

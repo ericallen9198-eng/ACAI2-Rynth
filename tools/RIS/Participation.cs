@@ -41,7 +41,7 @@ internal sealed class DefenseSettings {
     }
 }
 internal static class Participation {
-    static readonly Regex Hit=new(@"^(?:(?:Critical hit!|Sneak Attack!)\s+)*You (?!heal |restore |receive |gain |lose |cast |give |suffer )[a-z]+ (?<target>.{1,110}?) for [1-9][\d,]* points? (?:of (?:[a-z]+ ){0,3}damage|with .{1,100})[.!]?$|^With .{1,100} you drain [1-9][\d,]* points? of health from (?<target>.{1,100})\.$",RegexOptions.CultureInvariant|RegexOptions.IgnoreCase,TimeSpan.FromMilliseconds(20));
+    static readonly Regex Hit=new(@"^You gain [1-9][\d,]* points? of health due to casting Drain Health Other [IVX]+ on (?<target>.{1,100}?)[.!]?$|^(?:(?:Critical hit!|Sneak Attack!)\s+)*You (?!heal |restore |receive |gain |lose |cast |give |suffer )[a-z]+ (?<target>.{1,110}?) for [1-9][\d,]* points? (?:of (?:[a-z]+ ){0,3}damage|with .{1,100})[.!]?$|^With .{1,100} you drain [1-9][\d,]* points? of health from (?<target>.{1,100})\.$",RegexOptions.CultureInvariant|RegexOptions.IgnoreCase,TimeSpan.FromMilliseconds(20));
     public static bool Damage(string text,string focus){
         if(text.Length>350||text.Contains('\n')||text.Contains('"'))return false;
         try{var m=Hit.Match(text.Trim());return m.Success&&m.Groups["target"].Value.Equals(focus,StringComparison.OrdinalIgnoreCase);}catch(RegexMatchTimeoutException){return false;}
@@ -60,7 +60,7 @@ internal sealed class RewardWatch {
     public void MarkEnd(long now){if(!Ended){Ended=true;Until=now+90000;}}
     public Candidate? See(uint id,uint type,string name,double distance,uint flags,bool owned){
         if(id==0||owned||!double.IsFinite(distance)||distance>55||name.Length is 0 or >100||
-           (flags&(8|16|0x2000|0x40000))!=0||name.Any(char.IsControl))return null;
+           (flags&(8|0x40000))!=0||((flags&(16|0x2000))!=0&&!(Ended&&name=="Captain Tulmada"&&type is 39387 or 1008758))||name.Any(char.IsControl))return null;
         if(!Ended&&baseline.Count<512)baseline.Add(id);
         if(!Ended||reported.Count>=32||!reported.Add(id))return null;
         var c=new Candidate(id,type,name,distance,!baseline.Contains(id));

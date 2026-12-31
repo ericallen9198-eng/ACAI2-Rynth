@@ -8,10 +8,12 @@ public sealed partial class RisPlugin {
         public DefenseSettings Settings=new();
         public long Expires=now+20*60_000,Scan,Check,Wait,OutsideSince;
         public bool OnSite,Prepared,OwnMacro,Settling,FinishSeen,Combat;
-        public int Trips;
+        public int Trips,Legs,Jumps;
+        public long AirUntil;
         public uint Locked;
         public volatile string Focus="";
         public int Hits;
+        public volatile bool Paid;
     }
     volatile Trial? trial;
     volatile bool defend;
@@ -34,6 +36,9 @@ public sealed partial class RisPlugin {
     }
     void Hit(Session who,string line){
         var t=trial;
+        if(t!=null&&ReferenceEquals(who,owner)&&t.Center.Valley&&(t.FinishSeen||t.Rewards.Ended)&&ValleyRoute.Paid(line.Trim())){
+            t.Paid=true;return;
+        }
         if(t==null||!ReferenceEquals(who,owner)||!t.OnSite||t.FinishSeen||t.Rewards.Ended)return;
         var focus=t.Focus;
         if(focus.Length>0&&Participation.Damage(line,focus)&&Interlocked.Increment(ref t.Hits)==1)
@@ -78,6 +83,9 @@ public sealed partial class RisPlugin {
     void ReturnToEvent(Trial t,Session who,long now,string reason){
         if(!Release(t,who)||++t.Trips>4){EndTrial(who,"Check event position");return;}
         t.OnSite=false;t.OutsideSince=0;t.Wait=now+1000;t.Check=0;
+        if(t.Center.Valley&&reason=="Death"){
+            t.Center=Destination.From(t.Start)!;t.Legs=t.Jumps=0;t.AirUntil=0;
+        }
         travel.Return(t.Start,t.Center,now,t.Field.Limit);
         Host.Log("[RIS] "+reason+" | return to "+t.Center.Name);
     }
@@ -89,6 +97,7 @@ public sealed partial class RisPlugin {
             Dispatch(who,travel.Finish("Event ended"));
             t.Rewards.MarkEnd(now);t.Scan=0;
         }
+        if(t.Paid){EndTrial(who,"Tulmada reward confirmed");return;}
         if(t.Rewards.Ended&&now>=t.Rewards.Until){
             EndTrial(who,$"Done | {t.Hits} hits | {t.Rewards.Count} candidates | manual claim");return;
         }
@@ -100,7 +109,7 @@ public sealed partial class RisPlugin {
             if(!travel.Arrived){EndTrial(who,travel.Status);return;}
             t.OnSite=true;t.Scan=0;t.Wait=now+600;
         }
-        if(!Host.TryGetPlayerPose(out var cell,out var x,out var y,out _,out _,out _,out _,out _))return;
+        if(!Host.TryGetPlayerPose(out var cell,out var x,out var y,out var z,out _,out _,out _,out _))return;
         Pose here=new(cell,x,y);
         if(!here.Outdoor){
             if(t.OnSite&&!t.Rewards.Ended)ReturnToEvent(t,who,now,"Left area");
@@ -114,14 +123,32 @@ public sealed partial class RisPlugin {
             trialHud=$"Reward watch | {t.Rewards.Count} candidates | claim manually\n"+t.Rewards.Latest;
             return;
         }
+        if(t.Center.Valley&&!t.Prepared){
+            if(now<t.Wait||now<t.AirUntil)return;
+            bool floor=ValleyRoute.Floor(here,z);
+            if(floor){
+                t.Center=ValleyRoute.Hold;t.Field.GuardCaptain();
+            }else if(ValleyRoute.Launch(here,z)){
+                if(Walking()!=false||ActivityReader.Running(Host)!=false||++t.Jumps>2||
+                   !LocalCommand("/ra jumpsw 354 1000")){EndTrial(who,"Check Valley jump");return;}
+                t.AirUntil=now+9500;trialHud="Descending to Tulmada";
+                Host.Log("[RIS] Valley jump | checking floor after descent");return;
+            }else if(!ValleyRoute.Upper(here,z)){
+                if(t.OutsideSince==0)t.OutsideSince=now;
+                if(now-t.OutsideSince>9000)EndTrial(who,"Unrecognized Valley elevation");
+                return;
+            }
+            if(!floor||t.Center.Distance(here)>5){
+                if(++t.Legs>5){EndTrial(who,"Check Valley approach");return;}
+                t.OnSite=false;t.OutsideSince=0;
+                travel.Return(t.Start,floor?t.Center:ValleyRoute.Rim,now,floor?5:4);return;
+            }
+        }
         if(now>=t.Scan){
             t.Scan=now+4000;
             api.Scan(t.Rewards,t.Center,t.Center.Valley,out var captain);
-            if(t.Center.Valley&&captain!=null&&t.Center.Name!="Captain Tulmada")t.Center=captain;
-            api.Markers(t.Field,t.Center);
-        }
-        if(t.Center.Valley&&t.Center.Name!="Captain Tulmada"){
-            trialHud="Valley landing | waiting for Captain in radar";return;
+            if(!t.Center.Valley)api.Markers(t.Field,t.Center);
+            else if(api.FightingCaptain)t.Field.Started=true;
         }
         if(t.Center.Distance(here)>t.Field.Limit){
             if(t.OutsideSince==0)t.OutsideSince=now;

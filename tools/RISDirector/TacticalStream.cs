@@ -13,7 +13,7 @@ sealed partial class StreamState {
         if((frame.Flags&11)!=0||frame.Hp<=0||frame.Cell==0){ResetTactics();return;}
         while(samples.Count>0&&(samples.Count>=16||Stopwatch.GetElapsedTime(samples.Peek().At,frame.At).TotalSeconds>30))
             samples.Dequeue();
-        samples.Enqueue((frame.At,Tactics.Pct(frame.Hp,frame.MaxHp),snapshot.Items.Count(o=>o.Type==Kind.Mob&&o.Range<=5)));
+        samples.Enqueue((frame.At,Tactics.Pct(frame.Hp,frame.MaxHp),snapshot.Items.Count(o=>o.Type==Kind.Mob&&o.Template is not (39387 or 1008758)&&o.Range<=5)));
     }
     public Reading? ReadTactics(){
         lock(times){
@@ -26,6 +26,7 @@ sealed partial class StreamState {
     }
     static bool Related(Reading a,Reading? b)=>b!=null&&a.Login==b.Login&&a.Epoch==b.Epoch&&
         a.Data.Signal==b.Data.Signal&&a.Data.AvatarWatch==b.Data.AvatarWatch&&a.Data.WorldTrial==b.Data.WorldTrial&&
+        (a.Data.Style!="caster"||((a.Data.InRing>=2)==(b.Data.InRing>=2)&&(a.Data.HpPct>=92)==(b.Data.HpPct>=92)))&&
         Math.Abs(a.Data.HpPct-b.Data.HpPct)<=15;
     public bool Accept(Reading r,string text){
         lock(times){

@@ -7,13 +7,15 @@ using RynthIntelligence;
 // Only this fixed numeric summary leaves the machine. Never serialize the source world or frame.
 internal record Tactics(string Style,int HpPct,int StaminaPct,int ManaPct,int HpChange,
     int Within5yd,int Within20yd,int PeakWithin5yd,int NearestYd,bool MuleSeen,int OwnPets,
-    bool AvatarVisible,bool AvatarWatch,bool WorldTrial,bool Partial,int Seconds){
+    bool AvatarVisible,bool AvatarWatch,bool WorldTrial,bool Partial,int Seconds,int InRing,bool CaptainNearby){
     public static int Pct(int n,int d)=>d<=0?-1:(int)Math.Clamp(100L*n/d,0,100);
     public static Tactics From(Frame f,World w,int initial,int peak,int seconds){
-        int near=0,mid=0,pets=0,closest=97;
-        bool mule=false,avatar=false;
+        int ring=0,near=0,mid=0,pets=0,closest=97;
+        bool captain=false,mule=false,avatar=false;
         foreach(var o in w.Items){
+            if(o.Template is 39387 or 1008758&&o.Label=="Captain Tulmada"){captain=true;continue;}
             if(o.Type==Kind.Mob){
+                if(o.Range<=4.5f)ring++;
                 if(o.Range<=5)near++;
                 if(o.Range<=20)mid++;
                 closest=Math.Min(closest,(int)Math.Ceiling(o.Range));
@@ -25,10 +27,10 @@ internal record Tactics(string Style,int HpPct,int StaminaPct,int ManaPct,int Hp
         int hp=Pct(f.Hp,f.MaxHp);
         return new(f.Player==Frame.Samm?"caster":"archer",hp,Pct(f.Stamina,f.MaxStamina),Pct(f.Mana,f.MaxMana),
             hp-initial,near,mid,Math.Max(peak,near),closest==97?-1:closest,mule,pets,avatar,(f.Flags&32)!=0,
-            (f.Flags&16)!=0,w.Inspected<w.Total||w.Matches>w.Items.Count,seconds);
+            (f.Flags&16)!=0,w.Inspected<w.Total||w.Matches>w.Items.Count,seconds,ring,captain);
     }
-    public string Signal=>AvatarWatch&&AvatarVisible?"avatar":WorldTrial?"event":HpPct<=55?"low health":
-        HpChange<=-20?"health drop":Within5yd>=3?"close group":ManaPct is >=0 and <25||StaminaPct is >=0 and <20?"resource low":
+    public string Signal=>CaptainNearby?"Captain defense":AvatarWatch&&AvatarVisible?"avatar":WorldTrial?"event":HpPct<=55?"low health":
+        HpChange<=-20?"health drop":(Style=="caster"?InRing>=2:Within5yd>=3)?"close group":ManaPct is >=0 and <25||StaminaPct is >=0 and <20?"resource low":
         Within20yd>0?"contact":"";
 }
 internal sealed record Reading(Guid Login,long Epoch,Tactics Data);
@@ -73,7 +75,7 @@ internal sealed class Advisor {
         (prior==""||t.Signal!="contact"&&t.Signal!=prior);
     const string Instructions="You are Rook, a read-only tactical advisor for a DreamWeave game. Give a short direct observation grounded in two exact numbers from this snapshot and one conditional suggestion for the next few seconds. At most 45 words, plain English. No commands, chat, roleplay or claims of acting. Style is a preference, not current gear. Range counts are possibly attackable creatures, not confirmed hostiles. Within20 includes Within5. -1 means unknown. HP change is percentage points. Never infer targeting, cooldowns, kills, buffs, pet health, or rewards. If stable say so. Favor vitals and positioning. For an event hold inside its boundary without chasing. In Avatar watch, never recommend death recovery movement. No extra mechanics.";
     internal static object Body(Tactics data)=>new{model=Model,store=false,max_completion_tokens=140,
-        reasoning_effort="none",messages=new[]{new{role="system",content=Instructions},new{role="user",content=JsonSerializer.Serialize(data)}}};
+        reasoning_effort="none",messages=new[]{new{role="system",content=Instructions+" "+Knowledge.Context(data)},new{role="user",content=JsonSerializer.Serialize(data)}}};
     internal static (string Text,int Input,int Output) Parse(JsonElement root){
         var usage=root.GetProperty("usage");
         var input=usage.GetProperty("prompt_tokens").GetInt32();

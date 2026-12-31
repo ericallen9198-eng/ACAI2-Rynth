@@ -53,6 +53,7 @@ internal sealed unsafe class EventHost(RynthCoreHost host){
             double dist=center.Distance(p);
             if(dist>45||!host.TryGetObjectBitfield(id,out var flags)||(flags&(8|16|0x2000))!=16||
                !host.ObjectIsAttackable(id)||!host.TryGetObjectName(id,out var name))continue;
+            if(host.TryGetObjectInstanceIdProperty(id,44,out var owner)&&owner!=0)continue;
             host.TryGetObjectIntProperty(id,25,out int level);
             double range=240*Math.Sqrt(Math.Pow(p.North-player.North,2)+Math.Pow(p.East-player.East,2));
             result.Add(new(id,name,level,range,dist));
@@ -66,6 +67,7 @@ internal sealed unsafe class EventHost(RynthCoreHost host){
         return host.GetSelectedItemId()==e.Id;
     }
 
+    public bool FightingCaptain;
     public string Scan(RewardWatch watch,Destination center,bool valley,out Destination? captain){
         captain=null;
         // Constant expressions only. Inventory results from the name search are excluded below.
@@ -84,6 +86,7 @@ internal sealed unsafe class EventHost(RynthCoreHost host){
                 if(valley&&name.Equals("Captain Tulmada",StringComparison.OrdinalIgnoreCase)&&center.Distance(pose)<=180)
                     captain=new("Captain Tulmada",pose.North,pose.East,true);
                 if(!host.TryGetObjectWcid(id,out var type))type=0;
+                if(valley&&type==1008758&&name=="Captain Tulmada"){FightingCaptain=true;if(!watch.Ended)continue;}
                 var c=watch.See(id,type,name,center.Distance(pose),flags,false);
                 if(c!=null)host.Log($"[RIS] Reward candidate | {c.Name} | id=0x{c.Id:X8} wcid={c.Template} flags=0x{flags:X} cell=0x{cell:X8} {pose.North:F3}N {pose.East:F3}E | {c.Yards:F0} yd from center | newlySeen={c.Late}");
             }

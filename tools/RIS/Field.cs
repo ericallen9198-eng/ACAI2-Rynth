@@ -35,11 +35,13 @@ internal sealed class Field {
     }
     public readonly HashSet<uint> Before=new();
     public string[] Factions=[];
-    public bool Started;
+    public bool Started,Valley;
+    public void GuardCaptain(){Valley=true;Limit=8;}
     public int Score(Enemy m){
         if(!double.IsFinite(m.Range+m.Center)||!Started||m.Center>40||m.Range>32||m.Id==0||m.Level is >0 and <100)return -1;
         string s=m.Name.ToLowerInvariant();
         if(s.Contains("'s ")||s.Contains("mule")||s.Contains("avatar")||s.Contains("wisp")||s.Contains("tulmada")||s.Contains("envoy"))return -1;
+        if(Valley)return s.StartsWith("drifted ",StringComparison.Ordinal)?1000-(int)(m.Range*3):-1;
         bool family=words.Matches(s).Any(w=>Factions.Contains(Singular(w.Value)));
         if((s.Contains("bunny")||s.Contains("rabbit")||s.Contains("chicken")||s.Contains("cow "))&&(!family||m.Level<100))return -1;
         if(Before.Contains(m.Id))return -1;
@@ -49,7 +51,7 @@ internal sealed class Field {
     public Enemy? Pick(IEnumerable<Enemy> enemies,uint current,int range){
         Enemy? best=null;int score=-1;
         foreach(var e in enemies){
-            if(e.Range>range||e.Center>Limit+3)continue;
+            if(e.Range>range||e.Center>(Valley?range+3:Limit+3))continue;
             var value=Score(e);if(value<0)continue;
             if(e.Id==current)value+=400;
             if(value>score){score=value;best=e;}

@@ -1,4 +1,4 @@
-# RIS 0.9.0 | Supervised defense and reward discovery
+# RIS 0.10.0 | Supervised defense and reward discovery
 
 Installed for Samm and Toe on DreamWeave. A reload or logout clears the travel request. The plugin starts as an observer.
 
@@ -26,7 +26,9 @@ Look for [RIS Avatar] in the normal Rynth log. Counts reflect observed casts, fe
 
 ## Operation
 
-RIS records a descriptive macro label, pauses a running RynthAi macro, uses /tn when outside the local area, enables RynthNav portal routing with /rnav portals on in Town Network and dispatches /rnav go with formatted coordinates. This setting can remain enabled. RynthNav handles pathfinding and local avoidance using your settings. The embedded Town Network walks and portal scan are advisory. For Tulmada the destination is the Valley landing at 58.5N, 10.3W. Defense looks for Captain Tulmada on radar and uses his observed position once. Remaining at the landing may require manual intervention if he never appears.
+RIS records a descriptive macro label, pauses a running RynthAi macro, uses /tn when outside the local area, enables RynthNav portal routing with /rnav portals on in Town Network and dispatches /rnav go with formatted coordinates. This setting can remain enabled. RynthNav handles pathfinding and local avoidance using your settings. The embedded Town Network walks and portal scan are advisory. For Tulmada the destination is the Valley landing at 58.5N, 10.3W. Travel-only ends there. In /ris defend or /ris join, RIS approaches the recorded rim, tries a forward running jump at 354 degrees (1000 ms estimated, two attempts maximum), verifies the lower landblock and elevation, and moves to the observed hold beside Tulmada. The 8-yard guard is independent of enemy spell or bow range. Only nearby Drifted enemies qualify. Outdoor Hunt stays suspended. A victory notice starts manual reward observation even if the friendly Captain retains his battle template. No automatic claim or crate opening.
+
+Routes/Tulmada.csv contains only relative time and unique sampled positions from Samm's supervised descent. The manual trip and payout were observed. The automated jump and Toe's route still need a live trial.
 
 Position within eight yards counts as arrival. A trip has a three-minute limit, one recall retry and one short-walk retry. A death during travel resets routing after respawn. Travel-only mode hands off at arrival. Defense can route back after death or drift, up to four returns during a 20-minute trial. An existing RynthNav walk blocks departure. RIS stops Outdoor Hunt before starting the local macro. It temporarily disables navigation, meta execution and looting, then restores tracked settings on exit where possible. Check settings after a disconnect. Restart the previous activity yourself. RynthNav portal routing may stay enabled.
 

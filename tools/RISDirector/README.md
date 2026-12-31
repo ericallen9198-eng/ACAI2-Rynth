@@ -1,4 +1,4 @@
-# RIS Director 1.3 and RIS 0.9.0
+# RIS Director 1.4 and RIS 0.10.0
 
 This companion takes read-only DreamWeave telemetry from the existing RIS plugin. Reload the plugin and expand /ris to see the pipe connection. Existing RIS event features remain separate. The bridge never sends commands to the game. The Director makes external requests only when launched with --advisor. It does not log telemetry.
 
@@ -88,3 +88,6 @@ The 1.2 probe runs 200 messages at 75 ms requested spacing per synthetic charact
 | Vitals and 25 full sweeps | 200/200 | 0.073 | 0.181 | 0.317 | 5.130 |
 
 These short tests include startup effects. Measure live scan cost separately.
+
+## DreamWeave tactics
+Run RISDirector.exe --knowledge locally. The optional advisor adds curated tactical instructions and bounded Blood Mage preferences to anonymous counts. No chat, raw profile, names of players or route samples are submitted. No extra API calls. Saved settings are preferences. Live facet, charges, damage credit and reward timers are unknown. To override conditional defaults, set RIS_SAMM_FACET to blood or war, or RIS_TOE_FACET to bow or rogue in the Director process environment at launch. Rogue uses generic survival guidance until its skills are verified.

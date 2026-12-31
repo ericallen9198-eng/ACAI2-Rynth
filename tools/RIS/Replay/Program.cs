@@ -43,6 +43,18 @@ Check(Plan.Next(won,new(AtSite:true,RewardVerified:true))==Step.ClaimShared,"one
 Check(Plan.Next(won,new(ClickSent:true,RewardVerified:true,AtSite:true))==Step.VerifyClaim,"no repeat click");
 Check(Plan.Next(won,new(CrateReceived:true))==Step.VerifyClaim,"partial payout");
 Check(Plan.Next(won,new(CrateReceived:true,XpReceived:true))==Step.Resume,"resume with sealed crate");
+var rimTest=new Pose(0x72C8002F,121.5f,165.1f);
+var floorTest=new Pose(0x72C90022,114.7f,42.3f);
+Check(ValleyRoute.Launch(rimTest,162.4f)&&!ValleyRoute.Launch(rimTest,169)&&!ValleyRoute.Launch(floorTest,162),"launch guards");
+Check(ValleyRoute.Floor(floorTest,78.2f)&&!ValleyRoute.Floor(floorTest,112)&&!ValleyRoute.Floor(rimTest,79),"floor guards");
+var vf=new Field{Started=true};vf.GuardCaptain();vf.Before.Add(3);
+Check(vf.Pick([new(1,"Captain Tulmada",600,1,1),new(2,"Diamond Golem",520,3,3),new(3,"Drifted High Priest",0,20,20)],0,22)?.Id==3,"stationary Valley defense");
+Check(Participation.Damage("You gain 58 points of health due to casting Drain Health Other V on Drifted High Priest.","Drifted High Priest"),"drain evidence");
+var victoryTest=new RewardWatch();
+Check(victoryTest.See(42,1008758,"Captain Tulmada",2,16,false)==null,"no early claim");
+victoryTest.MarkEnd(100);
+Check(victoryTest.See(42,1008758,"Captain Tulmada",2,16,false)!=null&&victoryTest.See(43,1008758,"Enemy",2,16,false)==null,"same template after victory");
+Check(ValleyRoute.Paid("Captain Tulmada gives you Fiber (Level 535).")&&ValleyRoute.Paid("Captain Tulmada tells you, \"You held the line against the Drift itself. Take this, and my thanks.\"")&&!ValleyRoute.Paid("You've earned 68,782,596,096 experience.")&&!ValleyRoute.Paid("[General] Test says, Captain Tulmada gives you Fiber (Level 535)."),"direct Tulmada payout");
 AvatarTests.Run(Check);DefenseTests.Run(Check,start);Trips.Test(Check,start,won);Routes.Test(Check,start,won,World("The Drift portals over Patriarch's Valley collapse. Captain Tulmada stands victorious - speak with him for your reward.")); Offline.Tests(Check,t);Console.WriteLine($"PASS {checks} offline checks");
 if(args.Length==0)return;
 if(args.Length!=1)throw new ArgumentException("Pass one local .txt or DiscordChatExporter .json file");
