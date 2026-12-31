@@ -13,7 +13,7 @@ foreach(var id in new[]{Frame.Samm,Frame.Toe}){
     start=Stopwatch.GetTimestamp();
     int count=200;
     World full=new(){Total=1000,Inspected=1000};
-    for(int k=0;k<4;k++)for(int j=0;j<World.Caps[k];j++)
+    for(int k=0;k<World.Caps.Length;k++)for(int j=0;j<World.Caps[k];j++)
         full.Add(new((Kind)k,(uint)(k*100+j+1),23,300,new(0x12340002,1,1,0),j+1,"Synthetic object"));
     double[] times=new double[count];
     for(int i=0;i<count;i++){

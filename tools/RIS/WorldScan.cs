@@ -24,7 +24,7 @@ internal sealed class WorldScan {
             int end=Math.Min(cursor+384,ids.Length);
             while(cursor<end){
                 uint id=ids[cursor++];
-                if(id!=0&&id!=self)Inspect(host,id,here,current);
+                if(id!=0&&id!=self)Inspect(host,self,id,here,current);
                 if(cursor%16==0&&Stopwatch.GetElapsedTime(start).TotalMilliseconds>=0.75)break;
             }
             int us=(int)Stopwatch.GetElapsedTime(start).TotalMicroseconds;
@@ -39,16 +39,17 @@ internal sealed class WorldScan {
             return null;
         }
     }
-    static void Inspect(RynthCoreHost host,uint id,Spot here,World w){
+    static void Inspect(RynthCoreHost host,uint self,uint id,Spot here,World w){
         if(!host.TryGetObjectOwnershipInfo(id,out var bag,out var equipped,out _)||bag!=0||equipped!=0||
            !host.TryGetObjectPosition(id,out var c,out var x,out var y,out var z))return;
         Spot point=new(c,x,y,z);
         float distance=here.Range(point);
         if(!(distance<=96)||!host.TryGetObjectBitfield(id,out uint flags)||(flags&0x2000)!=0)return;
-        string label="";
-        if((flags&8)==0&&!host.TryGetObjectName(id,out label))return;
-        if(label.Length>128||label.Any(char.IsControl))return;
-        var kind=World.Classify(flags,label,(flags&16)!=0&&host.ObjectIsAttackable(id));
+        host.TryGetObjectName(id,out var raw);
+        if(raw.Length>128||raw.Any(char.IsControl))return;
+        host.TryGetItemType(id,out var item);
+        host.TryGetObjectInstanceIdProperty(id,44,out var owner);
+        var (kind,label)=World.Identify(self,flags,item,raw,(flags&16)!=0&&host.ObjectIsAttackable(id),owner);
         if(kind==null)return;
         int level=0;uint template=0;
         if(kind!=Kind.Player)host.TryGetObjectWcid(id,out template);

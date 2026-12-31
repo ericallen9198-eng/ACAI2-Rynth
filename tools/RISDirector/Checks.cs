@@ -18,12 +18,55 @@ static class Checks {
         Verify(point.Range(new(0x13340002,1,0,1))==3&&float.IsInfinity(point.Range(new(0x12340101,190,0,1))),"landblock edge and interior isolation");
         Verify(World.Classify(8|16,"",true)==Kind.Player&&World.Classify(0x40000,"Gate",false)==Kind.Portal&&World.Classify(16,"Rat",true)==Kind.Mob,"flags");
         Verify(World.Classify(0,"Victory Chest",false)==Kind.Event&&World.Classify(0x2000,"Chest",false)==null&&World.Classify(16,"Allegiance Avatar",true)==Kind.Event,"candidates");
+        foreach(var self in new[]{Frame.Samm,Frame.Toe}){
+            string mine=Frame.Name(self)+"'s Mule";
+            uint other=self==Frame.Samm?Frame.Toe:Frame.Samm;
+            Verify(World.Identify(self,8,16,mine,true,self).Kind==Kind.OwnMule,"own mule overrides player flag");
+            Verify(World.Identify(self,8,16,mine.Replace("'","’"),false,0).Kind==Kind.OwnMule,"exact mule fallback");
+            Verify(World.Identify(self,8,16,mine,true,other).Kind==Kind.Uncertain,"owner conflict");
+            Verify(World.Identify(self,8,16,"Another's Mule",false,other)==(Kind.OtherMule,"Other mule"),"other mule redacted");
+            Verify(World.Identify(self,8,16,"Player Name",false,0)==(Kind.Player,""),"player redacted");
+            Verify(World.Identify(self,16,16,"Lich",true,self).Kind==Kind.OwnPet&&World.Identify(self,16,16,"Lich",true,other).Kind==Kind.OtherPet,"pets by owner");
+            Verify(World.Identify(self,8,16,"Allegiance Avatar",false,0).Kind==Kind.Avatar,"avatar overrides player");
+            Verify(World.Identify(self,0,16,"Guard",false,0).Kind==Kind.Npc&&World.Identify(self,16,16,"Wight",true,0).Kind==Kind.Mob,"NPC and mob");
+        }
+        var memory=new WorldMemory();
+        long sec=Stopwatch.Frequency;
+        World Sight(params Nearby[] entries){
+            var sample=new World{Total=100,Inspected=100};
+            foreach(var entry in entries)sample.Add(entry);
+            return sample;
+        }
+        var mob=new Nearby(Kind.Mob,11,202,300,point,10,"Golem");
+        var later=mob with{Level=0,Point=point with{Y=5}};
+        memory.Observe(Sight(mob),sec);
+        memory.Observe(Sight(later),3*sec);
+        Verify(memory.Movement(later,3*sec).Contains("moved")&&memory.Level(later,3*sec).Contains("remembered"),"movement and same-object level");
+        var similar=later with{Id=12};
+        Verify(memory.Level(similar,3*sec).Contains("estimate"),"level estimate labeled");
+        memory.Observe(Sight(later,similar with{Level=500}),4*sec);
+        Verify(memory.Level(similar with{Id=13},4*sec)=="?","conflicting levels excluded");
+        var partial=new World(){Total=100,Inspected=40};
+        memory.Observe(partial,5*sec);memory.Observe(partial,6*sec);
+        memory.Observe(Sight(),7*sec);
+        Verify(!memory.Describe(true,7*sec).Contains("out of view"),"partial and single misses");
+        memory.Observe(Sight(),8*sec);
+        Verify(memory.Describe(true,8*sec).Contains("out of view"),"second complete miss");
+        memory.Observe(Sight(mob),9*sec);
+        Verify(memory.Describe(true,9*sec).Contains("seen again"),"reappearance");
+        memory.Observe(Sight(later with{Template=999}),10*sec);
+        Verify(memory.Level(later with{Template=999},10*sec)=="?","reused ID");
+        memory.Expire(71*sec);
+        Verify(memory.Count==0&&!memory.Describe(true,71*sec).Contains("Golem"),"memory expiry");
+        for(uint j=1;j<=300;j++)memory.Observe(Sight(mob with{Id=j}),j*sec/10);
+        Verify(memory.Count==256,"bounded memory");
+        memory.Clear();Verify(memory.Count==0,"login reset");
         World full=new(){Total=100,Inspected=100};
-        for(int k=0;k<4;k++)for(int j=30;j>30-World.Caps[k]-1;j--)
+        for(int k=0;k<World.Caps.Length;k++)for(int j=30;j>30-World.Caps[k]-1;j--)
             full.Add(new((Kind)k,(uint)(k*100+j),23,300,point,j,k==1?"PrivatePlayer":"Synthetic"));
         var data2=new byte[World.Limit];
         Verify(full.Encode(data2)==World.Limit&&full.Items.All(o=>o.Range<30),"nearest per category");
-        Verify(!System.Text.Encoding.ASCII.GetString(data2).Contains("PrivatePlayer")&&World.Decode(data2)?.Items.Count==48,"player name omitted");
+        Verify(!System.Text.Encoding.ASCII.GetString(data2).Contains("PrivatePlayer")&&World.Decode(data2)?.Items.Count==World.Max,"player name omitted");
         Verify(World.Decode(data2.AsSpan(0,42))==null,"truncated");
         data2[0]=255;Verify(World.Size(data2)==-1,"oversize rejected");
         var name="RIS.check."+Guid.NewGuid().ToString("N");
@@ -50,7 +93,7 @@ static class Checks {
             frame.Hp=410+round;
             frame.Cell=point.Cell;tx.Publish(frame,full);
             while(!stream.Describe(false).Contains("HP "+frame.Hp+"/500"))await Task.Delay(20,ct);
-            Verify(stream.Describe(false).Contains("shown 48/52"),"world extension received");
+            Verify(stream.Describe(false).Contains("shown 72/83"),"world extension received");
             Verify(stream.Count<=2,round==0?"bounded backlog while offline":"reconnect after server loss");
             await Task.Delay(2100,ct);
             Verify(stream.Describe(false).Contains("stale"),"mark silent sender stale");

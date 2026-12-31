@@ -63,6 +63,7 @@ sealed class StreamState(uint id){
     readonly double[] times=new double[4096];
     Frame last;
     World? world;
+    readonly WorldMemory memory=new();
     long observed;
     int scans,firstSequence;
     long totalScanUs;
@@ -73,19 +74,26 @@ sealed class StreamState(uint id){
         if(world==null)return " | awaiting world";
         var age=Stopwatch.GetElapsedTime(observed).TotalSeconds;
         if(age>5)return " | world stale";
+        long now=Stopwatch.GetTimestamp();
+        memory.Expire(now);
         var rows=world.Items;
         var sb=new StringBuilder();
         sb.Append($"\n  World {age:F1}s | scans {scans} | examined {world.Inspected}/{world.Total} | shown {rows.Count}/{world.Matches} | scan {world.ScanUs}us avg {totalScanUs/scans}us peak slice {world.PeakUs}us session peak {worstSlice}us | extra {extraBytes}B");
         foreach(var kind in Enum.GetValues<Kind>()){
             var group=rows.Where(o=>o.Type==kind).OrderBy(o=>o.Range).ToArray();
-            sb.Append($"\n  {(kind==Kind.Event?"Event candidate":kind)} {group.Length}");
+            if(group.Length==0&&!detail)continue;
+            string title=kind switch{
+                Kind.Mob=>"Attackable candidate",Kind.Player=>"Player flag",Kind.Event=>"Event candidate",
+                Kind.Npc=>"NPC candidate",Kind.OwnMule=>Frame.Name(id)+"'s Mule",_=>kind.ToString()
+            };
+            sb.Append($"\n  {title} {group.Length}");
             foreach(var o in group.Take(detail?World.Max:1)){
                 sb.Append(detail?"\n    ":" | nearest ");
                 sb.Append($"{o.Label} {o.Range:F1}yd");
-                if(detail)sb.Append($" #{o.Id:X8} template={o.Template} lvl={o.Level} cell={o.Point.Cell:X8} [{o.Point.X:F1} {o.Point.Y:F1} {o.Point.Z:F1}]");
+                if(detail)sb.Append($" #{o.Id:X8} template={o.Template} lvl={memory.Level(o,now)} cell={o.Point.Cell:X8} [{o.Point.X:F1} {o.Point.Y:F1} {o.Point.Z:F1}]{memory.Movement(o,now)}");
             }
         }
-        return sb.ToString();
+        return sb.Append(memory.Describe(detail,now)).ToString();
     }
     bool online;
     public static NamedPipeServerStream Server(string name,PipeDirection direction)=>new(name,direction,1,
@@ -96,7 +104,7 @@ sealed class StreamState(uint id){
         var bytes=new byte[Marshal.SizeOf<Frame>()];
         var extension=new byte[World.Limit];
         using var idle=CancellationTokenSource.CreateLinkedTokenSource(ct);
-        lock(times){last=default;Count=scans=worstSlice=0;extraBytes=totalScanUs=0;world=null;online=false;}
+        lock(times){last=default;Count=scans=worstSlice=0;extraBytes=totalScanUs=0;world=null;memory.Clear();online=false;}
         try{
             while(true){
                 idle.CancelAfter(5000);
@@ -119,16 +127,16 @@ sealed class StreamState(uint id){
                    (Count>0&&(frame.Login!=last.Login||frame.Pid!=last.Pid)))break;
                 lock(times){
                     if(Count==0)firstSequence=frame.Sequence;
-                    if(frame.Cell==0||(frame.Flags&2)!=0||new Spot(last.Cell,last.X,last.Y,last.Z).Range(new(frame.Cell,frame.X,frame.Y,frame.Z))>48)world=null;
+                    if(frame.Cell==0||(frame.Flags&2)!=0||new Spot(last.Cell,last.X,last.Y,last.Z).Range(new(frame.Cell,frame.X,frame.Y,frame.Z))>48){world=null;memory.Clear();}
                     if(incoming!=null&&frame.Cell!=0){
-                        world=incoming;observed=frame.At;scans++;totalScanUs+=incoming.ScanUs;extraBytes+=size;worstSlice=Math.Max(worstSlice,world.PeakUs);
+                        memory.Observe(incoming,frame.At);world=incoming;observed=frame.At;scans++;totalScanUs+=incoming.ScanUs;extraBytes+=size;worstSlice=Math.Max(worstSlice,world.PeakUs);
                     }
                     times[Count++%times.Length]=age;last=frame;online=true;
                 }
             }
         }catch(EndOfStreamException){}
         catch(OperationCanceledException)when(!ct.IsCancellationRequested){}
-        finally{lock(times)online=false;}
+        finally{lock(times){online=false;world=null;memory.Clear();}}
     }
     public string Describe(bool test,bool detail=false){
         lock(times){
