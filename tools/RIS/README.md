@@ -1,0 +1,51 @@
+# RIS 0.6.1 | Supervised defense and reward discovery
+
+Installed for Samm and Toe on DreamWeave. A reload or logout clears the travel request. The plugin starts as an observer.
+
+- /ris shows the HUD. The plus button exposes Arm next event.
+- /ris defend arms travel and defense for one new supported world event. Use this for the trial.
+- /ris join requests defense for a recent supported event. Joining late can miss the initial enemy list and pre-event baseline.
+- /ris arm waits for one new supported world warning, rally or start on this character. Travel starts without another prompt. Do this before the announcement.
+- /ris go requests the current supported notice up to three minutes old, including progress. An unsupported or completed notice cannot dispatch.
+- /ris cancel disarms or ends the trip and requests a stop for RIS walking. /rnav stop can stop a walk directly. A recall or portal already accepted by the server may still complete.
+- /ris hide only hides the HUD.
+
+The listener requires an anchored event tag and matching known town and coordinates, or the special Captain Tulmada announcement. Multiple destinations, allegiance formats and ambiguous invitations stay advisory. Live chat type and receipt of the server tag still need confirmation. RIS never uses raw message text as a command.
+
+## Allegiance Avatar observer
+
+Automatic listening begins on reload. A recognized Gones allegiance call or Avatar allegiance event starts up to 45 minutes of observation. Use /ris avatar to start directly, /ris avatar off to stop and mute for this login, and /ris avatar auto to enable listening again. Expand the Avatar header to see counts. A crate receipt cue shortens the remaining window to 90 seconds.
+
+A pending world arm clears on start. An active world trip takes precedence, so cancel that trip first if needed. Re-arm world travel yourself afterward. The observer cannot stop separate macros from recovering after death. Manage those separately during the trial.
+
+Look for [RIS Avatar] in the normal Rynth log. Counts reflect observed casts, fellowship changes, death and transit evidence, and candidate objects, including pre-existing crates. Same-block returns can be ambiguous. No inventory interaction, commands, outgoing chat, or API calls. Per observation the observer keeps up to 32 queued cues, 256 object IDs, 100 unique cast labels and 160 detail lines plus a closing summary. Object queries run every two seconds while active and alive.
+
+## Operation
+
+RIS records a descriptive macro label, pauses a running RynthAi macro, uses /tn when outside the local area, enables RynthNav portal routing with /rnav portals on in Town Network and dispatches /rnav go with formatted coordinates. This setting can remain enabled. RynthNav handles pathfinding and local avoidance using your settings. The embedded Town Network walks and portal scan are advisory. For Tulmada the destination is the Valley landing at 58.5N, 10.3W. Defense looks for Captain Tulmada on radar and uses his observed position once. Remaining at the landing may require manual intervention if he never appears.
+
+Position within eight yards counts as arrival. A trip has a three-minute limit, one recall retry and one short-walk retry. A death during travel resets routing after respawn. Travel-only mode hands off at arrival. Defense can route back after death or drift, up to four returns during a 20-minute trial. An existing RynthNav walk blocks departure. RIS stops Outdoor Hunt before starting the local macro. It temporarily disables navigation, meta execution and looting, then restores tracked settings on exit where possible. Check settings after a disconnect. Restart the previous activity yourself. RynthNav portal routing may stay enabled.
+
+## Reading the C# during an event
+
+The game sends chat through OnChatWindowText. The plugin queues notices for the next update. Observe recognizes the event site and starts a Trial, which holds the state for this event. A matching end announcement stops defense even when enemies remain.
+
+Every four seconds Field.Boundary sorts nonattackable wisp positions by angle around the announcement. It looks for at least four markers at similar distances without a large angular gap. It estimates a safe circle inside their connecting chords and subtracts three yards, with a two-yard minimum and an 18-yard maximum. A missing ring gives a 12-yard fallback or retains a smaller prior limit. This is an estimate around the announced point. A displaced or irregular ring can fool it. Outside the limit RIS suspends attacks and waits half a second before correcting position.
+
+    var picked=t.Field.Pick(enemies,t.Locked,who.Name=="Toe"?28:22);
+
+The conditional expression chooses Toe's 28-yard range or Samm's 22 yards. Pick also checks how far the mob is from the event center. It skips mobs seen during the warning, prefers the announced families and higher levels, and gives the current target a bonus to reduce switching. No candidate means combat stays off. The native target lock is a preference. Other plugins and area spells may still affect unrelated mobs.
+
+A positive damage line matching the chosen name is evidence. Only the server knows participation. RewardWatch compares nearby objects against earlier sightings for 90 seconds after the end. Newly seen can also mean newly in radar. Claim manually and keep crates sealed.
+
+A useful later API project would compare sanitized event summaries for missed families, boundary detection and recurring reward template IDs. All current decisions run locally.
+
+## Validation
+
+Run dotnet run --project Replay -c Release from tools/RIS, optionally adding -- and a local Discord text or JSON export path. Export normalization runs offline only. Build with dotnet publish RIS.csproj -c Release using the repository SDK and installed PluginShared. The session-local notice history holds 64 items. RIS writes travel transitions to RynthCore's ordinary log. No private chat export, external model, background capture or Keyfer dependency.
+
+The supplied sample yielded 12 warnings, 14 starts, two rallies and 13 completions. Offline tests exercise routing decisions and do not send commands to a game client. See the included RynthCore and RynthSuite licenses.
+
+## Official mark
+
+Brand/Rook.png is the original transparent Rook logo. Rook24.rgba is its 24 x 24 straight-alpha HUD rendition, embedded in the DLL. The teal shades and chess battlements identify Rook across the suite.

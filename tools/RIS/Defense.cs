@@ -1,0 +1,172 @@
+namespace RynthIntelligence;
+public sealed partial class RisPlugin {
+    sealed class Trial(Notice n,Destination target,long now){
+        public Notice Start=n;
+        public Destination Center=target;
+        public Field Field=new();
+        public RewardWatch Rewards=new();
+        public DefenseSettings Settings=new();
+        public long Expires=now+20*60_000,Scan,Check,Wait,OutsideSince;
+        public bool OnSite,Prepared,OwnMacro,Settling,FinishSeen,Combat;
+        public int Trips;
+        public uint Locked;
+        public volatile string Focus="";
+        public int Hits;
+    }
+    volatile Trial? trial;
+    volatile bool defend;
+    volatile string trialHud="";
+    void Observe(Notice n,string raw,DateTime utc,long now,bool manual=false){
+        if(trial==null){
+            travel.Signal(n,utc,now,manual);
+            if(!defend||!travel.Live||travel.Site!=n.Site||travel.Target==null)return;
+            trial=new(n,travel.Target,now);
+            Host.Log("[RIS] Defense requested | "+n.Place+" | "+opening);
+        }
+        var t=trial;
+        if(t.Start.Site!=n.Site||t.Rewards.Ended)return;
+        if(n.Terminal){t.FinishSeen=true;return;}
+        if(n.Phase is Phase.Started or Phase.Progress){
+            t.Field.Started=true;
+            var families=Field.Families(raw);
+            if(families.Length>0)t.Field.Factions=families;
+        }
+    }
+    void Hit(Session who,string line){
+        var t=trial;
+        if(t==null||!ReferenceEquals(who,owner)||!t.OnSite||t.FinishSeen||t.Rewards.Ended)return;
+        var focus=t.Focus;
+        if(focus.Length>0&&Participation.Damage(line,focus)&&Interlocked.Increment(ref t.Hits)==1)
+            Host.Log("[RIS] First matching damage | "+focus+" | credit unverified");
+    }
+    bool LocalCommand(string cmd){
+        dispatching=true;
+        try{return Host.InvokeChatParser(cmd);}finally{dispatching=false;}
+    }
+    void ReleaseLock(Trial t){
+        t.Focus="";
+        if(t.Locked!=0){LocalCommand("/ra targetlock off");t.Locked=0;}
+    }
+    bool Release(Trial t,Session who){
+        t.Focus="";
+        if(Host.GetPlayerId()!=who.Id||!ReferenceEquals(who,owner))return false;
+        EventHost api=new(Host);
+        if(t.OwnMacro&&ActivityReader.Running(Host)==true)ActivityReader.Pause(Host);
+        t.OwnMacro=false;
+        ReleaseLock(t);
+        string failed=t.Settings.Restore(api.Get,api.Set);
+        t.Combat=false;t.Prepared=false;t.Settling=false;
+        if(failed.Length!=0)Host.Log("[RIS] Check restoration | "+failed);
+        return failed.Length==0;
+    }
+    void EndTrial(Session who,string reason,bool overrideNav=false){
+        if(trial is {} t){
+            if(!Release(t,who))reason+=" | check settings";
+            Host.Log($"[RIS] {reason} | matching hits {t.Hits} | candidates {t.Rewards.Count}");
+        }
+        trial=null;defend=false;trialHud="";
+        var stop=travel.Finish(reason);
+        if(!overrideNav)Dispatch(who,stop);
+    }
+    void ToggleCombat(Trial t,EventHost api,bool on){
+        if(t.Combat==on)return;
+        string wanted=on?"1":"0";
+        if(!api.Set("EnableCombat",wanted)||api.Get("EnableCombat")!=wanted)
+            throw new InvalidOperationException("Combat switch failed");
+        t.Settings.Expect("EnableCombat",wanted);t.Combat=on;
+    }
+    void ReturnToEvent(Trial t,Session who,long now,string reason){
+        if(!Release(t,who)||++t.Trips>4){EndTrial(who,"Check event position");return;}
+        t.OnSite=false;t.OutsideSince=0;t.Wait=now+1000;t.Check=0;
+        travel.Return(t.Start,t.Center,now,t.Field.Limit);
+        Host.Log("[RIS] "+reason+" | return to "+t.Center.Name);
+    }
+    void Defend(Session who,long now,bool haveVitals){
+        if(trial is not {} t)return;
+        EventHost api=new(Host);
+        if(t.FinishSeen&&!t.Rewards.Ended){
+            if(!Release(t,who)){EndTrial(who,"Check event settings");return;}
+            Dispatch(who,travel.Finish("Event ended"));
+            t.Rewards.MarkEnd(now);t.Scan=0;
+        }
+        if(t.Rewards.Ended&&now>=t.Rewards.Until){
+            EndTrial(who,$"Done | {t.Hits} hits | {t.Rewards.Count} candidates | manual claim");return;
+        }
+        if(!t.Rewards.Ended&&now>=t.Expires){EndTrial(who,"Event timeout | take control");return;}
+        if(!haveVitals||!Host.HasIsPortaling||Host.IsPortaling())return;
+        if(t.OnSite&&dead&&!t.Rewards.Ended){ReturnToEvent(t,who,now,"Death");return;}
+        if(dead||travel.Live)return;
+        if(!t.OnSite&&!t.Rewards.Ended){
+            if(!travel.Arrived){EndTrial(who,travel.Status);return;}
+            t.OnSite=true;t.Scan=0;t.Wait=now+600;
+        }
+        if(!Host.TryGetPlayerPose(out var cell,out var x,out var y,out _,out _,out _,out _,out _))return;
+        Pose here=new(cell,x,y);
+        if(!here.Outdoor){
+            if(t.OnSite&&!t.Rewards.Ended)ReturnToEvent(t,who,now,"Left area");
+            return;
+        }
+        if(t.Rewards.Ended){
+            if(now>=t.Scan){
+                t.Scan=now+2000;
+                if(t.Center.Distance(here)<=65)api.Scan(t.Rewards,t.Center,t.Center.Valley,out _);
+            }
+            trialHud=$"Reward watch | {t.Rewards.Count} candidates | claim manually\n"+t.Rewards.Latest;
+            return;
+        }
+        if(now>=t.Scan){
+            t.Scan=now+4000;
+            api.Scan(t.Rewards,t.Center,t.Center.Valley,out var captain);
+            if(t.Center.Valley&&captain!=null&&t.Center.Name!="Captain Tulmada")t.Center=captain;
+            api.Markers(t.Field,t.Center);
+        }
+        if(t.Center.Valley&&t.Center.Name!="Captain Tulmada"){
+            trialHud="Valley landing | waiting for Captain in radar";return;
+        }
+        if(t.Center.Distance(here)>t.Field.Limit){
+            if(t.OutsideSince==0)t.OutsideSince=now;
+            ToggleCombat(t,api,false);ReleaseLock(t);
+            if(now-t.OutsideSince>=500)ReturnToEvent(t,who,now,"Outside guard radius");
+            return;
+        }
+        t.OutsideSince=0;
+        if(now<t.Wait||now<t.Check)return;
+        t.Check=now+(t.Hits==0?350:750);
+        var running=ActivityReader.Running(Host);
+        if(!t.Prepared){
+            if(running==null){EndTrial(who,"RynthAi unavailable");return;}
+            if(!t.Settling){
+                if(running==true)ActivityReader.Pause(Host);
+                if(!LocalCommand("/ra hunt stop")){EndTrial(who,"Could not suspend hunting");return;}
+                t.Settling=true;t.Wait=now+600;return;
+            }
+            if(running==true){EndTrial(who,"Macro still active");return;}
+            var error=t.Settings.Apply(who.Name,api.Get,api.Set);
+            if(error!=""){EndTrial(who,error);return;}
+            t.Prepared=true;t.OwnMacro=true;
+            if(!api.Run()){EndTrial(who,"Could not start defense");return;}
+            t.Wait=now+500;trialHud="Local defense | waiting for targets";return;
+        }
+        if(running!=true){EndTrial(who,"Macro stopped | manual control");return;}
+        if(api.Get("EnableNavigation")!="0"||api.Get("EnableMeta")!="0"||api.Get("EnableLooting")!="0"){
+            EndTrial(who,"Settings changed | manual control");return;
+        }
+        var enemies=api.Enemies(t.Center,here);
+        if(!t.Field.Started){
+            foreach(var e in enemies)if(t.Field.Before.Count<256)t.Field.Before.Add(e.Id);
+        }
+        var picked=t.Field.Pick(enemies,t.Locked,who.Name=="Toe"?28:22);
+        if(picked==null||picked.Id!=t.Locked){
+            ToggleCombat(t,api,false);
+            ReleaseLock(t);
+            if(picked!=null&&api.Select(picked)&&LocalCommand("/ra targetlock")){
+                t.Locked=picked.Id;t.Focus=picked.Name;
+                ToggleCombat(t,api,true);
+                Host.Log($"[RIS] Preferred | {picked.Name} | level {picked.Level} | {picked.Range:F0} yd");
+            }
+        }
+        var boundary=t.Field.Wisps>0?$"{t.Field.Wisps} wisps":"fallback";
+        var status=!t.Field.Started?"Waiting for start":t.Focus.Length==0?"Watching spawns":t.Focus;
+        trialHud=$"{status} | {t.Hits} matching hits\n{t.Field.Limit} yd guard ({boundary}) | credit unverified";
+    }
+}
