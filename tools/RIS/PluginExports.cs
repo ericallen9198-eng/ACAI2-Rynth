@@ -33,7 +33,7 @@ public static unsafe class PluginExports
     public static void Message(uint opcode,byte* data,int length){
         try{
             var msg=RynthCore.PluginSdk.Net.ServerMessage.FromCallback(opcode,data,length);
-            if(msg.IsGameEvent&&msg.EventType==0x01B2)Runtime.Plugin?.Incoming(msg.EventBody);
+            if(msg.IsGameEvent&&msg.EventType is 0x01B2 or 0x01B4)Runtime.Plugin?.Incoming(msg.EventBody,msg.EventType==0x01B4);
         }catch{}
     }
     [UnmanagedCallersOnly(EntryPoint="RynthPluginOnChatWindowText",CallConvs=[typeof(CallConvCdecl)])]

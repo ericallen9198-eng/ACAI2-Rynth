@@ -5,8 +5,8 @@ using ImGuiNET;
 namespace RynthIntelligence;
 
 public sealed partial class RisPlugin:RynthPluginBase {
-    public const string Version="0.13.0";
-    sealed record Session(uint Id,string Name);
+    public const string Version="0.14.0";
+    sealed record Session(uint Id,string Name){public bool Full=>(Id,Name) is (Frame.Toe,"Toe") or (Frame.Samm,"Samm");}
     sealed record Line(Session Owner,string Text,int Type,DateTime At);
     sealed record Snapshot(Session Owner,Notice[] Events,int Duplicates,int Drops,bool Dead,int Deaths,string Opening,string Leg);
     readonly ConcurrentQueue<Line> inbox=new();
@@ -21,8 +21,8 @@ public sealed partial class RisPlugin:RynthPluginBase {
     bool incomingEnabled;
     volatile IncomingFire incoming=new();
     volatile int fire;
-    internal void Incoming(ReadOnlySpan<byte> body){
-        if(incomingEnabled&&owner?.Id==Frame.Toe)incoming.Record(body,Environment.TickCount64);
+    internal void Incoming(ReadOnlySpan<byte> body,bool evade){
+        if(incomingEnabled&&owner!=null)incoming.Record(body,Environment.TickCount64,evade);
     }
     Spot LocateAttacker(uint id,string name){
         if(!Host.TryGetObjectPosition(id,out var cell,out var x,out var y,out var z)||
@@ -31,10 +31,16 @@ public sealed partial class RisPlugin:RynthPluginBase {
            !Host.ObjectIsAttackable(id)||(Host.TryGetObjectInstanceIdProperty(id,44,out var pet)&&pet!=0))return default;
         return new(cell,x,y,z);
     }
+    void UpdateFire(Spot here,float w,float z,long now,World? sample){
+        try{
+            int flags=incoming.Step(new(here,w,z,now),sample,LocateAttacker);
+            fire=incomingEnabled?flags:flags&~IncomingFire.Enabled;
+        }catch{fire=0;incoming=new();}
+    }
     public override int Initialize(){
-        try{incomingEnabled=Host.HasServerMessages&&Host.SetServerMessageInterest(ReadOnlySpan<uint>.Empty,new uint[]{0x01B2})==1;}catch{incomingEnabled=false;}
-        Host.Log("[RIS] Physical hit stream | "+(incomingEnabled?"on":"unavailable"));
-        Host.Log("[RIS] Event Director 0.13.0 | /ris arm | /ris cancel");return 0;}
+        try{incomingEnabled=Host.HasServerMessages&&Host.SetServerMessageInterest(ReadOnlySpan<uint>.Empty,new uint[]{0x01B2,0x01B4})==1;}catch{incomingEnabled=false;}
+        Host.Log("[RIS] Physical hit and evade stream | "+(incomingEnabled?"on":"unavailable"));
+        Host.Log("[RIS] Event Director 0.14.0 | /ris arm | /ris cancel");return 0;}
     WorldScan scanner=new();
     volatile Telemetry? telemetry;
     bool bridgeUnavailable;
@@ -52,6 +58,7 @@ public sealed partial class RisPlugin:RynthPluginBase {
     public override void OnChatBarEnter(string? text,ref int eat){
         if(owner is not Session who||text==null||eat!=0||dispatching)return;
         var cmd=text.Trim().ToLowerInvariant();
+        if(!who.Full){if(cmd is "/ris" or "/ris show" or "/ris hide"){show=cmd!="/ris hide";eat=1;}return;}
         if(cmd.StartsWith("/facet")||cmd.StartsWith("/abilities"))telemetry?.Sync.Command(cmd,Environment.TickCount64);
         if(engaged&&(cmd=="/rnav stop"||cmd.StartsWith("/rnav go ")||cmd.StartsWith("/rnav goto ")))Request(who,"override");
         if(engaged&&cmd=="/ra stop")Request(who,"cancel");
@@ -66,6 +73,8 @@ public sealed partial class RisPlugin:RynthPluginBase {
     public override void OnChatWindowText(string? text,int type,ref int eat){
         var who=owner;
         if(who==null||string.IsNullOrEmpty(text)||text.Length>12000)return;
+        incoming.MagicLine(text,Environment.TickCount64);
+        if(!who.Full)return;
         if(who.Id==Frame.Toe)telemetry?.Bow.Chat(text,Environment.TickCount64);
         telemetry?.Listen(text,Environment.TickCount64);
         if(text.Length<=512&&avatarQueue.Count<32&&
@@ -86,11 +95,23 @@ public sealed partial class RisPlugin:RynthPluginBase {
         if(owner?.Id!=id){
             if(owner!=null)Clear();
             if(id==0||!Host.TryGetWorldName(out var world)||!string.Equals(world,"DreamWeave",StringComparison.OrdinalIgnoreCase)||
-               !Host.TryGetObjectName(id,out string name)|| (id,name) is not ((1342177480,"Samm") or (1342178333,"Toe"))){next=now+1000;return;}
+               !Host.TryGetObjectName(id,out string name)|| string.IsNullOrWhiteSpace(name)){next=now+1000;return;}
             owner=new(id,name);
         }
         var who=owner;
         if(who==null)return;
+        if(!who.Full){
+            view??=new(who,[],0,0,false,0,"","");
+            try{
+                bool good=Host.TryGetPlayerPose(out var cell,out var x,out var y,out var z,out var w,out _,out _,out var q);
+                Spot here=good&&Host.HasIsPortaling&&!Host.IsPortaling()&&Host.TryGetPlayerVitals(out var health,out _,out _,out _,out _,out _)&&health>0?new(cell,x,y,z):default;
+                var sample=scanner.Step(Host,id,here,now,true);
+                UpdateFire(here,w,q,now,sample);
+                telemetry??=new Telemetry(0,Frame.Passive);
+                telemetry.Publish(new Frame{Flags=fire});
+            }catch{fire=0;}
+            return;
+        }
         bool changed=view==null||view.Drops!=dropped;
         Control(who,now);
         bool haveVitals=Host.TryGetPlayerVitals(out var hp,out var max,out var st,out var sm,out var mp,out var mm)&&max>0;
@@ -138,11 +159,7 @@ public sealed partial class RisPlugin:RynthPluginBase {
                 telemetry??=new Telemetry(who.Id);
                 telemetry.Sync.Expire(now);
                 var worldSample=scanner.Step(Host,who.Id,position&&!transit?new Spot(loc,px,py,pz):default,now,telemetry.Connected);
-                if(who.Id==Frame.Toe&&incomingEnabled){
-                    try{
-                        fire=incoming.Step(new(position&&!transit&&!dead?new Spot(loc,px,py,pz):default,qw,qz,now),worldSample,LocateAttacker);
-                    }catch{fire=0;incomingEnabled=false;Host.Log("[RIS] Incoming monitor unavailable");}
-                }
+                UpdateFire(position&&!transit&&!dead?new Spot(loc,px,py,pz):default,qw,qz,now,worldSample);
                 telemetry.Publish(new Frame{
                     Player=who.Id,Hp=(int)hp,MaxHp=(int)max,Stamina=(int)st,MaxStamina=(int)sm,Mana=(int)mp,MaxMana=(int)mm,
                     Cell=position&&!transit?loc:0,X=position&&!transit?px:0,Y=position&&!transit?py:0,Z=position&&!transit?pz:0,
@@ -175,7 +192,11 @@ public sealed partial class RisPlugin:RynthPluginBase {
             DateTime now=DateTime.UtcNow;
             var n=snap.Events.FirstOrDefault(x=>x.Phase!=Phase.Review&&now>=x.At&&now-x.At<TimeSpan.FromMinutes(30));
             RookMark.Header(w,watch!=null?"Avatar":trial is {} currentTrial?(currentTrial.Rewards.Ended?"Rewards":"Defense"):engaged?(defend?"Armed":"Travel"):n==null?"Listening":n.Phase.ToString(),engaged||n!=null?Gold:Soft,Mint,()=>details=!details,()=>show=false,details);
-            if((fire&IncomingFire.Rear)!=0)ImGui.TextColored(Gold,"Hit | likely rear fire");
+            int evidence=fire;
+            int level=IncomingFire.Level(evidence);
+            if(level!=0)ImGui.TextColored(level switch{3=>new Vector4(1,.28f,.33f,1),2=>new Vector4(1,.53f,.15f,1),_=>new Vector4(1,.88f,.22f,1)},IncomingFire.Alert(evidence));
+            if(IncomingFire.Magic(evidence) is {Length:>0} magic)ImGui.TextColored(Mint,magic);
+            if(!snap.Owner.Full){if(details)ImGui.TextWrapped(snap.Owner.Name+" | threats only");return;}
             if(details&&telemetry?.Sync.Status is {Length:>0} sync)ImGui.TextWrapped(sync);
             if(details)ImGui.TextColored(Soft,telemetry?.Connected==true?"Director | connected":"Director | offline");
             if(watch!=null){

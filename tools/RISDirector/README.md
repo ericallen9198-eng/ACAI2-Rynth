@@ -1,4 +1,4 @@
-# RIS Director 1.8 and RIS 0.13.0
+# RIS Director 1.9 and RIS 0.14.0
 
 This companion takes read-only DreamWeave telemetry from the existing RIS plugin. Reload the plugin and expand /ris to see the pipe connection. Existing RIS event features remain separate. The bridge never sends commands to the game. The Director makes external requests only when launched with --advisor. It does not log telemetry.
 
@@ -116,4 +116,8 @@ Read only. With Toe in missile stance the existing frame carries quantized facin
 Use --advice for live bow hints and --codex preview Toe or --codex preview Samm for illustrative situations. Samm's selected facts depend on recovery, allies, pets, ring and ranged conditions. No changes to request limits.
 
 ## Incoming physical hits
-Toe only. RIS subscribes to defender notification 0x01B2. Positive damage is required. Names remain local. A complete recent scan without mob overflow must show a unique matching hostile. RIS checks the current position against the poses bracketing the hit, within the 120 degree rear sector and at least 10 horizontal yards away, within 40 yards overall. The HUD and --advice show likely rear fire for up to four seconds, clearing earlier after turning or losing the source. Direction and missile use are estimates. The protocol supplies neither projectile identity nor source bearing. Evades, spell hits and unknown attackers do not cause alerts. Existing arrow accuracy logic stays independent. No new API call path or movement controls.
+Every DreamWeave character. RIS uses 0x01B2 for physical hits with positive damage and 0x01B4 for incoming evades. Names remain local. A complete recent scan without mob overflow must show a unique matching hostile. RIS checks the current position against the poses bracketing the hit, within the 120 degree rear sector and at least 10 horizontal yards away, within 40 yards overall. The HUD and --advice show likely rear fire for up to four seconds, clearing earlier after turning or losing the source. Direction and missile use are estimates. The protocol supplies neither projectile identity nor source bearing. Unknown attackers never establish bearing. Existing arrow accuracy logic stays independent. No new API call path or movement controls.
+
+## Threat HUD
+Yellow indicates a rear candidate named Hurler, Archer or Thrower by suffix. Orange indicates an evaded rear physical attack. Red indicates a damaging rear physical hit and takes priority. Hit and evade attribution requires a unique name match, so multiple identical mobs can leave direction unknown. Spell damage, drains and resists use separate four-second indicators based on incoming combat text regardless of orientation. Beneficial casts and general enchantment messages are excluded.
+Samm and Toe retain their regular profiles. Other DreamWeave characters have a local threat HUD and an alert-only pipe (up to eight simultaneous extra sessions, identified by PID). They send no world list, vitals, character names or chat and do not enter the API advisor or event controller. Use /ris show or /ris hide.

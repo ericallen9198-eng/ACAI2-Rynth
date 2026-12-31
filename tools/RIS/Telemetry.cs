@@ -16,6 +16,7 @@ internal struct Frame {
     public Guid Login;
     public static readonly int Session=SessionNumber();
     static int SessionNumber(){using var p=Process.GetCurrentProcess();return p.SessionId;}
+    public static string Passive=>"Rynth.RIS.1."+Session+".threats";
     public static string Pipe(uint id)=>"Rynth.RIS.1."+Session+"."+Name(id);
     public static string Name(uint id)=>id switch{Samm=>"Samm",Toe=>"Toe",_=>"unknown"};
     public readonly bool Valid(uint expected,double age)=>Tag==Magic&&Player==expected&&

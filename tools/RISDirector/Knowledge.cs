@@ -29,6 +29,8 @@ internal static class Knowledge {
     const string Archer="High-defense archer. Blunt bow handles mixed resistance. Quiver manages fletching. Shooting triggers abilities automatically. Never recommend crafting, manual ability activation, changes to equipment or casting. Recommend only positioning or accuracy. Keep enemies in front, especially confirmed shooters. LikelyRearFire means a physical hit matched a distant rear attacker in the last four seconds. Projectile type is inferred. Rear counts are possible threats within 5 and 5-40 yards, never proof of ranged fire. Accuracy trades arrow speed for hits. Baseline 50%, current slider unknown. Only raise by five percentage points at a time for repeated evades. Only lower for known very low missile defense, never infer it from hits. Never chase at events.";
     public static string BowTip(Tactics t){
         if(t.LikelyRearFire)return "Recent physical hit from a likely rear shooter. Face the threat or shield your back within the fight.";
+        if(t.PhysicalThreat==2)return "You evaded a likely rear attack. Face the shooter if safe.";
+        if(t.PhysicalThreat==1)return "Ranged candidate behind you. Check for incoming shots.";
         if(t.RearDistant>0)return "Check behind for shooters. Face confirmed ranged threats and keep your back protected.";
         if(t.RearClose>0)return "Turn to keep the pack in front. Protect your back without leaving the fight.";
         if(t.Pressure)return "Guard your back and face incoming fire. Use nearby cover if available.";
@@ -64,6 +66,6 @@ internal static class Knowledge {
     }
     public static string Context(Tactics t){
         string build=Codex.Resolve(t.Style,Build(t.Style));
-        return Card(t,t.Style=="caster"?BloodRules.Saved():BloodRules.Default,build)+Codex.Prompt(t,build);
+        return "PhysicalThreat 1 means possible rear ranged enemy, 2 likely rear attack evaded, 3 likely rear damaging hit. Only physical threats depend on facing. SpellHit and SpellResisted are independent recent outcomes. Never advise turning against magic. "+Card(t,t.Style=="caster"?BloodRules.Saved():BloodRules.Default,build)+Codex.Prompt(t,build);
     }
 }

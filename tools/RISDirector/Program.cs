@@ -70,6 +70,7 @@ using var singleton=new EventWaitHandle(false,EventResetMode.ManualReset,@"Local
 if(!first)return;
 using var shutdown=new CancellationTokenSource();
 Console.CancelKeyPress+=(_,e)=>{e.Cancel=true;shutdown.Cancel();};
+var passive=new ThreatListener();
 var sessions=new[]{new StreamState(Frame.Samm),new StreamState(Frame.Toe)};
 Advisor? advisor=args.Length==1?new Advisor():null;
 async Task Loop(StreamState? stream,CancellationToken ct,bool detail=false,bool advice=false){
@@ -82,13 +83,14 @@ async Task Loop(StreamState? stream,CancellationToken ct,bool detail=false,bool 
             var text=$"RIS Director x64 PID {Environment.ProcessId} | private {p.PrivateMemorySize64/1048576.0:F1} MiB\n"+
                 string.Join("\n",sessions.Select(s=>s.Describe(false,detail)))+"\n";
             if(advice)text=(advisor?.Summary??"AI disabled | start with --advisor")+"\n"+string.Join("\n",sessions.Select(s=>s.Advice()))+"\n";
+            text+=passive.Describe();
             using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);deadline.CancelAfter(1500);
             try{await server.WriteAsync(Encoding.UTF8.GetBytes(text),deadline.Token);}catch(OperationCanceledException){}
         }catch(OperationCanceledException)when(ct.IsCancellationRequested){return;}
         catch(IOException){await Task.Delay(100);}
     }
 }
-await Task.WhenAll(Loop(sessions[0],shutdown.Token),Loop(sessions[1],shutdown.Token),Loop(null,shutdown.Token),Loop(null,shutdown.Token,true),Loop(null,shutdown.Token,false,true),advisor?.Run(sessions,shutdown.Token)??Task.CompletedTask);
+await Task.WhenAll(passive.Run(shutdown.Token),Loop(sessions[0],shutdown.Token),Loop(sessions[1],shutdown.Token),Loop(null,shutdown.Token),Loop(null,shutdown.Token,true),Loop(null,shutdown.Token,false,true),advisor?.Run(sessions,shutdown.Token)??Task.CompletedTask);
 
 sealed partial class StreamState(uint id){
     internal Func<uint,string,string> Import=Codex.Live;

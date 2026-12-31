@@ -101,7 +101,7 @@ static class Checks {
             if(duplicate)radar.Add(mob with{Id=2,Label="Hurler",Point=where,Range=16});
             var detector=new IncomingFire();
             Spot Locate(uint id,string name)=>where;
-            Verify(detector.Step(new(pos,1,0,1000),radar,Locate)==IncomingFire.Enabled,"presence alone is not fire");
+            Verify((detector.Step(new(pos,1,0,1000),radar,Locate)&~IncomingFire.Watch)==IncomingFire.Enabled,"presence alone is not fire");
             detector.Record(hitPacket,1100);
             int state=detector.Step(new(pos,1,0,late?1700:1250),null,Locate);
             if(turn)return detector.Step(new(pos,0,1,1500),null,Locate);
@@ -110,9 +110,32 @@ static class Checks {
         }
         int fired=ObserveFire(shooter);
         Verify(Tactics.From(archerFrame with{Flags=fired},behind,100,0,12) is {LikelyRearFire:true,RecentPhysicalHit:true,BowPlan:"guard"}&&
-            !Tactics.From(archerFrame with{Player=Frame.Samm,Flags=fired},behind,100,0,12).LikelyRearFire,"Toe only, hit and rear shooter");
+            Tactics.From(archerFrame with{Player=Frame.Samm,Flags=fired},behind,100,0,12).LikelyRearFire,"Both profiles, hit and rear shooter");
         foreach(int state in new[]{ObserveFire(shooter,true),ObserveFire(shooter,turn:true),ObserveFire(shooter,incomplete:true),ObserveFire(shooter,late:true),ObserveFire(shooter,wait:true),ObserveFire(shooter with{Y=87}),ObserveFire(shooter with{Y=105}),ObserveFire(default)})
             Verify((state&IncomingFire.Rear)==0,"reject ambiguous, nearby, front, stale or missing attacker");
+        var sensor=new IncomingFire();
+        var threats=new World{Total=1,Inspected=1};
+        threats.Add(mob with{Id=9,Label="Jadeback Frosthurler",Point=shooter,Range=16});
+        int TickThreat(long at,bool north=true)=>sensor.Step(new(pos,north?1:0,north?0:1,at),threats,(_,_)=>shooter);
+        var ev=new byte[24];ev[0]=20;"Jadeback Frosthurler"u8.CopyTo(ev.AsSpan(2));
+        Verify(IncomingFire.Level(TickThreat(1000))==1&&IncomingFire.Attacker(ev,true)=="Jadeback Frosthurler","yellow and defender evade name");
+        sensor.Record(ev,1080,true);
+        var orange=TickThreat(1250);
+        Verify(IncomingFire.Level(orange)==2&&(orange&IncomingFire.Physical)==0&&Tactics.From(archerFrame with{Flags=orange},threats,99,0,10).Evades==0,"orange does not affect outgoing accuracy");
+        var actual=new byte[56];ev.CopyTo(actual,0);actual[36]=5;
+        sensor.Record(actual,1330);sensor.Record(ev,1360,true);
+        sensor.MagicLine("You resist the spell cast by Virindi Master",1400);
+        sensor.MagicLine("Critical hit! Virindi Master burns you for 42 points with Flame Bolt VII.",1410);
+        var red=TickThreat(1500);
+        Verify(IncomingFire.Level(red)==3&&IncomingFire.Magic(red)=="Spell hit + resist","red priority and mixed magic");
+        var turned=TickThreat(1750,false);
+        Verify(IncomingFire.Level(turned)==0&&IncomingFire.Magic(turned)=="Spell hit + resist","magic independent of facing");
+        sensor=new IncomingFire();
+        sensor.MagicLine("[General] Test says, You resist the spell cast by X",1800);
+        sensor.MagicLine("You cast Heal Self on you",1810);
+        Verify(IncomingFire.Magic(TickThreat(1900,false))=="","ignore chat and friendly cast");
+        sensor.MagicLine("Virindi casts Drain I and drains 3 points of your mana.",2000);
+        Verify(IncomingFire.Magic(TickThreat(2150,false))=="Spell hit"&&IncomingFire.Magic(TickThreat(6300,false))=="","drain and expiry");
         var guard=Tactics.From(archerFrame,behind,100,0,12);
         var adjust=guard with{RearDistant=0};
         Verify(guard.RearDistant==1&&guard.RearClose==0&&guard.BowPlan=="guard"&&guard.Evades==3&&guard.Outcomes==8,"rear arc and bow evidence");
@@ -199,5 +222,16 @@ static class Checks {
         }
         tx.Dispose();await tx.Completion.WaitAsync(ct);
         Verify(!tx.Connected,"stop reconnect worker");
+        using var extra=CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var passive=new ThreatListener(name+".extra");
+        var listening=passive.Run(extra.Token);
+        using var sender=new Telemetry(0,name+".extra");
+        while(!sender.Connected)await Task.Delay(25,ct);
+        sender.Publish(new Frame{Flags=red});
+        while(!passive.Describe().Contains("Red | rear hit"))await Task.Delay(25,ct);
+        Verify(passive.Describe().Contains("Spell hit + resist"),"anonymous alert-only session");
+        extra.Cancel();
+        try{await listening.WaitAsync(ct);}catch(OperationCanceledException)when(!ct.IsCancellationRequested){}
+        Verify(passive.Describe()=="","passive cleanup");
     }
 }

@@ -7,10 +7,10 @@ using RynthIntelligence;
 // Only this fixed numeric summary leaves the machine. Never serialize the source world or frame.
 internal record Tactics(string Style,int HpPct,int StaminaPct,int ManaPct,int HpChange,
     int Within5yd,int Within20yd,int PeakWithin5yd,int NearestYd,bool MuleSeen,int OwnPets,
-    bool AvatarVisible,bool AvatarWatch,bool WorldTrial,bool Partial,int Seconds,int InRing,bool CaptainNearby,int RearClose=0,int RearDistant=0,int Outcomes=0,int Evades=0,bool FacingKnown=false,bool HitStream=false,bool RecentPhysicalHit=false,bool LikelyRearFire=false){
+    bool AvatarVisible,bool AvatarWatch,bool WorldTrial,bool Partial,int Seconds,int InRing,bool CaptainNearby,int RearClose=0,int RearDistant=0,int Outcomes=0,int Evades=0,bool FacingKnown=false,bool HitStream=false,bool RecentPhysicalHit=false,bool LikelyRearFire=false,int PhysicalThreat=0,bool EvadedIncoming=false,bool SpellHit=false,bool SpellResisted=false){
     public bool FrequentEvades=>Outcomes>=8&&Evades>=3&&Evades*4>=Outcomes;
     public bool Pressure=>HpChange<=-15||HpPct<70;
-    public string BowPlan=>LikelyRearFire||Pressure||RearClose+RearDistant>0?"guard":FrequentEvades?"accuracy":Within20yd>=2?"group":"lane";
+    public string BowPlan=>PhysicalThreat>0||LikelyRearFire||Pressure||RearClose+RearDistant>0?"guard":FrequentEvades?"accuracy":Within20yd>=2?"group":"lane";
     public static int Pct(int n,int d)=>d<=0?-1:(int)Math.Clamp(100L*n/d,0,100);
     public static Tactics From(Frame f,World w,int initial,int peak,int seconds){
         int yaw=f.Player==Frame.Toe?((f.Flags>>8)&255)-1:-1;
@@ -44,11 +44,12 @@ internal record Tactics(string Style,int HpPct,int StaminaPct,int ManaPct,int Hp
         return new(f.Player==Frame.Samm?"caster":"archer",hp,Pct(f.Stamina,f.MaxStamina),Pct(f.Mana,f.MaxMana),
             hp-initial,near,mid,Math.Max(peak,near),closest==97?-1:closest,mule,pets,avatar,(f.Flags&32)!=0,
             (f.Flags&16)!=0,w.Inspected<w.Total||w.Matches>w.Items.Count,seconds,ring,captain,rear,far,outcomes,misses,yaw is >=0 and <128,
-            f.Player==Frame.Toe&&(f.Flags&IncomingFire.Enabled)!=0,
-            f.Player==Frame.Toe&&(f.Flags&IncomingFire.Physical)!=0,
-            f.Player==Frame.Toe&&(f.Flags&IncomingFire.Rear)!=0);
+            (f.Flags&IncomingFire.Enabled)!=0,
+            (f.Flags&IncomingFire.Physical)!=0,
+            (f.Flags&IncomingFire.Rear)!=0,IncomingFire.Level(f.Flags),(f.Flags&IncomingFire.Evade)!=0,
+            (f.Flags&IncomingFire.Spell)!=0,(f.Flags&IncomingFire.Resist)!=0);
     }
-    public string Signal=>LikelyRearFire?"likely rear fire":CaptainNearby?"Captain defense":AvatarWatch&&AvatarVisible?"avatar":WorldTrial?"event":HpPct<=55?"low health":
+    public string Signal=>LikelyRearFire?"likely rear fire":PhysicalThreat==2?"rear evade":PhysicalThreat==1?"rear watch":CaptainNearby?"Captain defense":AvatarWatch&&AvatarVisible?"avatar":WorldTrial?"event":HpPct<=55?"low health":
         HpChange<=-20?"health drop":Style=="archer"&&RearClose+RearDistant>0?"rear exposure":Style=="archer"&&FrequentEvades?"evades":(Style=="caster"?InRing>=2:Within5yd>=3)?"close group":ManaPct is >=0 and <25||StaminaPct is >=0 and <20?"resource low":
         Within20yd>0?"contact":"";
 }

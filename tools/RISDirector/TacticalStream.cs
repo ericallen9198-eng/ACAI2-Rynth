@@ -36,15 +36,13 @@ sealed partial class StreamState {
             adviceFor=r;answered=Stopwatch.GetTimestamp();note=text;return true;
         }
     }
-    string IncomingStatus=>(last.Flags&IncomingFire.Enabled)==0?"stream unavailable":
-        (last.Flags&IncomingFire.Rear)!=0?"physical hit | likely ranged from rear":
-        (last.Flags&IncomingFire.Physical)!=0?"physical hit | rear fire unverified":"listening";
+    string IncomingStatus=>Stopwatch.GetElapsedTime(last.At).TotalSeconds>=2?"stale":IncomingFire.Describe(last.Flags);
     public string Advice(){
         lock(times){
             if(!online)return Frame.Name(id)+" | offline";
             string bow=id==Frame.Toe&&ReadTactics() is {} current&&current.Data.FacingKnown?
                 $"\n  Bow | rear candidates {current.Data.RearClose} close, {current.Data.RearDistant} farther | evades {current.Data.Evades}/{current.Data.Outcomes} | "+Knowledge.BowTip(current.Data):"";
-            if(id==Frame.Toe)bow+="\n  Incoming | "+IncomingStatus;
+            bow+="\n  Incoming | "+IncomingStatus;
             if(adviceFor==null)return Frame.Name(id)+" | no current advice"+bow;
             var seconds=(int)Stopwatch.GetElapsedTime(answered).TotalSeconds;
             var label=seconds<=30&&Related(adviceFor,ReadTactics())?"snapshot":"past snapshot";
