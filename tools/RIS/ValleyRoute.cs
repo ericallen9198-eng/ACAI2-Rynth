@@ -1,5 +1,6 @@
 namespace RynthIntelligence;
 internal static class ValleyRoute {
+    public static bool Contact(string name,uint template,Pose p,float z)=>name=="Captain Tulmada"&&template is 39387 or 1008758&&Floor(p,z)&&Hold.Distance(p)<12;
     public static bool Paid(string line)=>line=="Captain Tulmada tells you, \"You held the line against the Drift itself. Take this, and my thanks.\""||
         (line.StartsWith("Captain Tulmada gives you Fiber (Level ",StringComparison.Ordinal)&&line.EndsWith(").",StringComparison.Ordinal)&&int.TryParse(line.AsSpan("Captain Tulmada gives you Fiber (Level ".Length,line.Length-"Captain Tulmada gives you Fiber (Level ".Length-2),out int level)&&level>0);
     static Destination At(string name,Pose p)=>new(name,p.North,p.East,true);

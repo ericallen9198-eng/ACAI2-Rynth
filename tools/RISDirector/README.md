@@ -1,4 +1,4 @@
-# RIS Director 1.4 and RIS 0.10.0
+# RIS Director 1.4 and RIS 0.10.1
 
 This companion takes read-only DreamWeave telemetry from the existing RIS plugin. Reload the plugin and expand /ris to see the pipe connection. Existing RIS event features remain separate. The bridge never sends commands to the game. The Director makes external requests only when launched with --advisor. It does not log telemetry.
 

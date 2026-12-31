@@ -67,6 +67,7 @@ internal sealed unsafe class EventHost(RynthCoreHost host){
         return host.GetSelectedItemId()==e.Id;
     }
 
+    public uint CaptainId;
     public bool FightingCaptain;
     public string Scan(RewardWatch watch,Destination center,bool valley,out Destination? captain){
         captain=null;
@@ -78,7 +79,7 @@ internal sealed unsafe class EventHost(RynthCoreHost host){
             foreach(var token in group.Trim().Trim('[',']').Split(',',100)){
                 if(seen.Count>=96)break;
                 if(!uint.TryParse(token.Trim(),out uint id)||id==0||!seen.Add(id))continue;
-                if(!host.TryGetObjectPosition(id,out uint cell,out float x,out float y,out _))continue;
+                if(!host.TryGetObjectPosition(id,out uint cell,out float x,out float y,out var elevation))continue;
                 Pose pose=new(cell,x,y);
                 if(!pose.Outdoor||!host.TryGetObjectBitfield(id,out uint flags)||(flags&8)!=0)continue;
                 if(host.TryGetObjectOwnershipInfo(id,out uint pack,out uint wearer,out _)&&(pack!=0||wearer!=0))continue;
@@ -86,6 +87,7 @@ internal sealed unsafe class EventHost(RynthCoreHost host){
                 if(valley&&name.Equals("Captain Tulmada",StringComparison.OrdinalIgnoreCase)&&center.Distance(pose)<=180)
                     captain=new("Captain Tulmada",pose.North,pose.East,true);
                 if(!host.TryGetObjectWcid(id,out var type))type=0;
+                if(valley&&watch.Ended&&ValleyRoute.Contact(name,type,pose,elevation))CaptainId=id;
                 if(valley&&type==1008758&&name=="Captain Tulmada"){FightingCaptain=true;if(!watch.Ended)continue;}
                 var c=watch.See(id,type,name,center.Distance(pose),flags,false);
                 if(c!=null)host.Log($"[RIS] Reward candidate | {c.Name} | id=0x{c.Id:X8} wcid={c.Template} flags=0x{flags:X} cell=0x{cell:X8} {pose.North:F3}N {pose.East:F3}E | {c.Yards:F0} yd from center | newlySeen={c.Late}");

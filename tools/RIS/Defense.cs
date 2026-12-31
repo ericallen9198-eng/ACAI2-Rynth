@@ -13,7 +13,11 @@ public sealed partial class RisPlugin {
         public uint Locked;
         public volatile string Focus="";
         public int Hits;
-        public volatile bool Paid;
+        public volatile bool Paid,Hunt;
+        public bool Victory,Returning,WasRunning;
+        public Destination? Origin;
+        public long NextUse;
+        public string Outcome="";
     }
     volatile Trial? trial;
     volatile bool defend;
@@ -23,11 +27,19 @@ public sealed partial class RisPlugin {
             travel.Signal(n,utc,now,manual);
             if(!defend||!travel.Live||travel.Site!=n.Site||travel.Target==null)return;
             trial=new(n,travel.Target,now);
+            if(trial.Center.Valley&&ActivityReader.Running(Host)==true){
+                trial.WasRunning=true;
+                if(Host.TryGetPlayerPose(out var block,out var px,out var py,out _,out _,out _,out _,out _)){
+                    Pose start=new(block,px,py);
+                    if(start.Outdoor)trial.Origin=new("Previous hunt",start.North,start.East);
+                }
+                LocalCommand("/ra hunt status");
+            }
             Host.Log("[RIS] Defense requested | "+n.Place+" | "+opening);
         }
         var t=trial;
         if(t.Start.Site!=n.Site||t.Rewards.Ended)return;
-        if(n.Terminal){t.FinishSeen=true;return;}
+        if(n.Terminal){t.Victory=n.SpeakToCaptain;t.FinishSeen=true;return;}
         if(n.Phase is Phase.Started or Phase.Progress){
             t.Field.Started=true;
             var families=Field.Families(raw);
@@ -36,7 +48,8 @@ public sealed partial class RisPlugin {
     }
     void Hit(Session who,string line){
         var t=trial;
-        if(t!=null&&ReferenceEquals(who,owner)&&t.Center.Valley&&(t.FinishSeen||t.Rewards.Ended)&&ValleyRoute.Paid(line.Trim())){
+        if(t!=null&&ReferenceEquals(who,owner)&&t.WasRunning&&!t.OnSite&&!t.Returning&&line.StartsWith("[RynthAi] Outdoor hunt: on,",StringComparison.Ordinal))t.Hunt=true;
+        if(t!=null&&ReferenceEquals(who,owner)&&t.Victory&&!t.Returning&&t.Center.Valley&&(t.FinishSeen||t.Rewards.Ended)&&ValleyRoute.Paid(line.Trim())){
             t.Paid=true;return;
         }
         if(t==null||!ReferenceEquals(who,owner)||!t.OnSite||t.FinishSeen||t.Rewards.Ended)return;
@@ -97,7 +110,24 @@ public sealed partial class RisPlugin {
             Dispatch(who,travel.Finish("Event ended"));
             t.Rewards.MarkEnd(now);t.Scan=0;
         }
-        if(t.Paid){EndTrial(who,"Tulmada reward confirmed");return;}
+        if(t.Returning){
+            if(travel.Live||!haveVitals||dead||Host.IsPortaling())return;
+            bool arrived=travel.Arrived;
+            EndTrial(who,t.Outcome+(arrived?" | returned":" | return failed"));
+            if(arrived&&ReferenceEquals(owner,who)&&Host.GetPlayerId()==who.Id&&ActivityReader.Running(Host)==false){
+                if(t.Hunt)LocalCommand("/ra hunt start");
+                if(ActivityReader.Running(Host)==false)api.Run();
+            }
+            return;
+        }
+        if(t.Center.Valley&&t.Rewards.Ended&&(t.Paid||!t.Victory||now>=t.Rewards.Until)){
+            t.Outcome=t.Paid?"Tulmada reward confirmed":"Tulmada payout unconfirmed";
+            Host.Log("[RIS] "+t.Outcome);
+            if(t.WasRunning&&t.Origin!=null&&ActivityReader.Running(Host)==false){
+                t.Returning=true;travel.Return(t.Start,t.Origin,now,7);return;
+            }
+            EndTrial(who,t.Outcome);return;
+        }
         if(t.Rewards.Ended&&now>=t.Rewards.Until){
             EndTrial(who,$"Done | {t.Hits} hits | {t.Rewards.Count} candidates | manual claim");return;
         }
@@ -119,6 +149,16 @@ public sealed partial class RisPlugin {
             if(now>=t.Scan){
                 t.Scan=now+2000;
                 if(t.Center.Distance(here)<=65)api.Scan(t.Rewards,t.Center,t.Center.Valley,out _);
+            }
+            if(t.Victory&&t.Center.Valley){
+                trialHud="Claiming Tulmada reward | waiting for confirmation";
+                if(api.CaptainId!=0&&now>=t.NextUse&&ValleyRoute.Floor(here,z)&&
+                   Host.GetPlayerId()==who.Id&&ReferenceEquals(owner,who)&&!t.Paid&&ActivityReader.Running(Host)==false){
+                    t.NextUse=now+5000;
+                    bool used=Host.UseObject(api.CaptainId);
+                    Host.Log("[RIS] Tulmada interaction | accepted="+used);
+                }
+                return;
             }
             trialHud=$"Reward watch | {t.Rewards.Count} candidates | claim manually\n"+t.Rewards.Latest;
             return;

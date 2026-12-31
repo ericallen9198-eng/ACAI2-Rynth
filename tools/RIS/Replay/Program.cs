@@ -55,6 +55,8 @@ Check(victoryTest.See(42,1008758,"Captain Tulmada",2,16,false)==null,"no early c
 victoryTest.MarkEnd(100);
 Check(victoryTest.See(42,1008758,"Captain Tulmada",2,16,false)!=null&&victoryTest.See(43,1008758,"Enemy",2,16,false)==null,"same template after victory");
 Check(ValleyRoute.Paid("Captain Tulmada gives you Fiber (Level 535).")&&ValleyRoute.Paid("Captain Tulmada tells you, \"You held the line against the Drift itself. Take this, and my thanks.\"")&&!ValleyRoute.Paid("You've earned 68,782,596,096 experience.")&&!ValleyRoute.Paid("[General] Test says, Captain Tulmada gives you Fiber (Level 535)."),"direct Tulmada payout");
+var contact=new Pose(0x72C9001D,95.8f,99);
+Check(ValleyRoute.Contact("Captain Tulmada",1008758,contact,79.7f)&&ValleyRoute.Contact("Captain Tulmada",39387,contact,79.8f)&&!ValleyRoute.Contact("Captain Tulmada",123,contact,79.7f)&&!ValleyRoute.Contact("Captain Tulmada",39387,contact,160)&&!ValleyRoute.Contact("Chest",39387,contact,79),"contact identity and location");
 AvatarTests.Run(Check);DefenseTests.Run(Check,start);Trips.Test(Check,start,won);Routes.Test(Check,start,won,World("The Drift portals over Patriarch's Valley collapse. Captain Tulmada stands victorious - speak with him for your reward.")); Offline.Tests(Check,t);Console.WriteLine($"PASS {checks} offline checks");
 if(args.Length==0)return;
 if(args.Length!=1)throw new ArgumentException("Pass one local .txt or DiscordChatExporter .json file");
