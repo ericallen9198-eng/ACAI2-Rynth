@@ -1,4 +1,4 @@
-# RIS 0.14.0 | Supervised defense and reward discovery
+# RIS 0.15.0 | Supervised defense and reward discovery
 
 Installed for Samm and Toe on DreamWeave. A reload or logout clears the travel request. The plugin starts as an observer.
 
@@ -69,3 +69,5 @@ Every DreamWeave character. RIS uses 0x01B2 for physical hits with positive dama
 ## Threat HUD
 Yellow indicates a rear candidate named Hurler, Archer or Thrower by suffix. Orange indicates an evaded rear physical attack. Red indicates a damaging rear physical hit and takes priority. Hit and evade attribution requires a unique name match, so multiple identical mobs can leave direction unknown. Spell damage, drains and resists use separate four-second indicators based on incoming combat text regardless of orientation. Beneficial casts and general enchantment messages are excluded.
 Samm and Toe retain their regular profiles. Other DreamWeave characters have a local threat HUD and an alert-only pipe (up to eight simultaneous extra sessions, identified by PID). They send no world list, vitals, character names or chat and do not enter the API advisor or event controller. Use /ris show or /ris hide.
+
+The optional cumulative counter extension supports [Director briefings](../RISDirector/ROADMAP.md). Update the Director first. The previous plugin continues to supply basic frames to the new Director.

@@ -6,6 +6,8 @@ using RynthIntelligence;
 
 if(!Environment.Is64BitProcess)throw new PlatformNotSupportedException("Use x64");
 if(args.Length>0&&args[0] is "--codex" or "--import-facet"){Codex.Command(args);return;}
+var book=new Briefing(Path.Combine(Advisor.Folder,"briefings"));
+if(args.Length>0&&args[0]=="--brief"){book.Show(args);return;}
 var status="Rynth.RIS.1."+Frame.Session+".status";
 if(args is ["--knowledge"]){Console.WriteLine(Knowledge.Local());return;}
 if(args is ["--test"]){await Checks.Run();return;}
@@ -65,13 +67,13 @@ if(args is ["--bench",var token]&&Guid.TryParseExact(token,"N",out _)){
     }
     return;
 }
-if(args.Length!=0&&args is not ["--advisor"]){Console.WriteLine("RISDirector [--codex [query] | --import-facet character file | --knowledge | --advisor | --advice | --watch-advice | --pause-ai | --resume-ai | --status | --world]");return;}
+if(args.Length!=0&&args is not ["--advisor"]){Console.WriteLine("RISDirector [--brief [hours] [character] | --codex [query] | --import-facet character file | --knowledge | --advisor | --advice | --watch-advice | --pause-ai | --resume-ai | --status | --world]");return;}
 using var singleton=new EventWaitHandle(false,EventResetMode.ManualReset,@"Local\RISDirector.v1",out bool first);
 if(!first)return;
 using var shutdown=new CancellationTokenSource();
 Console.CancelKeyPress+=(_,e)=>{e.Cancel=true;shutdown.Cancel();};
 var passive=new ThreatListener();
-var sessions=new[]{new StreamState(Frame.Samm),new StreamState(Frame.Toe)};
+var sessions=new[]{new StreamState(Frame.Samm){Book=book},new StreamState(Frame.Toe){Book=book}};
 Advisor? advisor=args.Length==1?new Advisor():null;
 async Task Loop(StreamState? stream,CancellationToken ct,bool detail=false,bool advice=false){
     while(!ct.IsCancellationRequested){
@@ -84,15 +86,17 @@ async Task Loop(StreamState? stream,CancellationToken ct,bool detail=false,bool 
                 string.Join("\n",sessions.Select(s=>s.Describe(false,detail)))+"\n";
             if(advice)text=(advisor?.Summary??"AI disabled | start with --advisor")+"\n"+string.Join("\n",sessions.Select(s=>s.Advice()))+"\n";
             text+=passive.Describe();
+            if(book.Warning.Length>0)text+=book.Warning+"\n";
             using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);deadline.CancelAfter(1500);
             try{await server.WriteAsync(Encoding.UTF8.GetBytes(text),deadline.Token);}catch(OperationCanceledException){}
         }catch(OperationCanceledException)when(ct.IsCancellationRequested){return;}
         catch(IOException){await Task.Delay(100);}
     }
 }
-await Task.WhenAll(passive.Run(shutdown.Token),Loop(sessions[0],shutdown.Token),Loop(sessions[1],shutdown.Token),Loop(null,shutdown.Token),Loop(null,shutdown.Token,true),Loop(null,shutdown.Token,false,true),advisor?.Run(sessions,shutdown.Token)??Task.CompletedTask);
+await Task.WhenAll(book.Writer(shutdown.Token),passive.Run(shutdown.Token),Loop(sessions[0],shutdown.Token),Loop(sessions[1],shutdown.Token),Loop(null,shutdown.Token),Loop(null,shutdown.Token,true),Loop(null,shutdown.Token,false,true),advisor?.Run(sessions,shutdown.Token,book)??Task.CompletedTask);
 
 sealed partial class StreamState(uint id){
+    internal Briefing? Book;
     internal Func<uint,string,string> Import=Codex.Live;
     volatile string sync="";
     public uint Id=>id;
@@ -140,6 +144,7 @@ sealed partial class StreamState(uint id){
         await pipe.WaitForConnectionAsync(ct);
         var bytes=new byte[Marshal.SizeOf<Frame>()];
         var extension=new byte[World.Limit];
+        Totals? previous=null;
         using var idle=CancellationTokenSource.CreateLinkedTokenSource(ct);
         lock(times){last=default;Count=scans=worstSlice=0;extraBytes=totalScanUs=0;world=null;memory.Clear();ResetTactics();online=false;}
         try{
@@ -147,6 +152,11 @@ sealed partial class StreamState(uint id){
                 idle.CancelAfter(5000);
                 await pipe.ReadExactlyAsync(bytes,idle.Token);
                 var frame=MemoryMarshal.Read<Frame>(bytes);
+                Totals? counters=null;
+                if(frame.Tag==Totals.Tag){
+                    await pipe.ReadExactlyAsync(extension.AsMemory(0,Marshal.SizeOf<Totals>()),idle.Token);
+                    counters=MemoryMarshal.Read<Totals>(extension);frame.Tag=Frame.Magic;
+                }
                 World? incoming=null;
                 int size=0;
                 if((frame.Flags&World.Flag)!=0){
@@ -171,6 +181,8 @@ sealed partial class StreamState(uint id){
                 double age=Stopwatch.GetElapsedTime(frame.At).TotalMilliseconds;
                 if(!frame.Valid(id,age)||frame.Sequence<=last.Sequence||
                    (Count>0&&(frame.Login!=last.Login||frame.Pid!=last.Pid)))break;
+                Book?.Record(last,frame,previous,counters,incoming??world,DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+                previous=counters;
                 if(Count==0)sync="";
                 if(report!=null){
                     try{sync=Import(id,report);}

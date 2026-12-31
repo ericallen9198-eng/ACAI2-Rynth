@@ -6,6 +6,7 @@ internal sealed class BowEvidence {
     readonly Queue<(long At,bool Miss)> recent=new(12);
     string name="";
     bool missile;
+    public int Outcomes,Misses;
     public void Chat(string line,long now){
         if(line.Length>240||line.StartsWith('[')||(!line.Contains(" evaded your attack")&&!line.EndsWith("damage!")&&!line.EndsWith("damage.")))return;
         lock(recent){
@@ -16,7 +17,7 @@ internal sealed class BowEvidence {
             string label=match.Groups[miss?"target":"hit"].Value;
             if(label!=name){recent.Clear();name=label;}
             if(recent.Count>=12)recent.Dequeue();
-            recent.Enqueue((now,miss));
+            recent.Enqueue((now,miss));Outcomes++;if(miss)Misses++;
         }
     }
     public int Flags(bool active,float w,float z,long now){

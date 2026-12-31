@@ -58,7 +58,8 @@ internal sealed record Meter(string Date,int Calls=0,int Input=0,int Output=0,lo
     public decimal Dollars=>Input*0.0000002m+Output*0.0000012m;
 }
 internal sealed class Budget(string folder){
-    public const int Cap=12;
+    public const int Cap=720,Spacing=60;
+    public const decimal Guard=1.50m;
     string FileName=>Path.Combine(folder,"usage.json");
     public Meter Read(){
         var today=DateTime.UtcNow.ToString("yyyy-MM-dd");
@@ -72,7 +73,7 @@ internal sealed class Budget(string folder){
         using var guard=File.Open(Path.Combine(folder,"meter.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
         var m=Read();
         long now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        if(reserve&&(m.Calls>=Cap||now-m.Last<300||m.Dollars>=0.05m))return null;
+        if(reserve&&(m.Calls>=Cap||now-m.Last<Spacing||m.Dollars>=Guard))return null;
         var next=reserve?m with{Calls=m.Calls+1,Last=now}:m with{Input=m.Input+input,Output=m.Output+output};
         File.WriteAllBytes(FileName+".tmp",JsonSerializer.SerializeToUtf8Bytes(next));
         File.Move(FileName+".tmp",FileName,true);
@@ -90,9 +91,12 @@ internal sealed class Advisor {
         else if(File.Exists(PauseFile))File.Delete(PauseFile);
     }
     readonly Budget budget=new(Folder);
-    readonly Dictionary<uint,(Guid Login,string Signal)> prior=new();
-    internal static bool ShouldAsk(Tactics t,string prior)=>t.Seconds>=8&&t.Signal!=""&&
-        (prior==""||t.Signal!="contact"&&t.Signal!=prior);
+    readonly Dictionary<(uint,string),long> prior=new();
+    readonly Dictionary<uint,string> active=new();
+    readonly Dictionary<uint,long> checkedAt=new();
+    internal static bool ShouldAsk(Tactics t,string prior)=>t.HpPct>0&&t.Seconds>=8&&t.Signal!=""&&prior!=t.Signal&&
+        (t.HpPct<=55||t.HpChange<=-20||t.FrequentEvades||
+         ((t.AvatarWatch||t.WorldTrial)&&t.Within20yd>0&&(t.HpPct<80||t.ManaPct is >=0 and <25||t.StaminaPct is >=0 and <20)));
     const string Instructions="You are Rook, a read-only tactical advisor for a DreamWeave game. Give a short direct observation grounded in two exact numbers from this snapshot and one conditional suggestion for the next few seconds. At most 45 words, plain English. No commands, chat, roleplay or claims of acting. Style is a preference, not current gear. Range counts are possibly attackable creatures, not confirmed hostiles. Within20 includes Within5. -1 means unknown. HP change is percentage points. Never infer targeting, cooldowns, kills, buffs, pet health, or rewards. If stable say so. Favor vitals and positioning. For an event hold inside its boundary without chasing. In Avatar watch, never recommend death recovery movement. No extra mechanics.";
     internal static object Body(Tactics data)=>new{model=Model,store=false,max_completion_tokens=140,
         reasoning_effort="none",messages=new[]{new{role="system",content=Instructions+" "+Knowledge.Context(data)},new{role="user",content=JsonSerializer.Serialize(data)}}};
@@ -111,7 +115,7 @@ internal sealed class Advisor {
     volatile string status="Listening for fresh encounters";
     volatile Meter meter=new("");
     public string Summary=>$"Rook | {Model} | {(File.Exists(PauseFile)?"paused":status)} | {meter.Calls}/{Budget.Cap} attempts UTC day | tokens {meter.Input} in / {meter.Output} out | est. USD {meter.Dollars:F6}";
-    public async Task Run(StreamState[] sessions,CancellationToken stop){
+    public async Task Run(StreamState[] sessions,CancellationToken stop,Briefing book){
         using var client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false}){
             Timeout=TimeSpan.FromSeconds(12),MaxResponseContentBufferSize=65536};
         string? key=Environment.GetEnvironmentVariable("OPENAI_API_KEY");
@@ -123,20 +127,27 @@ internal sealed class Advisor {
                 await Task.Delay(3000,stop);
                 if(File.Exists(PauseFile))continue;
                 if(meter.Date!=DateTime.UtcNow.ToString("yyyy-MM-dd"))meter=budget.Read();
-                if(status=="Cooldown"&&DateTimeOffset.UtcNow.ToUnixTimeSeconds()-meter.Last>=300)status="Monitoring";
-                if(meter.Calls>=Budget.Cap||meter.Dollars>=0.05m){status="Daily limit";continue;}
+                if(status=="Cooldown"&&DateTimeOffset.UtcNow.ToUnixTimeSeconds()-meter.Last>=Budget.Spacing)status="Monitoring";
+                if(meter.Calls>=Budget.Cap||meter.Dollars>=Budget.Guard){status="Daily limit";continue;}
                 foreach(var s in sessions){
+                    long now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                    if(now-meter.Last<Budget.Spacing){status="Cooldown";continue;}
                     var r=s.ReadTactics();
-                    if(r==null)continue;
-                    string old=prior.TryGetValue(s.Id,out var prev)&&prev.Login==r.Login?prev.Signal:"";
-                    if(!ShouldAsk(r.Data,old))continue;
-                    if(DateTimeOffset.UtcNow.ToUnixTimeSeconds()-meter.Last<300){status="Cooldown";continue;}
+                    string signal=r?.Data.Signal??"";
+                    if(r!=null&&!ShouldAsk(r.Data,""))active.Remove(s.Id);
+                    bool live=r!=null&&ShouldAsk(r.Data,active.GetValueOrDefault(s.Id,""))&&now-prior.GetValueOrDefault((s.Id,signal))>=1800;
+                    Briefing.Case? review=null;
+                    if(!live&&now-checkedAt.GetValueOrDefault(s.Id)>=300){
+                        checkedAt[s.Id]=now;
+                        try{review=book.Next(s.Id,now);}catch(Exception ex){book.Warning="Review unavailable | "+ex.GetType().Name;}
+                    }
+                    if(!live&&review==null)continue;
                     var reserved=budget.Update(true);
                     if(reserved==null){status="Cooldown";break;}
                     meter=reserved;
-                    prior[s.Id]=(r.Login,r.Data.Signal);
+                    if(live){prior[(s.Id,signal)]=now;active[s.Id]=signal;}
                     status="Reviewing "+Frame.Name(s.Id);
-                    using var response=await client.PostAsJsonAsync("https://api.openai.com/v1/chat/completions",Body(r.Data),stop);
+                    using var response=await client.PostAsJsonAsync("https://api.openai.com/v1/chat/completions",review?.Request(s.Id==Frame.Toe)??Body(r!.Data),stop);
                     if(!response.IsSuccessStatusCode){
                         status="Suspended after HTTP "+(int)response.StatusCode;
                         try{
@@ -153,7 +164,11 @@ internal sealed class Advisor {
                     var answer=Parse(json.RootElement);
                     meter=budget.Update(false,answer.Input,answer.Output)!;
                     if(answer.Text==""){status="Suspended after unusable reply";return;}
-                    status=!File.Exists(PauseFile)&&s.Accept(r,answer.Text)?"Monitoring":"Discarded outdated review";
+                    if(review!=null){
+                        if(!File.Exists(PauseFile))book.Save(s.Id,review,answer.Text,now);
+                        status="Monitoring";break;
+                    }
+                    status=!File.Exists(PauseFile)&&s.Accept(r!,answer.Text)?"Monitoring":"Discarded outdated review";
                     break;
                 }
             }

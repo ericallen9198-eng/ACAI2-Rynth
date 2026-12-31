@@ -24,10 +24,11 @@ public sealed partial class RisPlugin {
                 if(cue is not (AvatarWatch.Call or AvatarWatch.Notice or "manual"))continue;
                 if(travel.Live||trial!=null){Log("Already on world trip | cancel it before /ris avatar");continue;}
                 if(travel.Armed){travel.Finish("");defend=false;Log("World arm cleared for Avatar observation");}
-                watch=new AvatarWatch{Until=now+45*60000};
+                totals.Avatar++;watch=new AvatarWatch{Until=now+45*60000};
                 Log("Observation started | "+ActivityReader.Capture(Host));
             }
             if(cue.StartsWith("Cast on Avatar | ")&&watch.Casts.Contains(cue))continue;
+            if(cue=="Crate receipt cue")totals.Crates++;
             watch.Cue(cue,now);Log(cue);
         }
         if(watch is not {} a)return;

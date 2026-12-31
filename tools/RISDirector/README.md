@@ -1,6 +1,6 @@
-# RIS Director 1.9 and RIS 0.14.0
+# RIS Director 1.10 and RIS 0.15.0
 
-This companion takes read-only DreamWeave telemetry from the existing RIS plugin. Reload the plugin and expand /ris to see the pipe connection. Existing RIS event features remain separate. The bridge never sends commands to the game. The Director makes external requests only when launched with --advisor. It does not log telemetry.
+This companion takes read-only DreamWeave telemetry from the existing RIS plugin. Reload the plugin and expand /ris to see the pipe connection. Existing RIS event features remain separate. The bridge never sends commands to the game. The Director makes external requests only when launched with --advisor. See [overnight review and roadmap](ROADMAP.md) for local summaries and review criteria.
 
 ## Rook tactical advisor
 
@@ -22,13 +22,13 @@ The Director requests a short assessment via GPT-5.6 Luna Chat Completions with 
 
 ### When it runs
 
-A snapshot requires fresh vitals and world data and at least eight seconds of local observation. The lookback covers at most 30 seconds. Initial contact within 20 yards, close groups, low health, a significant health drop, low stamina or mana, and event contexts can prompt a review. Repeated routine contact within the same login is suppressed. Travel, death and portal transitions block review. A reply is discarded when the session, zone epoch, signal or event flags no longer match, HP changes by more than 15 points, or the data is stale. Replies shown after 30 seconds or on context change are labeled past snapshots. The latest accepted reply is held only in RAM and cleared on disconnect or reset.
+A snapshot requires fresh vitals and world data and at least eight seconds of local observation. The lookback covers at most 30 seconds. Live review requires low or falling health, frequent bow evades or pressured event resources. Stable groups alone are routine. The last reviewed signal is suppressed while unchanged, with a 30-minute minimum between reviews of that signal per character in the running Director. Travel, death and portal transitions block review. A reply is discarded when the session, zone epoch, signal or event flags no longer match, HP changes by more than 15 points, or the data is stale. Replies shown after 30 seconds or on context change are labeled past snapshots. The latest accepted reply is held only in RAM and cleared on disconnect or reset.
 
 ### Local usage safeguards
 
-Both characters share 12 attempts per UTC day and five minutes between attempts. Reserve before sending, including unsuccessful requests. Limit each reply to 140 completion tokens. A USD 0.05 estimated daily threshold blocks subsequent requests, not a guaranteed billing ceiling. The launch estimate uses $0.20 per million input tokens and $1.20 per million completion tokens. Rates and account terms may change. See [model documentation](https://developers.openai.com/api/docs/models/gpt-5.6-luna). Cached rates are not deducted. Only usage returned in a parsed response is counted. Other applications such as Keyfer and their spending limits remain independent.
+Both characters share 720 attempts per UTC day and one minute between attempts. Reserve before sending, including unsuccessful requests. Limit each reply to 140 completion tokens. A USD 1.50 estimated daily threshold blocks subsequent requests, not a guaranteed billing ceiling. The launch estimate uses $0.20 per million input tokens and $1.20 per million completion tokens. Rates and account terms may change. See [model documentation](https://developers.openai.com/api/docs/models/gpt-5.6-luna). Cached rates are not deducted. Only usage returned in a parsed response is counted. Other applications such as Keyfer and their spending limits remain independent.
 
-%LOCALAPPDATA%\RISDirector contains a single rolling usage.json with day, counts, token totals, estimate and last reservation time, an empty lock file and the optional paused flag. No prompts or answers are stored there. Keep runtime files outside Git. Use --test for synthetic checks without contacting OpenAI. Copy Rook-Advisor.cmd beside published files for the viewer.
+%LOCALAPPDATA%\RISDirector contains a single rolling usage.json with day, counts, token totals, estimate and last reservation time, an empty lock file and the optional paused flag. The briefings subdirectory stores local aggregates and short retrospective suggestions. Live responses stay in memory. Keep runtime files outside Git. Use --test for synthetic checks without contacting OpenAI. Copy Rook-Advisor.cmd beside published files for the viewer.
 
 ## Run without AI
 
@@ -53,7 +53,7 @@ Use --status for counts and the closest kept example of each type. The optional 
 
 The scanner uses cached RynthCore IDs and properties. No selection, appraisal, movement or targeting. It skips self, inventory, equipped objects and corpses. Range is an approximate 3D distance at inspection time, up to 96 game yards. Outdoor coordinates cross landblocks. Interior positions must share the block. No line of sight check. The nearest retained rows per completed sweep are capped at 20 attackable mob candidates, 10 players, 8 portals and 10 possible event objects. Players have object ID and position without names. Attackable includes some pets. Event names are hints and need verification. Levels may be unknown (zero). Labels are 40 ASCII bytes.
 
-A sweep starts at most every two seconds when connected. The scanner checks its 750 microsecond target every 16 IDs, up to 384 IDs per tick and eight ticks per sweep. This is a soft budget. Check examined versus total for partial coverage. Unscanned IDs might be missed repeatedly. Shown versus matches reflects category caps. Scan and peak slice are elapsed microseconds on the plugin pump, excluding transport. Scans span multiple ticks and rows may be older than the displayed time since publication. The Director hides the world after five seconds or on transition. No world history is written to disk. Received counts begin with the first frame of each connection.
+A sweep starts at most every two seconds when connected. The scanner checks its 750 microsecond target every 16 IDs, up to 384 IDs per tick and eight ticks per sweep. This is a soft budget. Check examined versus total for partial coverage. Unscanned IDs might be missed repeatedly. Shown versus matches reflects category caps. Scan and peak slice are elapsed microseconds on the plugin pump, excluding transport. Scans span multiple ticks and rows may be older than the displayed time since publication. The Director hides the world after five seconds or on transition. Local summaries include partial monster hit counts. Received counts begin with the first frame of each connection.
 
 ## Creature classification and memory
 

@@ -5,7 +5,7 @@ using ImGuiNET;
 namespace RynthIntelligence;
 
 public sealed partial class RisPlugin:RynthPluginBase {
-    public const string Version="0.14.0";
+    public const string Version="0.15.0";
     sealed record Session(uint Id,string Name){public bool Full=>(Id,Name) is (Frame.Toe,"Toe") or (Frame.Samm,"Samm");}
     sealed record Line(Session Owner,string Text,int Type,DateTime At);
     sealed record Snapshot(Session Owner,Notice[] Events,int Duplicates,int Drops,bool Dead,int Deaths,string Opening,string Leg);
@@ -40,11 +40,23 @@ public sealed partial class RisPlugin:RynthPluginBase {
     public override int Initialize(){
         try{incomingEnabled=Host.HasServerMessages&&Host.SetServerMessageInterest(ReadOnlySpan<uint>.Empty,new uint[]{0x01B2,0x01B4})==1;}catch{incomingEnabled=false;}
         Host.Log("[RIS] Physical hit and evade stream | "+(incomingEnabled?"on":"unavailable"));
-        Host.Log("[RIS] Event Director 0.14.0 | /ris arm | /ris cancel");return 0;}
+        Host.Log("[RIS] Event Director 0.15.0 | /ris arm | /ris cancel");return 0;}
     WorldScan scanner=new();
     volatile Telemetry? telemetry;
     bool bridgeUnavailable;
+    Totals totals;
+    Totals SnapshotTotals(uint id,BowEvidence bow){
+        var data=totals;
+        data.Xp=-1;
+        try{if(Host.HasGetObjectQuadProperty&&Host.TryGetObjectQuadProperty(id,1,out long xp)&&xp>0)data.Xp=xp;}catch{}
+        data.Deaths=deaths;data.Arrows=bow.Outcomes;data.Misses=bow.Misses;
+        data.Hits=incoming.Hits;data.Evaded=incoming.Evaded;data.Spells=incoming.Spells;
+        data.Resists=incoming.Resists;data.RearHits=incoming.RearHits;data.RearEvades=incoming.RearEvades;
+        data.LastMob=incoming.LastMob;
+        return data;
+    }
     void Clear(){
+        totals=default;
         incoming=new();fire=0;telemetry?.Dispose();telemetry=null;scanner=new();bridgeUnavailable=false;
         watch=null;avatarHud="";muted=false;avatarQueue.Clear();
         trial=null;trialHud="";defend=false;owner=null;view=null;travel=new();pending=null;engaged=false;message="";inbox.Clear();director=new();guide=new();openings=new();opening="";leg="";nextPosition=0;dead=false;deaths=0;dropped=0;next=0;
@@ -164,7 +176,7 @@ public sealed partial class RisPlugin:RynthPluginBase {
                     Player=who.Id,Hp=(int)hp,MaxHp=(int)max,Stamina=(int)st,MaxStamina=(int)sm,Mana=(int)mp,MaxMana=(int)mm,
                     Cell=position&&!transit?loc:0,X=position&&!transit?px:0,Y=position&&!transit?py:0,Z=position&&!transit?pz:0,
                     Flags=fire|(who.Id==Frame.Toe?telemetry.Bow.Flags(position&&!transit&&!dead&&Host.HasGetCurrentCombatMode&&Host.GetCurrentCombatMode()==4,qw,qz,now):0)|(dead?1:0)|(transit?2:0)|(travel.Armed?4:0)|(travel.Live?8:0)|(trial!=null?16:0)|(watch!=null?32:0)
-                },worldSample);
+                },worldSample,SnapshotTotals(id,telemetry.Bow));
             }catch(Exception ex){
                 bridgeUnavailable=true;
                 Host.Log("[RIS] Telemetry unavailable | "+ex.GetType().Name);

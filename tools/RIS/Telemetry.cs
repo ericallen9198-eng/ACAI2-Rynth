@@ -5,6 +5,13 @@ using System.Threading.Channels;
 
 namespace RynthIntelligence;
 
+[StructLayout(LayoutKind.Sequential,Pack=1)]
+internal struct Totals {
+    public const uint Tag=0x32534952;
+    public long Xp;
+    public int Deaths,Arrows,Misses,Hits,Evaded,Spells,Resists,RearHits,RearEvades,Trials,Participation,Payouts,Returns,ReturnFailures,Avatar,Crates;
+    public uint LastMob;
+}
 // Same little-endian packed layout on Windows x86 and x64. No strings or references.
 [StructLayout(LayoutKind.Sequential, Pack=1)]
 internal struct Frame {
@@ -25,7 +32,7 @@ internal struct Frame {
 }
 
 internal sealed class Telemetry:IDisposable {
-    readonly Channel<(Frame Data,World? Map)> queue=Channel.CreateBounded<(Frame,World?)>(new BoundedChannelOptions(1){
+    readonly Channel<(Frame Data,World? Map,Totals? Stats)> queue=Channel.CreateBounded<(Frame,World?,Totals?)>(new BoundedChannelOptions(1){
         SingleReader=true,SingleWriter=true,FullMode=BoundedChannelFullMode.DropOldest,
         AllowSynchronousContinuations=false});
     readonly CancellationTokenSource stop=new();
@@ -44,15 +51,15 @@ internal sealed class Telemetry:IDisposable {
         pipe=testPipe??Frame.Pipe(id);
         Completion=Task.Run(Send);
     }
-    public void Publish(Frame value,World? world=null){
-        value.Tag=Frame.Magic;value.Pid=Environment.ProcessId;value.Login=login;
+    public void Publish(Frame value,World? world=null,Totals? stats=null){
+        value.Tag=stats.HasValue?Totals.Tag:Frame.Magic;value.Pid=Environment.ProcessId;value.Login=login;
         value.Sequence=++sequence;value.At=Stopwatch.GetTimestamp();
         if(world!=null)value.Flags|=World.Flag;
-        queue.Writer.TryWrite((value,world));
+        queue.Writer.TryWrite((value,world,stats));
     }
     async Task Send(){
         var ct=stop.Token;
-        byte[] bytes=new byte[Marshal.SizeOf<Frame>()+World.Limit];
+        byte[] bytes=new byte[Marshal.SizeOf<Frame>()+World.Limit+Marshal.SizeOf<Totals>()];
         try{
             while(!ct.IsCancellationRequested){
                 try{
@@ -67,6 +74,7 @@ internal sealed class Telemetry:IDisposable {
                         if(report!=null)data.Flags|=FacetSync.Flag;
                         MemoryMarshal.Write(bytes,in data);
                         int length=Marshal.SizeOf<Frame>();
+                        if(row.Stats is {} stats){MemoryMarshal.Write(bytes.AsSpan(length),in stats);length+=Marshal.SizeOf<Totals>();}
                         if(row.Map!=null)length+=row.Map.Encode(bytes.AsSpan(length));
                         if(report==null)await client.WriteAsync(bytes.AsMemory(0,length),ct).ConfigureAwait(false);
                         else{

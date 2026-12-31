@@ -26,7 +26,7 @@ public sealed partial class RisPlugin {
         if(trial==null){
             travel.Signal(n,utc,now,manual);
             if(!defend||!travel.Live||travel.Site!=n.Site||travel.Target==null)return;
-            trial=new(n,travel.Target,now);
+            trial=new(n,travel.Target,now);totals.Trials++;
             if(trial.Center.Valley&&ActivityReader.Running(Host)==true){
                 trial.WasRunning=true;
                 if(Host.TryGetPlayerPose(out var block,out var px,out var py,out _,out _,out _,out _,out _)){
@@ -50,12 +50,12 @@ public sealed partial class RisPlugin {
         var t=trial;
         if(t!=null&&ReferenceEquals(who,owner)&&t.WasRunning&&!t.OnSite&&!t.Returning&&line.StartsWith("[RynthAi] Outdoor hunt: on,",StringComparison.Ordinal))t.Hunt=true;
         if(t!=null&&ReferenceEquals(who,owner)&&t.Victory&&!t.Returning&&t.Center.Valley&&(t.FinishSeen||t.Rewards.Ended)&&ValleyRoute.Paid(line.Trim())){
-            t.Paid=true;return;
+            if(!t.Paid)Interlocked.Increment(ref totals.Payouts);t.Paid=true;return;
         }
         if(t==null||!ReferenceEquals(who,owner)||!t.OnSite||t.FinishSeen||t.Rewards.Ended)return;
         var focus=t.Focus;
         if(focus.Length>0&&Participation.Damage(line,focus)&&Interlocked.Increment(ref t.Hits)==1)
-            Host.Log("[RIS] First matching damage | "+focus+" | credit unverified");
+            {Interlocked.Increment(ref totals.Participation);Host.Log("[RIS] First matching damage | "+focus+" | credit unverified");}
     }
     bool LocalCommand(string cmd){
         dispatching=true;
@@ -112,7 +112,7 @@ public sealed partial class RisPlugin {
         }
         if(t.Returning){
             if(travel.Live||!haveVitals||dead||Host.IsPortaling())return;
-            bool arrived=travel.Arrived;
+            bool arrived=travel.Arrived;if(arrived)totals.Returns++;else totals.ReturnFailures++;
             EndTrial(who,t.Outcome+(arrived?" | returned":" | return failed"));
             if(arrived&&ReferenceEquals(owner,who)&&Host.GetPlayerId()==who.Id&&ActivityReader.Running(Host)==false){
                 if(t.Hunt)LocalCommand("/ra hunt start");

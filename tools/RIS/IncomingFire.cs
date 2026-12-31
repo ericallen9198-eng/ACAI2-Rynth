@@ -23,13 +23,15 @@ internal sealed class IncomingFire {
     }
     static readonly Regex resist=new(@"^You resist the spell cast by \S.{0,126}$",RegexOptions.CultureInvariant|RegexOptions.NonBacktracking);
     static readonly Regex spell=new(@"^(?:(?:Critical hit!|Overpower!|Sneak Attack!)\s+)*(?:.{1,128} [a-z]+ you for [1-9][\d,.]*[KMBT]? points? with .{1,128}\.(?: Your augmentation allows you to avoid a critical hit!)?|.{1,128} casts .{1,128} and drains [1-9][\d,.]*[KMBT]? points? of your (?:health|stamina|mana)\.|You lose [1-9][\d,.]*[KMBT]? points? of (?:health|stamina|mana) due to .{1,128} casting .{1,128} on you\.?)$",RegexOptions.CultureInvariant,TimeSpan.FromMilliseconds(10));
+    public int Hits,Evaded,Spells,Resists,RearHits,RearEvades;
+    public uint LastMob;
     long spellUntil,resistUntil;
     public void MagicLine(string line,long now){
         if(line.Length>440||line.StartsWith('[')||line.Contains('"')||line.Contains('\n')||line.Contains(" says,"))return;
         line=line.Trim();
-        if(line.StartsWith("You resist the spell cast by ")&&resist.IsMatch(line))Interlocked.Exchange(ref resistUntil,now+4000);
+        if(line.StartsWith("You resist the spell cast by ")&&resist.IsMatch(line)){Interlocked.Increment(ref Resists);Interlocked.Exchange(ref resistUntil,now+4000);}
         else if(line.Contains(" you for ")||line.Contains(" and drains ")||line.StartsWith("You lose ")){
-            try{if(spell.IsMatch(line))Interlocked.Exchange(ref spellUntil,now+4000);}catch(RegexMatchTimeoutException){}
+            try{if(spell.IsMatch(line)){Interlocked.Increment(ref Spells);Interlocked.Exchange(ref spellUntil,now+4000);}}catch(RegexMatchTimeoutException){}
         }
     }
     public readonly record struct PoseAt(Spot Point,float W,float Z,long At){
@@ -78,19 +80,21 @@ internal sealed class IncomingFire {
             (string Name,long At,bool Avoided) e;
             lock(pending){if(!pending.TryDequeue(out e))break;}
             if(now-e.At is <0 or >400||e.At<previous.At)continue;
+            if(e.Avoided)Evaded++;else{Hits++;LastMob=0;}
             if(e.Avoided)evadeUntil=now+4000;else hitUntil=now+4000;
             if(radar==null||now-scanned>2700||radar.Inspected<radar.Total||radar.MobOverflow)continue;
-            uint found=0;
+            uint found=0,template=0;
             foreach(var o in radar.Items){
                 if(!o.Label.Equals(e.Name,StringComparison.OrdinalIgnoreCase))continue;
                 if(found!=0||o.Type!=Kind.Mob||o.Template is 39387 or 1008758){found=0;break;}
-                found=o.Id;
+                found=o.Id;template=o.Template;
             }
             if(found==0)continue;
             var point=locate(found,e.Name);
+            if(!e.Avoided&&point.Valid)LastMob=template;
             if(!previous.Behind(point)||!pose.Behind(point))continue;
-            if(e.Avoided){avoidedSource=found;avoidedLabel=e.Name;avoidedUntil=now+4000;continue;}
-            source=found;label=e.Name;rearUntil=now+4000;
+            if(e.Avoided){RearEvades++;avoidedSource=found;avoidedLabel=e.Name;avoidedUntil=now+4000;continue;}
+            RearHits++;source=found;label=e.Name;rearUntil=now+4000;
         }
         previous=pose;
         if(source!=0&&(now>=rearUntil||!pose.Behind(locate(source,label)))){source=0;label="";}

@@ -147,15 +147,38 @@ static class Checks {
         Verify(!body.Contains("Synthetic")&&!body.Contains("PrivatePlayer")&&!body.Contains("Samm")&&
           !body.Contains("Login")&&!body.Contains("Cell")&&!body.Contains("Pid")&&body.Contains("\"store\":false"),"redacted context only");
         Verify(situation.Style=="caster"&&Tactics.From(frame with{Player=Frame.Toe},full,0,0,10).Style=="archer","tactical styles");
-        Verify(Advisor.ShouldAsk(situation,"")&&!Advisor.ShouldAsk(situation,situation.Signal)&&
-            !Advisor.ShouldAsk(situation with{Seconds=1},""),"fresh window and no repeated prompts");
+        var urgent=situation with{HpPct=42,HpChange=-35};
+        Verify(!Advisor.ShouldAsk(situation with{HpPct=100,HpChange=0,WorldTrial=false,AvatarWatch=false},"")&&Advisor.ShouldAsk(urgent,"")&&!Advisor.ShouldAsk(urgent,urgent.Signal)&&!Advisor.ShouldAsk(urgent with{Seconds=1},""),"fresh window and no repeated prompts");
+        var folder=Directory.CreateTempSubdirectory("RIS-review-");
+        try{
+            var b=new Briefing(folder.FullName);
+            long now=1700000100L;
+            Frame prev=new(){At=1,Login=Guid.NewGuid(),Player=Frame.Toe,Hp=400,MaxHp=500};
+            Totals t=new(){Xp=1000};
+            for(int i=1;i<=650;i++){
+                var next=prev;next.At+=System.Diagnostics.Stopwatch.Frequency;
+                var y=t;y.Xp+=100;if(i==20||i==30)y.Deaths++;
+                b.Record(prev,next,t,y,null,now+i);prev=next;t=y;
+                if(i==120)b.Flush();
+            }
+            b.Record(prev,prev with{Login=Guid.NewGuid(),At=prev.At+1},t,new Totals{Xp=999999},null,now+651);
+            b.Flush();b=new Briefing(folder.FullName);
+            var stats=b.Window(Frame.Toe,now+700,12);
+            Verify(stats.Seconds==650&&stats.Xp==65000&&stats.Deaths==2&&stats.Gaps==1&&b.Window(Frame.Samm,now+700,12).Seconds==0,"saved history and login isolation");
+            var issue=b.Next(Frame.Toe,now+700)!;
+            Verify(issue.Problem=="Repeated deaths","review selection");
+            b.Save(Frame.Toe,issue,"Test cover.",now+700);
+            Verify(b.Next(Frame.Toe,now+701)==null&&b.Report(Frame.Toe,now+701,12).Contains("Test cover."),"review deduplication");
+        }finally{foreach(var file in folder.GetFiles())file.Delete();folder.Delete();}
         var tmp=Directory.CreateTempSubdirectory("RIS-meter-");
         try{
             var ledger=new Budget(tmp.FullName);
             Verify(ledger.Update(true)?.Calls==1&&new Budget(tmp.FullName).Update(true)==null,"restart-safe cooldown");
             Verify(ledger.Update(false,1000,100)?.Dollars==0.00032m,"token estimate");
-            File.WriteAllBytes(Path.Combine(tmp.FullName,"usage.json"),System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(ledger.Read() with{Calls=12,Last=0}));
+            File.WriteAllBytes(Path.Combine(tmp.FullName,"usage.json"),System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(ledger.Read() with{Calls=Budget.Cap,Last=0}));
             Verify(ledger.Update(true)==null,"shared request limit");
+            File.WriteAllBytes(Path.Combine(tmp.FullName,"usage.json"),System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(ledger.Read() with{Input=8000000,Calls=1,Last=0}));
+            Verify(ledger.Update(true)==null,"estimated cost guard");
         }finally{
             File.Delete(Path.Combine(tmp.FullName,"usage.json"));File.Delete(Path.Combine(tmp.FullName,"meter.lock"));tmp.Delete();
         }
@@ -201,12 +224,12 @@ static class Checks {
             foreach(var line in facet.Split('\n'))tx.Listen(line,201);
             tx.Sync.Command("/abilities",202);
             tx.Listen(ability.Replace("limits:", "[General] PRIVATE\nYou hit an enemy!\nlimits:"),203);
-            frame.Cell=point.Cell;tx.Publish(frame,full);
+            frame.Cell=point.Cell;tx.Publish(frame,full,new Totals{Xp=1234567});
             while(!stream.Describe(false).Contains("HP "+frame.Hp+"/500"))await Task.Delay(20,ct);
             Verify(captured.Contains("155.2%")&&!captured.Contains("PRIVATE")&&!captured.Contains("limits:")&&!captured.Contains("enemy"),"paired extension with world and no chat");
             Verify(stream.Describe(false).Contains("shown 72/83"),"world extension received");
             Verify(stream.Count<=2,round==0?"bounded backlog while offline":"reconnect after server loss");
-            tx.Publish(frame,full);
+            tx.Publish(frame,full,new Totals{Xp=1234567});
             while(stream.ReadTactics()==null)await Task.Delay(20,ct);
             var reading=stream.ReadTactics()!;
             Verify(stream.Accept(reading,"Fixture")&&!stream.Accept(reading with{Login=Guid.NewGuid()},"Wrong"),"advice login gate");
