@@ -7,13 +7,15 @@ using RynthIntelligence;
 if(!Environment.Is64BitProcess)throw new PlatformNotSupportedException("Use x64");
 var status="Rynth.RIS.1."+Frame.Session+".status";
 if(args is ["--test"]){await Checks.Run();return;}
-if(args is ["--status"]){
+if(args is ["--status"] or ["--world"]){
+    if(args[0]=="--world")status+=".world";
     using var c=new NamedPipeClientStream(".",status,PipeDirection.In,PipeOptions.Asynchronous|PipeOptions.CurrentUserOnly,System.Security.Principal.TokenImpersonationLevel.Identification);
     using var limit=new CancellationTokenSource(2000);
     try{
         await c.ConnectAsync(1000,limit.Token);
-        var data=new byte[2048];
-        int len=await c.ReadAsync(data,limit.Token);
+        var data=new byte[32768];
+        int len=0,n;
+        while(len<data.Length&&(n=await c.ReadAsync(data.AsMemory(len),limit.Token))>0)len+=n;
         Console.Write(Encoding.UTF8.GetString(data,0,len));
     }catch(Exception){Console.WriteLine("Director unavailable");Environment.ExitCode=1;}
     return;
@@ -32,33 +34,59 @@ if(args is ["--bench",var token]&&Guid.TryParseExact(token,"N",out _)){
     }
     return;
 }
-if(args.Length!=0){Console.WriteLine("RISDirector [--status]");return;}
+if(args.Length!=0){Console.WriteLine("RISDirector [--status | --world]");return;}
 using var singleton=new EventWaitHandle(false,EventResetMode.ManualReset,@"Local\RISDirector.v1",out bool first);
 if(!first)return;
 using var shutdown=new CancellationTokenSource();
 Console.CancelKeyPress+=(_,e)=>{e.Cancel=true;shutdown.Cancel();};
 var sessions=new[]{new StreamState(Frame.Samm),new StreamState(Frame.Toe)};
-async Task Loop(StreamState? stream,CancellationToken ct){
+async Task Loop(StreamState? stream,CancellationToken ct,bool detail=false){
     while(!ct.IsCancellationRequested){
         try{
             if(stream!=null){await stream.Receive(Frame.Pipe(stream.Id),ct);continue;}
-            using var server=StreamState.Server(status,PipeDirection.Out);
+            using var server=StreamState.Server(detail?status+".world":status,PipeDirection.Out);
             await server.WaitForConnectionAsync(ct);
             using var p=Process.GetCurrentProcess();
             var text=$"RIS Director x64 PID {Environment.ProcessId} | private {p.PrivateMemorySize64/1048576.0:F1} MiB\n"+
-                string.Join("\n",sessions.Select(s=>s.Describe(false)))+"\n";
-            await server.WriteAsync(Encoding.UTF8.GetBytes(text),ct);
+                string.Join("\n",sessions.Select(s=>s.Describe(false,detail)))+"\n";
+            using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);deadline.CancelAfter(1500);
+            try{await server.WriteAsync(Encoding.UTF8.GetBytes(text),deadline.Token);}catch(OperationCanceledException){}
         }catch(OperationCanceledException)when(ct.IsCancellationRequested){return;}
         catch(IOException){await Task.Delay(100);}
     }
 }
-await Task.WhenAll(Loop(sessions[0],shutdown.Token),Loop(sessions[1],shutdown.Token),Loop(null,shutdown.Token));
+await Task.WhenAll(Loop(sessions[0],shutdown.Token),Loop(sessions[1],shutdown.Token),Loop(null,shutdown.Token),Loop(null,shutdown.Token,true));
 
 sealed class StreamState(uint id){
     public uint Id=>id;
     public int Count;
     readonly double[] times=new double[4096];
     Frame last;
+    World? world;
+    long observed;
+    int scans,firstSequence;
+    long totalScanUs;
+    long extraBytes;
+    int worstSlice;
+    string View(bool test,bool detail){
+        if(test)return $" | scans {scans} extra bytes {extraBytes}";
+        if(world==null)return " | awaiting world";
+        var age=Stopwatch.GetElapsedTime(observed).TotalSeconds;
+        if(age>5)return " | world stale";
+        var rows=world.Items;
+        var sb=new StringBuilder();
+        sb.Append($"\n  World {age:F1}s | scans {scans} | examined {world.Inspected}/{world.Total} | shown {rows.Count}/{world.Matches} | scan {world.ScanUs}us avg {totalScanUs/scans}us peak slice {world.PeakUs}us session peak {worstSlice}us | extra {extraBytes}B");
+        foreach(var kind in Enum.GetValues<Kind>()){
+            var group=rows.Where(o=>o.Type==kind).OrderBy(o=>o.Range).ToArray();
+            sb.Append($"\n  {(kind==Kind.Event?"Event candidate":kind)} {group.Length}");
+            foreach(var o in group.Take(detail?World.Max:1)){
+                sb.Append(detail?"\n    ":" | nearest ");
+                sb.Append($"{o.Label} {o.Range:F1}yd");
+                if(detail)sb.Append($" #{o.Id:X8} template={o.Template} lvl={o.Level} cell={o.Point.Cell:X8} [{o.Point.X:F1} {o.Point.Y:F1} {o.Point.Z:F1}]");
+            }
+        }
+        return sb.ToString();
+    }
     bool online;
     public static NamedPipeServerStream Server(string name,PipeDirection direction)=>new(name,direction,1,
         PipeTransmissionMode.Byte,PipeOptions.Asynchronous|PipeOptions.CurrentUserOnly,4096,4096);
@@ -66,23 +94,43 @@ sealed class StreamState(uint id){
         using var pipe=Server(name,PipeDirection.In);
         await pipe.WaitForConnectionAsync(ct);
         var bytes=new byte[Marshal.SizeOf<Frame>()];
+        var extension=new byte[World.Limit];
         using var idle=CancellationTokenSource.CreateLinkedTokenSource(ct);
-        lock(times){last=default;Count=0;online=false;}
+        lock(times){last=default;Count=scans=worstSlice=0;extraBytes=totalScanUs=0;world=null;online=false;}
         try{
             while(true){
                 idle.CancelAfter(5000);
                 await pipe.ReadExactlyAsync(bytes,idle.Token);
                 var frame=MemoryMarshal.Read<Frame>(bytes);
+                World? incoming=null;
+                int size=0;
+                if((frame.Flags&World.Flag)!=0){
+                    await pipe.ReadExactlyAsync(extension.AsMemory(0,World.Header),idle.Token);
+                    int body=World.Size(extension);
+                    if(body<0)break;
+                    size=World.Header+body;
+                    await pipe.ReadExactlyAsync(extension.AsMemory(World.Header,body),idle.Token);
+                    incoming=World.Decode(extension.AsSpan(0,size));
+                    if(incoming==null)break;
+                }
+                frame.Flags&=~World.Flag;
                 double age=Stopwatch.GetElapsedTime(frame.At).TotalMilliseconds;
                 if(!frame.Valid(id,age)||frame.Sequence<=last.Sequence||
                    (Count>0&&(frame.Login!=last.Login||frame.Pid!=last.Pid)))break;
-                lock(times){times[Count++%times.Length]=age;last=frame;online=true;}
+                lock(times){
+                    if(Count==0)firstSequence=frame.Sequence;
+                    if(frame.Cell==0||(frame.Flags&2)!=0||new Spot(last.Cell,last.X,last.Y,last.Z).Range(new(frame.Cell,frame.X,frame.Y,frame.Z))>48)world=null;
+                    if(incoming!=null&&frame.Cell!=0){
+                        world=incoming;observed=frame.At;scans++;totalScanUs+=incoming.ScanUs;extraBytes+=size;worstSlice=Math.Max(worstSlice,world.PeakUs);
+                    }
+                    times[Count++%times.Length]=age;last=frame;online=true;
+                }
             }
         }catch(EndOfStreamException){}
         catch(OperationCanceledException)when(!ct.IsCancellationRequested){}
         finally{lock(times)online=false;}
     }
-    public string Describe(bool test){
+    public string Describe(bool test,bool detail=false){
         lock(times){
             var label=Frame.Name(id);
             double age=Stopwatch.GetElapsedTime(last.At).TotalMilliseconds;
@@ -91,9 +139,9 @@ sealed class StreamState(uint id){
             var samples=times[..Math.Min(Count,times.Length)];
             Array.Sort(samples);
             double Q(double q)=>samples[(int)Math.Ceiling(samples.Length*q)-1];
-            string stats=$"{label} | received {Count}/{last.Sequence} | sample to receive ms p50 {Q(.5):F3} p95 {Q(.95):F3} p99 {Q(.99):F3} max {samples[^1]:F3}";
-            if(test)return stats;
-            return stats+$"\n  PID {last.Pid} age {age:F0}ms | HP {last.Hp}/{last.MaxHp} ST {last.Stamina}/{last.MaxStamina} MP {last.Mana}/{last.MaxMana} | cell {last.Cell:X8} [{last.X:F1} {last.Y:F1} {last.Z:F1}] | {(State)last.Flags}";
+            string stats=$"{label} | received {Count}/{last.Sequence-firstSequence+1} | sample to receive ms p50 {Q(.5):F3} p95 {Q(.95):F3} p99 {Q(.99):F3} max {samples[^1]:F3}";
+            if(test)return stats+View(true,false);
+            return stats+$"\n  PID {last.Pid} age {age:F0}ms | HP {last.Hp}/{last.MaxHp} ST {last.Stamina}/{last.MaxStamina} MP {last.Mana}/{last.MaxMana} | cell {last.Cell:X8} [{last.X:F1} {last.Y:F1} {last.Z:F1}] | {(State)last.Flags}"+View(false,detail);
         }
     }
 }

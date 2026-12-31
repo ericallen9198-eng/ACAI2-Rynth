@@ -24,7 +24,7 @@ internal struct Frame {
 }
 
 internal sealed class Telemetry:IDisposable {
-    readonly Channel<Frame> queue=Channel.CreateBounded<Frame>(new BoundedChannelOptions(1){
+    readonly Channel<(Frame Data,World? Map)> queue=Channel.CreateBounded<(Frame,World?)>(new BoundedChannelOptions(1){
         SingleReader=true,SingleWriter=true,FullMode=BoundedChannelFullMode.DropOldest,
         AllowSynchronousContinuations=false});
     readonly CancellationTokenSource stop=new();
@@ -37,14 +37,15 @@ internal sealed class Telemetry:IDisposable {
         pipe=testPipe??Frame.Pipe(id);
         Completion=Task.Run(Send);
     }
-    public void Publish(Frame value){
+    public void Publish(Frame value,World? world=null){
         value.Tag=Frame.Magic;value.Pid=Environment.ProcessId;value.Login=login;
         value.Sequence=++sequence;value.At=Stopwatch.GetTimestamp();
-        queue.Writer.TryWrite(value);
+        if(world!=null)value.Flags|=World.Flag;
+        queue.Writer.TryWrite((value,world));
     }
     async Task Send(){
         var ct=stop.Token;
-        byte[] bytes=new byte[Marshal.SizeOf<Frame>()];
+        byte[] bytes=new byte[Marshal.SizeOf<Frame>()+World.Limit];
         try{
             while(!ct.IsCancellationRequested){
                 try{
@@ -53,9 +54,11 @@ internal sealed class Telemetry:IDisposable {
                     await client.ConnectAsync(150,ct).ConfigureAwait(false);
                     Connected=true;
                     while(await queue.Reader.WaitToReadAsync(ct).ConfigureAwait(false)){
-                        if(!queue.Reader.TryRead(out var row)||Stopwatch.GetElapsedTime(row.At).TotalMilliseconds>1000)continue;
-                        MemoryMarshal.Write(bytes,in row);
-                        await client.WriteAsync(bytes,ct).ConfigureAwait(false);
+                        if(!queue.Reader.TryRead(out var row)||Stopwatch.GetElapsedTime(row.Data.At).TotalMilliseconds>1000)continue;
+                        MemoryMarshal.Write(bytes,in row.Data);
+                        int length=Marshal.SizeOf<Frame>();
+                        if(row.Map!=null)length+=row.Map.Encode(bytes.AsSpan(length));
+                        await client.WriteAsync(bytes.AsMemory(0,length),ct).ConfigureAwait(false);
                     }
                     break;
                 }catch(Exception e) when(e is IOException or TimeoutException or UnauthorizedAccessException){}

@@ -5,7 +5,7 @@ using ImGuiNET;
 namespace RynthIntelligence;
 
 public sealed partial class RisPlugin:RynthPluginBase {
-    public const string Version="0.7.0";
+    public const string Version="0.8.0";
     sealed record Session(uint Id,string Name);
     sealed record Line(Session Owner,string Text,int Type,DateTime At);
     sealed record Snapshot(Session Owner,Notice[] Events,int Duplicates,int Drops,bool Dead,int Deaths,string Opening,string Leg);
@@ -18,11 +18,12 @@ public sealed partial class RisPlugin:RynthPluginBase {
     bool dead;
     long next,nextPosition; string leg="";
     Notice? mapped; Route? hint; volatile bool show=true;
-    public override int Initialize(){Host.Log("[RIS] Event Director 0.7.0 | /ris arm | /ris cancel");return 0;}
+    public override int Initialize(){Host.Log("[RIS] Event Director 0.8.0 | /ris arm | /ris cancel");return 0;}
+    WorldScan scanner=new();
     volatile Telemetry? telemetry;
     bool bridgeUnavailable;
     void Clear(){
-        telemetry?.Dispose();telemetry=null;bridgeUnavailable=false;
+        telemetry?.Dispose();telemetry=null;scanner=new();bridgeUnavailable=false;
         watch=null;avatarHud="";muted=false;avatarQueue.Clear();
         trial=null;trialHud="";defend=false;owner=null;view=null;travel=new();pending=null;engaged=false;message="";inbox.Clear();director=new();guide=new();openings=new();opening="";leg="";nextPosition=0;dead=false;deaths=0;dropped=0;next=0;
     }
@@ -116,11 +117,12 @@ public sealed partial class RisPlugin:RynthPluginBase {
                 bool transit=Host.HasIsPortaling&&Host.IsPortaling();
                 bool position=Host.TryGetPlayerPose(out uint loc,out float px,out float py,out float pz,out _,out _,out _,out _);
                 telemetry??=new Telemetry(who.Id);
+                var worldSample=scanner.Step(Host,who.Id,position&&!transit?new Spot(loc,px,py,pz):default,now,telemetry.Connected);
                 telemetry.Publish(new Frame{
                     Player=who.Id,Hp=(int)hp,MaxHp=(int)max,Stamina=(int)st,MaxStamina=(int)sm,Mana=(int)mp,MaxMana=(int)mm,
                     Cell=position&&!transit?loc:0,X=position&&!transit?px:0,Y=position&&!transit?py:0,Z=position&&!transit?pz:0,
                     Flags=(dead?1:0)|(transit?2:0)|(travel.Armed?4:0)|(travel.Live?8:0)|(trial!=null?16:0)|(watch!=null?32:0)
-                });
+                },worldSample);
             }catch(Exception ex){
                 bridgeUnavailable=true;
                 Host.Log("[RIS] Telemetry unavailable | "+ex.GetType().Name);

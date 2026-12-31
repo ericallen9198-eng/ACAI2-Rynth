@@ -3,5 +3,5 @@
 <OutputType>Exe</OutputType><TargetFramework>net9.0-windows</TargetFramework>
 <UseAppHost>false</UseAppHost><PlatformTarget>x86</PlatformTarget>
 <Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
-</PropertyGroup><ItemGroup><Compile Include="../../RIS/Telemetry.cs"/></ItemGroup>
+</PropertyGroup><ItemGroup><Compile Include="../../RIS/Telemetry.cs;../../RIS/World.cs"/></ItemGroup>
 </Project>

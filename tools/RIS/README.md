@@ -1,4 +1,4 @@
-# RIS 0.7.0 | Supervised defense and reward discovery
+# RIS 0.8.0 | Supervised defense and reward discovery
 
 Installed for Samm and Toe on DreamWeave. A reload or logout clears the travel request. The plugin starts as an observer.
 
@@ -14,7 +14,7 @@ The listener requires an anchored event tag and matching known town and coordina
 
 ## Local read-only telemetry
 
-Expand /ris to see the Director connection. See [RIS Director](../RISDirector/README.md) for setup, privacy, limits and benchmarks.
+Expand /ris to see the Director connection. See [RIS Director](../RISDirector/README.md) for --world, setup, privacy, limits and benchmarks.
 
 ## Allegiance Avatar observer
 
