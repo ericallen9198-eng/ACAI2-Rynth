@@ -26,7 +26,9 @@ sealed partial class StreamState {
     }
     static bool Related(Reading a,Reading? b)=>b!=null&&a.Login==b.Login&&a.Epoch==b.Epoch&&
         a.Data.Signal==b.Data.Signal&&a.Data.AvatarWatch==b.Data.AvatarWatch&&a.Data.WorldTrial==b.Data.WorldTrial&&
-        (a.Data.Style!="caster"||((a.Data.InRing>=2)==(b.Data.InRing>=2)&&(a.Data.HpPct>=92)==(b.Data.HpPct>=92)))&&
+        (a.Data.Style!="archer"||(a.Data.BowPlan==b.Data.BowPlan&&a.Data.FrequentEvades==b.Data.FrequentEvades&&
+            (a.Data.RearDistant>0)==(b.Data.RearDistant>0)&&(a.Data.RearClose>0)==(b.Data.RearClose>0)))&&
+        (a.Data.Style!="caster"||((a.Data.HpPct<90)==(b.Data.HpPct<90)&&(a.Data.InRing>=2)==(b.Data.InRing>=2)&&(a.Data.HpPct>=92)==(b.Data.HpPct>=92)))&&
         Math.Abs(a.Data.HpPct-b.Data.HpPct)<=15;
     public bool Accept(Reading r,string text){
         lock(times){
@@ -37,10 +39,12 @@ sealed partial class StreamState {
     public string Advice(){
         lock(times){
             if(!online)return Frame.Name(id)+" | offline";
-            if(adviceFor==null)return Frame.Name(id)+" | no current advice";
+            string bow=id==Frame.Toe&&ReadTactics() is {} current&&current.Data.FacingKnown?
+                $"\n  Bow | rear candidates {current.Data.RearClose} close, {current.Data.RearDistant} farther | evades {current.Data.Evades}/{current.Data.Outcomes} | "+Knowledge.BowTip(current.Data):"";
+            if(adviceFor==null)return Frame.Name(id)+" | no current advice"+bow;
             var seconds=(int)Stopwatch.GetElapsedTime(answered).TotalSeconds;
             var label=seconds<=30&&Related(adviceFor,ReadTactics())?"snapshot":"past snapshot";
-            return $"{Frame.Name(id)} | {label} | {adviceFor.Data.Signal} | {seconds}s since reply\n{note}";
+            return $"{Frame.Name(id)} | {label} | {adviceFor.Data.Signal} | {seconds}s since reply\n{note}"+bow;
         }
     }
 }

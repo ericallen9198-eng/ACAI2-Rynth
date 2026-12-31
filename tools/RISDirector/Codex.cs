@@ -121,7 +121,11 @@ internal static class Codex {
     }
     public static string Preview(string name,int hp){
         string style=Who(name)=="Samm"?"caster":"archer";
-        return Prompt(new Tactics(style,hp,100,100,0,0,0,0,-1,false,0,false,false,false,false,10,0,false),Knowledge.Build(style));
+        var sample=new Tactics(style,hp,100,100,0,0,1,0,15,false,0,false,false,false,false,10,0,false);
+        string build=Resolve(style,Knowledge.Build(style));
+        var cases=hp<90?new[]{sample}:style=="archer"?new[]{sample,sample with{Within20yd=5},sample with{Outcomes=10,Evades=4},sample with{RearDistant=1}}:
+            new[]{sample,sample with{InRing=4},sample with{OwnPets=2},sample with{AvatarWatch=true}};
+        return string.Join("\n",cases.Select(t=>(style=="archer"?t.BowPlan+" "+Knowledge.BowTip(t):t.AvatarWatch?"Avatar":t.InRing>0?"Ring":t.OwnPets>0?"Pets":"Single")+Prompt(t,build)));
     }
     public static void Command(string[] args){
         try{
@@ -135,22 +139,45 @@ internal static class Codex {
         }catch(Exception ex){Console.Error.WriteLine("Codex | "+ex.Message);Environment.ExitCode=1;}
     }
     // Use only catalog identifiers, validated ranks and numeric effect readings. No free text in prompts.
+    internal static string Resolve(string style,string build){
+        if(build!="auto")return build;
+        try{
+            var p=Read(style=="caster"?"Samm":"Toe");
+            if(p==null)return build;
+            var skills=p.Skills[p.Active];
+            if(style=="archer")return skills.Contains("Missile Weapons")?"bow":"unknown";
+            return skills.Contains("Life Magic")?"blood":skills.Contains("War Magic")?"war":"unknown";
+        }catch(Exception){return "unknown";}
+    }
+    internal static string[] Choose(Tactics t,string build,BloodRules b){
+        if(build=="unknown"||build=="rogue")return [];
+        if(t.Style=="archer")return t.BowPlan switch{
+            "guard"=>["hunters_echo","runic_ward","pinning_shot","adrenaline"],
+            "accuracy"=>["fastaim","enhanced_missileweapons","enhanced_coordination","doublevolley"],
+            "group"=>["multishot","doublevolley","hunters_echo","pinning_shot"],
+            _=>["fastaim","deadeye","breakarmor","sundermark","opportunist"]
+        };
+        if(build=="war")return t.Pressure?["manabarrier","netherrush","enhanced_magicdefense"]:["echocast","overchannel","netherrush"];
+        if(t.HpPct<b.TopUp||t.Pressure)return ["crimson_harvest","sanguine_ward","transfusion","netherrush","umbral_siphon"];
+        if(!t.CaptainNearby&&(t.AvatarWatch||t.AvatarVisible))return ["transfusion","crimson_harvest","netherrush","malediction"];
+        if(b.Ring&&t.InRing>=b.Targets)return ["exsanguinate","sanguine_reserve","crimson_harvest","sanguine_ward","weakened_blood"];
+        if(t.OwnPets>0||t.MuleSeen)return ["transfusion","empoweredsummons","exsanguinate","malediction","weakened_blood"];
+        return ["exsanguinate","sanguine_reserve","weakened_blood","malediction","blood_price","netherrush"];
+    }
     internal static string Summary(Profile p,string build,Tactics t){
         if(t.Style=="caster"&&build=="war"&&!p.Skills[p.Active].Contains("War Magic"))return "";
         if(t.Style=="caster"&&build!="war"&&!p.Skills[p.Active].Contains("Life Magic"))return "";
         if(t.Style=="archer"&&build=="rogue")return "";
         var catalog=Catalog();
-        string[] wanted=t.Style=="archer"?["hunters_echo","multishot","deadeye","hunters_mark"]:
-            build=="war"?["echocast","overchannel","manabarrier","netherrush"]:
-            t.HpPct<90?["transfusion","crimson_harvest","sanguine_ward","umbral_siphon"]:
-            ["exsanguinate","sanguine_reserve","malediction","crimson_harvest","weakened_blood","sanguine_ward"];
+        var rules=t.Style=="caster"?BloodRules.Saved():BloodRules.Default;
+        var wanted=Choose(t,build,rules);
         var facts=new List<string>();
         foreach(var id in wanted){
             var a=catalog.SingleOrDefault(r=>r[0]==id&&r[8]=="1");
             var r=p.Ranks.SingleOrDefault(x=>x.Id==id);
             if(a==null||r==null||r.Value<1||r.Value>int.Parse(a[4]))continue;
             string fact=$"{id} {r.Value}/{a[4]}";
-            foreach(string label in new[]{"% burst dmg"," charges kept","%/charge life dmg","% debuff"," drain targets","% surplus share","%/stack cast speed","% ward","% self cost","% pet self-heal","x life vuln","% proc"}){
+            foreach(string label in new[]{"% missile dmg","% re-fire","% extra arrow","% pin proc","s echo","pp accuracy low-end lift","%/hit ward","% dmg vs marked","% next hit dmg"," skills"," attr","% pet stats","% pet duration","% pet leech","% spell dmg","% burst dmg"," charges kept","%/charge life dmg","% debuff"," drain targets","% surplus share","%/stack cast speed","% ward","% self cost","% pet self-heal","x life vuln","% proc"}){
                 var m=Regex.Match(r.Stats,@"(?<![\d.])(\d{1,4}(?:\.\d{1,3})?)"+Regex.Escape(label));
                 if(m.Success)fact+=" "+(label==" drain targets"?"+":"")+m.Groups[1].Value+label;
             }
@@ -166,6 +193,7 @@ internal static class Codex {
         return facts.Count==0?"":" Last reported facet "+p.Active+" (conditional, equipment may change). Use these effective values over base examples. "+string.Join(", ",facts)+".";
     }
     internal static string Prompt(Tactics t,string build){
+        if(build=="unknown")return "";
         try{
             var profile=Read(t.Style=="caster"?"Samm":"Toe");
             string known=profile==null?"":Summary(profile,build,t);
@@ -184,7 +212,9 @@ internal static class Codex {
     public static bool Test(Tactics t){
         var sample="Facet 4 (active) - Life Magic\nYour class abilities:\nExsanguinate 1/3  155.2% burst dmg  2 charges kept PRIVATE\nlimits: blood charges 1/5\nPoints: 0 available, 43 lifetime earned.";
         var profile=Parse(sample);
-        var advice=Summary(profile,"auto",t with{HpPct=98});
+        var solo=t with{HpPct=98,HpChange=0,AvatarVisible=false,AvatarWatch=false,OwnPets=0,MuleSeen=false,InRing=0};
+        var advice=Summary(profile,"auto",solo);
+        if(Summary(profile,"auto",solo with{AvatarWatch=true}).Contains("155.2%"))return false;
         if(!advice.Contains("155.2%")||advice.Contains("PRIVATE")||Summary(profile,"war",t)!=""||!Lookup("Blood Mage").Contains("Exsanguinate")||!Lookup("facets").Contains("Slot 4"))return false;
         foreach(var bad in new[]{sample.Replace("1/3","4/3"),sample.Split("Points:")[0],sample.Replace(" (active)","")}){
             try{Parse(bad);return false;}catch(InvalidDataException){}

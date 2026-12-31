@@ -7,14 +7,30 @@ using RynthIntelligence;
 // Only this fixed numeric summary leaves the machine. Never serialize the source world or frame.
 internal record Tactics(string Style,int HpPct,int StaminaPct,int ManaPct,int HpChange,
     int Within5yd,int Within20yd,int PeakWithin5yd,int NearestYd,bool MuleSeen,int OwnPets,
-    bool AvatarVisible,bool AvatarWatch,bool WorldTrial,bool Partial,int Seconds,int InRing,bool CaptainNearby){
+    bool AvatarVisible,bool AvatarWatch,bool WorldTrial,bool Partial,int Seconds,int InRing,bool CaptainNearby,int RearClose=0,int RearDistant=0,int Outcomes=0,int Evades=0,bool FacingKnown=false){
+    public bool FrequentEvades=>Outcomes>=8&&Evades>=3&&Evades*4>=Outcomes;
+    public bool Pressure=>HpChange<=-15||HpPct<70;
+    public string BowPlan=>Pressure||RearClose+RearDistant>0?"guard":FrequentEvades?"accuracy":Within20yd>=2?"group":"lane";
     public static int Pct(int n,int d)=>d<=0?-1:(int)Math.Clamp(100L*n/d,0,100);
     public static Tactics From(Frame f,World w,int initial,int peak,int seconds){
+        int yaw=f.Player==Frame.Toe?((f.Flags>>8)&255)-1:-1;
+        int outcomes=(f.Flags>>16)&15,misses=(f.Flags>>20)&15;
+        if(f.Player!=Frame.Toe||outcomes>12||misses>outcomes)outcomes=misses=0;
+        int rear=0,far=0;
+        var origin=new Spot(f.Cell,f.X,f.Y,f.Z);
+        double angle=yaw*Math.PI/64;
         int ring=0,near=0,mid=0,pets=0,closest=97;
         bool captain=false,mule=false,avatar=false;
         foreach(var o in w.Items){
             if(o.Template is 39387 or 1008758&&o.Label=="Captain Tulmada"){captain=true;continue;}
             if(o.Type==Kind.Mob){
+                if(yaw is >=0 and <128&&origin.Range(o.Point)<=40){
+                    double dx=o.Point.X-f.X+192*((int)(o.Point.Cell>>24)-(int)(f.Cell>>24));
+                    double dy=o.Point.Y-f.Y+192*((int)((o.Point.Cell>>16)&255)-(int)((f.Cell>>16)&255));
+                    if(-Math.Sin(angle)*dx+Math.Cos(angle)*dy < -0.5*Math.Sqrt(dx*dx+dy*dy)){
+                        if(dx*dx+dy*dy<=25)rear++;else far++;
+                    }
+                }
                 if(o.Range<=4.5f)ring++;
                 if(o.Range<=5)near++;
                 if(o.Range<=20)mid++;
@@ -27,10 +43,10 @@ internal record Tactics(string Style,int HpPct,int StaminaPct,int ManaPct,int Hp
         int hp=Pct(f.Hp,f.MaxHp);
         return new(f.Player==Frame.Samm?"caster":"archer",hp,Pct(f.Stamina,f.MaxStamina),Pct(f.Mana,f.MaxMana),
             hp-initial,near,mid,Math.Max(peak,near),closest==97?-1:closest,mule,pets,avatar,(f.Flags&32)!=0,
-            (f.Flags&16)!=0,w.Inspected<w.Total||w.Matches>w.Items.Count,seconds,ring,captain);
+            (f.Flags&16)!=0,w.Inspected<w.Total||w.Matches>w.Items.Count,seconds,ring,captain,rear,far,outcomes,misses,yaw is >=0 and <128);
     }
     public string Signal=>CaptainNearby?"Captain defense":AvatarWatch&&AvatarVisible?"avatar":WorldTrial?"event":HpPct<=55?"low health":
-        HpChange<=-20?"health drop":(Style=="caster"?InRing>=2:Within5yd>=3)?"close group":ManaPct is >=0 and <25||StaminaPct is >=0 and <20?"resource low":
+        HpChange<=-20?"health drop":Style=="archer"&&RearClose+RearDistant>0?"rear exposure":Style=="archer"&&FrequentEvades?"evades":(Style=="caster"?InRing>=2:Within5yd>=3)?"close group":ManaPct is >=0 and <25||StaminaPct is >=0 and <20?"resource low":
         Within20yd>0?"contact":"";
 }
 internal sealed record Reading(Guid Login,long Epoch,Tactics Data);

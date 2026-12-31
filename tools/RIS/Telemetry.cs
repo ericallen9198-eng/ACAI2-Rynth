@@ -31,6 +31,7 @@ internal sealed class Telemetry:IDisposable {
     readonly Guid login=Guid.NewGuid();
     readonly string pipe;
     int sequence;
+    public readonly BowEvidence Bow=new();
     public readonly FacetSync Sync=new();
     string? pendingReport;
     public void Listen(string text,long now){

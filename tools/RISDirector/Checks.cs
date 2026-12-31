@@ -80,6 +80,21 @@ static class Checks {
         string Advice(Tactics input,string mode="auto")=>Knowledge.Card(input,BloodRules.Default,mode);
         Verify(Advice(healthy).Contains("Hold the pack")&&Advice(healthy with{HpPct=84}).Contains("restore HP")&&Advice(healthy with{InRing=1}).Contains("Prefer Hecatomb"),"sacrifice thresholds");
         Verify(!Advice(healthy,"war").Contains("Raven")&&Advice(healthy with{Style="archer"}).Contains("Blunt bow")&&!Advice(healthy with{Style="archer"},"rogue").Contains("Blunt bow"),"build separation");
+        var bow=new BowEvidence();
+        bow.Flags(true,1,0,1);
+        for(int j=0;j<5;j++)bow.Chat("Critical hit! You graze Drift Wight for 35 points of bludgeoning damage!",2);
+        for(int j=0;j<3;j++)bow.Chat("Drift Wight evaded your attack.",3);
+        bow.Chat("[General] Example evaded your attack.",4);
+        var archerFrame=frame with{Player=Frame.Toe,Cell=0x72C90025,X=90,Y=90,Z=80,Hp=500,Flags=bow.Flags(true,1,0,5)};
+        World behind=new(){Total=2,Inspected=2};
+        behind.Add(mob with{Id=1,Range=14,Point=new(archerFrame.Cell,90,76,80)});
+        behind.Add(mob with{Id=2,Range=4,Point=new(archerFrame.Cell,90,94,80)});
+        var guard=Tactics.From(archerFrame,behind,100,0,12);
+        var adjust=guard with{RearDistant=0};
+        Verify(guard.RearDistant==1&&guard.RearClose==0&&guard.BowPlan=="guard"&&guard.Evades==3&&guard.Outcomes==8,"rear arc and bow evidence");
+        Verify(adjust.FrequentEvades&&Knowledge.BowTip(adjust).Contains("5 percentage")&&!(adjust with{Outcomes=7}).FrequentEvades,"accuracy threshold");
+        Verify(Codex.Choose(guard,"bow",BloodRules.Default).Contains("hunters_echo")&&Codex.Choose(adjust,"bow",BloodRules.Default).Contains("fastaim")&&Codex.Choose(healthy,"blood",BloodRules.Default).Contains("exsanguinate"),"situational picks");
+        Verify(Tactics.From(archerFrame with{Flags=bow.Flags(true,0,1,30010)},behind,100,0,12) is {RearClose:1,RearDistant:0,Outcomes:0},"turn and expiry");
         Verify(Codex.Test(situation),"SQLite lookup, profile validation and numeric isolation");
         var body=System.Text.Json.JsonSerializer.Serialize(Advisor.Body(situation));
         Verify(!body.Contains("Synthetic")&&!body.Contains("PrivatePlayer")&&!body.Contains("Samm")&&

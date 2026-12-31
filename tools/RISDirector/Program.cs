@@ -200,7 +200,7 @@ sealed partial class StreamState(uint id){
             double Q(double q)=>samples[(int)Math.Ceiling(samples.Length*q)-1];
             string stats=$"{label} | received {Count}/{last.Sequence-firstSequence+1} | sample to receive ms p50 {Q(.5):F3} p95 {Q(.95):F3} p99 {Q(.99):F3} max {samples[^1]:F3}";
             if(test)return stats+View(true,false);
-            return stats+(sync.Length>0?"\n  Codex | "+sync:"")+$"\n  PID {last.Pid} age {age:F0}ms | HP {last.Hp}/{last.MaxHp} ST {last.Stamina}/{last.MaxStamina} MP {last.Mana}/{last.MaxMana} | cell {last.Cell:X8} [{last.X:F1} {last.Y:F1} {last.Z:F1}] | {(State)last.Flags}"+View(false,detail);
+            return stats+(sync.Length>0?"\n  Codex | "+sync:"")+$"\n  PID {last.Pid} age {age:F0}ms | HP {last.Hp}/{last.MaxHp} ST {last.Stamina}/{last.MaxStamina} MP {last.Mana}/{last.MaxMana} | cell {last.Cell:X8} [{last.X:F1} {last.Y:F1} {last.Z:F1}] | {(State)(last.Flags&63)}"+View(false,detail);
         }
     }
 }

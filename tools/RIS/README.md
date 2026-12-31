@@ -1,4 +1,4 @@
-# RIS 0.11.0 | Supervised defense and reward discovery
+# RIS 0.12.0 | Supervised defense and reward discovery
 
 Installed for Samm and Toe on DreamWeave. A reload or logout clears the travel request. The plugin starts as an observer.
 
@@ -58,3 +58,7 @@ Brand/Rook.png is the original transparent Rook logo. Rook24.rgba is its 24 x 24
 
 ## Automatic facet sync
 On a verified DreamWeave login, enter /facet and /abilities within two minutes, in either order. Wait for each reply. Repeat after changing builds. RIS reads matching reports for up to 15 seconds after each typed command. It never sends commands or switches facets. A numbered active slot is required. Facet reports update the skill list and can reuse the previous slot snapshot. A complete ability report with its Points footer replaces ranks after catalog validation. The PK slot is excluded. The expanded HUD shows queue status. RISDirector.exe --status shows the last import result for this connection. Use --codex Samm or --codex Toe to inspect saved data. Queued data is transient and delivery is best effort, so repeat both commands after a disconnected import. Deploy Director first. No report-specific API calls.
+
+## Situational advice
+Read only. With Toe in missile stance the existing frame carries quantized facing plus counts for up to 12 recognized attack results within 30 seconds. A different target name or leaving missile mode resets the sample. These are chat observations, not guaranteed individual arrow counts. No combat text or target name is sent by this feature. Rear candidates use a 120-degree rear sector to 40 yards. They do not identify confirmed shooters. Protect the rear before tuning speed. Start around 50% and consider one 5 percentage point increase after at least 3 evades among 8–12 outcomes. Wait for a fresh sample before repeating. Lower only on known low missile defense. Quiver owns fletching. No slider writes or combat control.
+Use --advice for live bow hints and --codex preview Toe or --codex preview Samm for illustrative situations. Samm's selected facts depend on recovery, allies, pets, ring and ranged conditions. No changes to request limits.
