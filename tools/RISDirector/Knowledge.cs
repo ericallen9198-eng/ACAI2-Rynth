@@ -27,7 +27,7 @@ internal static class Knowledge {
     const string Shared="These are preferred tactics, not live proof of a facet, spell, charge count, aggro, equipment, or line of sight. Do not claim an ability is ready or assume the caster is taking damage just because creatures are close.";
     const string War="Alternate War facet: use conventional ranged magic and cover. On a difficult Drift stone activation, regain combat immediately and fall back down the hall for separation. Never transfer Blood Mage sacrifices to War.";
     const string Archer="Bow build, high melee defense. Hold accurate fire with a clear lane; close enemies alone do not require kiting. Keep the bow and combat stance through travel and stone use. Blunt bow is the mixed-resistance compromise; Bludgeoning Vulnerability and Gossamer Flesh were observed. Echo can take pressure if available, never assume it is present. At Bloodstone use the wall. A separate Rogue profile exists but its active skills are unknown.";
-    const string Blood="Preferred Blood Mage. Deliberate close packs benefit Curse of Raven Fury: eight radial projectiles, possible multiple hits on large targets. Never recommend making space solely for proximity. At five Blood Charges, rank-one Exsanguinate empowers Raven Fury or Martyr's Hecatomb (+105% rather than +35%); Weakened Blood can bypass 25% drain resistance. Do not advise Harm. Health before spending; excess drains can support pets.";
+    const string Blood="Preferred Blood Mage. Deliberate close packs benefit Curse of Raven Fury: eight radial projectiles, possible multiple hits on large targets. Never recommend making space solely for proximity. At five Blood Charges, rank-one Exsanguinate empowers Raven Fury or Martyr's Hecatomb at three times the normal pool bonus; Weakened Blood can bypass 25% drain resistance. Do not advise Harm. Health before spending; excess drains can support pets.";
     public static string Local()=> "Samm | "+Blood+"\n"+War+"\n"+Settings(BloodRules.Saved())+"\nToe | "+Archer+"\n"+Books+"\n"+Shared;
     static string Settings(BloodRules b)=>
         $"{(b.Verified?"Saved":"Fallback")} thresholds: top up below {b.TopUp}%, emergency heal below {b.Critical}%, Raven Fury at {b.RingMin}%+ with {b.Targets}+ valid enemies inside 4.5 game units, Hecatomb at {b.HecMin}%+. "+
@@ -51,5 +51,8 @@ internal static class Knowledge {
         var value=Environment.GetEnvironmentVariable(key)?.ToLowerInvariant();
         return (style,value) switch{("caster","war")=>"war",("caster","blood")=>"blood",("archer","rogue")=>"rogue",("archer","bow")=>"bow",_=>"auto"};
     }
-    public static string Context(Tactics t)=>Card(t,t.Style=="caster"?BloodRules.Saved():BloodRules.Default,Build(t.Style));
+    public static string Context(Tactics t){
+        string build=Build(t.Style);
+        return Card(t,t.Style=="caster"?BloodRules.Saved():BloodRules.Default,build)+Codex.Prompt(t,build);
+    }
 }

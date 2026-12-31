@@ -80,6 +80,7 @@ static class Checks {
         string Advice(Tactics input,string mode="auto")=>Knowledge.Card(input,BloodRules.Default,mode);
         Verify(Advice(healthy).Contains("Hold the pack")&&Advice(healthy with{HpPct=84}).Contains("restore HP")&&Advice(healthy with{InRing=1}).Contains("Prefer Hecatomb"),"sacrifice thresholds");
         Verify(!Advice(healthy,"war").Contains("Raven")&&Advice(healthy with{Style="archer"}).Contains("Blunt bow")&&!Advice(healthy with{Style="archer"},"rogue").Contains("Blunt bow"),"build separation");
+        Verify(Codex.Test(situation),"SQLite lookup, profile validation and numeric isolation");
         var body=System.Text.Json.JsonSerializer.Serialize(Advisor.Body(situation));
         Verify(!body.Contains("Synthetic")&&!body.Contains("PrivatePlayer")&&!body.Contains("Samm")&&
           !body.Contains("Login")&&!body.Contains("Cell")&&!body.Contains("Pid")&&body.Contains("\"store\":false"),"redacted context only");

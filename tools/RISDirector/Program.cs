@@ -5,6 +5,7 @@ using System.Text;
 using RynthIntelligence;
 
 if(!Environment.Is64BitProcess)throw new PlatformNotSupportedException("Use x64");
+if(args.Length>0&&args[0] is "--codex" or "--import-facet"){Codex.Command(args);return;}
 var status="Rynth.RIS.1."+Frame.Session+".status";
 if(args is ["--knowledge"]){Console.WriteLine(Knowledge.Local());return;}
 if(args is ["--test"]){await Checks.Run();return;}
@@ -64,7 +65,7 @@ if(args is ["--bench",var token]&&Guid.TryParseExact(token,"N",out _)){
     }
     return;
 }
-if(args.Length!=0&&args is not ["--advisor"]){Console.WriteLine("RISDirector [--knowledge | --advisor | --advice | --watch-advice | --pause-ai | --resume-ai | --status | --world]");return;}
+if(args.Length!=0&&args is not ["--advisor"]){Console.WriteLine("RISDirector [--codex [query] | --import-facet character file | --knowledge | --advisor | --advice | --watch-advice | --pause-ai | --resume-ai | --status | --world]");return;}
 using var singleton=new EventWaitHandle(false,EventResetMode.ManualReset,@"Local\RISDirector.v1",out bool first);
 if(!first)return;
 using var shutdown=new CancellationTokenSource();

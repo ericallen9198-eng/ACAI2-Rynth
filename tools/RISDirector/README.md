@@ -1,4 +1,4 @@
-# RIS Director 1.4 and RIS 0.10.1
+# RIS Director 1.5 and RIS 0.10.1
 
 This companion takes read-only DreamWeave telemetry from the existing RIS plugin. Reload the plugin and expand /ris to see the pipe connection. Existing RIS event features remain separate. The bridge never sends commands to the game. The Director makes external requests only when launched with --advisor. It does not log telemetry.
 
@@ -91,3 +91,19 @@ These short tests include startup effects. Measure live scan cost separately.
 
 ## DreamWeave tactics
 Run RISDirector.exe --knowledge locally. The optional advisor adds curated tactical instructions and bounded Blood Mage preferences to anonymous counts. No chat, raw profile, names of players or route samples are submitted. No extra API calls. Saved settings are preferences. Live facet, charges, damage credit and reward timers are unknown. To override conditional defaults, set RIS_SAMM_FACET to blood or war, or RIS_TOE_FACET to bow or rogue in the Director process environment at launch. Rogue uses generic survival guidance until its skills are verified.
+
+## Shared DreamWeave Codex
+Run ./Refresh-Codex.ps1 -Python <python3 executable> before publishing. Python 3.10+ standard library compiles public planner JSON and wiki tables into DreamWeave.sqlite. Refresh explicitly after balance patches, then republish. No web access in Director lookups. Local reports and the generated database are excluded from Git. Tests expect the compiled catalog. Windows supplies winsqlite3. Read queries only. This schema is available to other local readers, with no automatic Keyfer integration.
+
+From C:\Games\RISDirector run these PowerShell commands.
+
+    .\RISDirector.exe --codex
+    .\RISDirector.exe --codex facets
+    .\RISDirector.exe --codex sources
+    .\RISDirector.exe --codex Blood Mage
+    .\RISDirector.exe --codex Exsanguinate
+    .\RISDirector.exe --codex Samm 4
+    .\RISDirector.exe --codex preview Samm
+    .\RISDirector.exe --import-facet Toe C:\path\paired.txt
+
+Supply a clean /facet report and the /abilities report for its active slot through the Points line in one UTF-8 file. One character per file. Reports do not switch builds or read chat. Each import updates that slot plus the last reported slot. Import again when switching back. Slot-specific stats are observations that can change with gear or buffs. Limits lines are transient. Advisor prompts contain selected rank and numeric facts only. No live facet or ownership inference. Missing catalog or report falls back to conditional advice. A reported cap takes precedence over a generic planner example. No API request is made by the CLI lookups.
