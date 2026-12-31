@@ -5,7 +5,7 @@ using ImGuiNET;
 namespace RynthIntelligence;
 
 public sealed partial class RisPlugin:RynthPluginBase {
-    public const string Version="0.15.0";
+    public const string Version="0.16.0";
     sealed record Session(uint Id,string Name){public bool Full=>(Id,Name) is (Frame.Toe,"Toe") or (Frame.Samm,"Samm");}
     sealed record Line(Session Owner,string Text,int Type,DateTime At);
     sealed record Snapshot(Session Owner,Notice[] Events,int Duplicates,int Drops,bool Dead,int Deaths,string Opening,string Leg);
@@ -56,6 +56,7 @@ public sealed partial class RisPlugin:RynthPluginBase {
         return data;
     }
     void Clear(){
+        daily=null;
         totals=default;
         incoming=new();fire=0;telemetry?.Dispose();telemetry=null;scanner=new();bridgeUnavailable=false;
         watch=null;avatarHud="";muted=false;avatarQueue.Clear();
@@ -126,6 +127,7 @@ public sealed partial class RisPlugin:RynthPluginBase {
         }
         bool changed=view==null||view.Drops!=dropped;
         Control(who,now);
+        try{(daily??=new DailyRun(this,who)).Tick(now);}catch(Exception ex){Host.Log("[RIS] Order suspended "+ex.GetType().Name);daily=null;}
         bool haveVitals=Host.TryGetPlayerVitals(out var hp,out var max,out var st,out var sm,out var mp,out var mm)&&max>0;
         if(haveVitals&&(hp==0)!=dead){
             dead=hp==0;if(dead)deaths++;changed=true;

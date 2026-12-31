@@ -4,7 +4,7 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <PlatformTarget>x86</PlatformTarget>
     <RuntimeIdentifier>win-x86</RuntimeIdentifier>
-    <Version>0.15.0</Version><SharedDir Condition="'$(SharedDir)'==''">C:\Games\RynthCore\Runtime\PluginShared</SharedDir>
+    <Version>0.16.0</Version><SharedDir Condition="'$(SharedDir)'==''">C:\Games\RynthCore\Runtime\PluginShared</SharedDir>
     <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <PublishAot>false</PublishAot>
     <SelfContained>false</SelfContained>
@@ -30,4 +30,5 @@
     <_RynthPluginManifestEmbedded>obj/$(Configuration)/$(TargetFramework)/$(RuntimeIdentifier)/rynth-plugin.embedded</_RynthPluginManifestEmbedded>
     <_RynthPluginInfoSource>obj/$(Configuration)/$(TargetFramework)/$(RuntimeIdentifier)/RynthPluginInfo.g.cs</_RynthPluginInfoSource>
   </PropertyGroup>
- <ItemGroup><EmbeddedResource Include="../../external/RynthCore/tools/navdata/NavData/townnet.json" LogicalName="RIS.TownNet"/></ItemGroup>  <ItemGroup><Compile Include="../DashboardStack.cs"/></ItemGroup><ItemGroup><EmbeddedResource Include="Brand/Rook24.rgba" LogicalName="RIS.Rook24"/></ItemGroup></Project>
+ <ItemGroup><EmbeddedResource Include="../../external/RynthCore/tools/navdata/NavData/townnet.json" LogicalName="RIS.TownNet"/></ItemGroup>  <ItemGroup><Compile Include="../DashboardStack.cs"/></ItemGroup><ItemGroup><EmbeddedResource Include="Brand/Rook24.rgba" LogicalName="RIS.Rook24"/></ItemGroup><ItemGroup><Compile Include="../RISDirector/Orders.cs;../RISDirector/QuestClock.cs"/></ItemGroup>
+</Project>

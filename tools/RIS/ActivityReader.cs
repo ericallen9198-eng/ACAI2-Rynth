@@ -28,6 +28,17 @@ static unsafe class ActivityReader {
         api->SetMacroRunning(0);
         return true;
     }
+    public static string Eval(RynthCoreHost host,string expression){
+        var api=(RynthAiScriptApiV1*)host.GetPluginInterface("RynthAi","RynthAi.Script",1);
+        if(api==null||api->Version!=1||api->StructSize<sizeof(RynthAiScriptApiV1)||api->Evaluate==null)return "";
+        return Read(api,System.Text.Encoding.UTF8.GetBytes(expression+"\0"));
+    }
+    public static bool StartDaily(RynthCoreHost host){
+        if(Running(host)==null)return false;
+        var api=(RynthAiScriptApiV1*)host.GetPluginInterface("RynthAi","RynthAi.Script",1);
+        if(api==null||api->SetMacroRunning==null)return false;
+        api->SetMacroRunning(1);return true;
+    }
     public static string Capture(RynthCoreHost host){
         var api=(RynthAiScriptApiV1*)host.GetPluginInterface("RynthAi","RynthAi.Script",1);
         if(api==null||api->Version!=1||api->StructSize<sizeof(RynthAiScriptApiV1)||
@@ -38,5 +49,3 @@ static unsafe class ActivityReader {
         return Opening.Label(meta,state);
     }
 }
-
-
