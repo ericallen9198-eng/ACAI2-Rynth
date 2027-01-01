@@ -7,9 +7,36 @@ public sealed partial class RisPlugin {
         const string suite=@"C:\Games\RynthSuite";
         long tick,beat,scan,started,changed,baseline;
         string phase="",job="",state="";
-        bool society,stalled;
+        bool society;
         readonly Dictionary<string,long> longest=new();
-        long threshold=300;
+        volatile string focus="";
+        long lastHit;
+        int hits,reported;
+        internal void Hit(string line){
+            var target=focus;
+            if(target.Length==0||line.Length>350||!line.Contains(target,StringComparison.OrdinalIgnoreCase))return;
+            if(Participation.Damage(line,target)){
+                Interlocked.Exchange(ref lastHit,DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+                Interlocked.Increment(ref hits);
+            }
+        }
+        void Track(string current){
+            focus="";
+            hits=reported=0;
+            focus=current switch {
+                "FightMasterWait"=>"Apostate Nexus Master",
+                "FightDriftWait" when job=="Nexus Crawl Solo"=>"Drifted Apostate Nexus Master",
+                "FightDriftWait"=>"Drifted Dravann",
+                "FightDravannWait"=>"Dravann",
+                "FightKeeperWait"=>"Virindi Keeper",
+                "FightJailorOneWait" or "FightJailorTwoWait" or "FightJailorThreeWait"=>"Virindi Jailor",
+                "Fight" when job=="Lugian Assault Drift"=>"Captain Keeson",
+                "DriftFight" when job=="Lugian Assault Drift"=>"Drifted Captain Keeson",
+                "DriftFight" when job=="Bloodstone Factory Drift"=>"Drift Master Bloodstone",
+                "Base" or "Sweep" when job=="Bloodstone Factory Drift"=>"Master Bloodstone",
+                _=>""
+            };
+        }
         void Learn(bool confirmed){
             if(!confirmed)return;
             string file=PathFor("pace");
@@ -20,10 +47,6 @@ public sealed partial class RisPlugin {
                 pace[key]=(pace.GetValueOrDefault(key,entry.Value)*3+entry.Value)/4;
             }
             Orders.Put(file,string.Join("\n",pace.TakeLast(256).Select(x=>x.Key+"|"+x.Value)));
-        }
-        long Limit(string current){
-            var row=Orders.Get(PathFor("pace")).Split('\n').FirstOrDefault(l=>l.StartsWith(job+"/"+current+"|",StringComparison.Ordinal));
-            return row!=null&&long.TryParse(row.Split('|').Last(),out long usual)?Math.Clamp(usual*3,90,900):300;
         }
         readonly HashSet<string> tried=new();
         string PathFor(string key)=>Orders.FileFor(actor.Name,key);
@@ -40,17 +63,45 @@ public sealed partial class RisPlugin {
                 Orders.Put(file,string.Join("\n",rows.Append(line)));
             }
         }
-        void End(string text){phase="";Status(text,true);}
+        void End(string text){phase="";Track("");Status(text,true);}
         void Scan(long now){
             phase="scan";scan=now;
             Status("Checking server timers "+job);
             p.LocalCommand("/lua start DailyTimers");
         }
+        long nextAssist;
+        void Assist(long now){
+            if(now<nextAssist||p.travel.Live||p.trial!=null||p.watch!=null)return;
+            bool pit=job=="Nexus Crawl Solo"&&state=="UseGatewayWait";
+            bool gear=job=="Lugian Assault Drift"&&state=="RecallGear"&&actor.Id==1342178333;
+            if(!pit&&!gear)return;
+            var parts=Orders.Get(PathFor("assist")).Split('|');
+            if(parts.Length!=4||parts[0]!=token||parts[1]!=job+" / "+state||
+               !long.TryParse(parts[2],out long at)||at<changed||at>now||now-at>2||
+               Eval("wobjectgetid[wobjectgetplayer[]]")!=id||Eval("getbusystate[]")!="0"||Eval("isportaling[]")!="0")return;
+            if(gear&&parts[3]=="gear"&&now-changed is >=11 and <21&&Eval("getpvar[DailyGear]")=="-1"){
+                nextAssist=now+12;
+                p.Host.Log("[RIS] Retry gear check "+Eval("setpvar[DailyGear,0]"));
+            }
+            if(pit&&parts[3]=="kit"&&Eval("getpvar[NXC_PitActive]")=="1"&&
+               int.TryParse(Eval("getcharvital_current[1]"),out int hp)&&hp>0&&
+               int.TryParse(Eval("getcharvital_buffedmax[1]"),out int max)&&hp*100L<=max*75L){
+                nextAssist=now+6;
+                const string kits="listfilter[wobjectfindallinventorybynamerx[`(^| )Healing Kit$`],`wobjectgetintprop[$1,92]>0`]";
+                if(Yes(Eval("listcount["+kits+"]>0"))&&Eval("getmetastate[]")==state)
+                    p.Host.Log("[RIS] Gateway self-kit request "+Eval("actiontryapplyitem[listgetitem["+kits+",0],wobjectgetplayer[]]"));
+            }
+        }
         public void Tick(long ms){
             if(ms<tick)return;
             tick=ms+1000;
             long now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            if(ms>=beat){Orders.Put(PathFor("bridge"),token+" "+now);beat=ms+4000;}
+            if(ms>=beat){Orders.Put(PathFor("bridge"),token+" "+now);beat=ms+4000;
+                if(focus!=""&&hits!=reported){
+                    int count=Volatile.Read(ref hits);
+                    Orders.Put(PathFor("hits"),$"{token}|{job} / {state}|{Interlocked.Read(ref lastHit)}|{count}");
+                    reported=count;
+                }}
             string file=PathFor("request");
             if(File.Exists(file)){
                 var text=Orders.Get(file);
@@ -88,7 +139,7 @@ public sealed partial class RisPlugin {
                 if(Yes(Eval("vtgetsetting[EnableMeta]"))&&Meta() is not ("" or "[None]" or "None")){End("Another meta is active");return;}
                 if(Yes(Eval("getpvar[DailyChainOnce]"))){End("Existing one-shot chain active");return;}
                 job=next;baseline=Orders.Receipt(rows,job);tried.Add(job);
-                longest.Clear();started=changed=now;state="";stalled=false;
+                longest.Clear();started=changed=now;state="";Track("");
                 if(Eval("vtsetsetting[EnableMeta,false]")!="1"){End("Cannot prepare meta");return;}
                 p.LocalCommand("/ra meta load "+job);
                 phase="load";Status("Loading "+job);return;
@@ -111,8 +162,9 @@ public sealed partial class RisPlugin {
             }
             if(current!=state){
                 if(state.Length>0)longest[state]=Math.Max(longest.GetValueOrDefault(state),now-changed);
-                threshold=Limit(current);changed=now;stalled=false;state=current;Status(job+" / "+current);}
-            if(now-changed>=threshold&&!stalled){stalled=true;Status("review prolonged state "+job+" / "+current,true);}
+                Track(current);changed=now;state=current;Status(job+" / "+current);}
+            Assist(now);
+
         }
     }
 }

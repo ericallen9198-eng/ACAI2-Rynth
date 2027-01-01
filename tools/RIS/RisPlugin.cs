@@ -5,7 +5,7 @@ using ImGuiNET;
 namespace RynthIntelligence;
 
 public sealed partial class RisPlugin:RynthPluginBase {
-    public const string Version="0.16.0";
+    public const string Version="0.16.2";
     sealed record Session(uint Id,string Name){public bool Full=>(Id,Name) is (Frame.Toe,"Toe") or (Frame.Samm,"Samm");}
     sealed record Line(Session Owner,string Text,int Type,DateTime At);
     sealed record Snapshot(Session Owner,Notice[] Events,int Duplicates,int Drops,bool Dead,int Deaths,string Opening,string Leg);
@@ -89,6 +89,7 @@ public sealed partial class RisPlugin:RynthPluginBase {
         incoming.MagicLine(text,Environment.TickCount64);
         if(!who.Full)return;
         if(who.Id==Frame.Toe)telemetry?.Bow.Chat(text,Environment.TickCount64);
+        daily?.Hit(text);
         telemetry?.Listen(text,Environment.TickCount64);
         if(text.Length<=512&&avatarQueue.Count<32&&
            (text.TrimStart().StartsWith("[Allegiance",StringComparison.OrdinalIgnoreCase)||

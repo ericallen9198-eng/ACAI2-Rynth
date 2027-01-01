@@ -139,7 +139,7 @@ internal sealed class Advisor {
                     Briefing.Case? review=null;
                     if(!live&&now-checkedAt.GetValueOrDefault(s.Id)>=300){
                         checkedAt[s.Id]=now;
-                        try{review=book.Next(s.Id,now);}catch(Exception ex){book.Warning="Review unavailable | "+ex.GetType().Name;}
+                        try{review=book.Next(s.Id,now,s.Issue);}catch(Exception ex){book.Warning="Review unavailable | "+ex.GetType().Name;}
                     }
                     if(!live&&review==null)continue;
                     var reserved=budget.Update(true);
@@ -165,6 +165,7 @@ internal sealed class Advisor {
                     meter=budget.Update(false,answer.Input,answer.Output)!;
                     if(answer.Text==""){status="Suspended after unusable reply";return;}
                     if(review!=null){
+                        if(review.Terrain!=null&&s.Issue?.Label!=review.Problem){status="Progress resumed | discarded stale review";break;}
                         if(!File.Exists(PauseFile))book.Save(s.Id,review,answer.Text,now);
                         status="Monitoring";break;
                     }

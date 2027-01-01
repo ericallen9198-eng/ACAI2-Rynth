@@ -149,9 +149,9 @@ internal sealed class Briefing(string root) {
         return sb.ToString().TrimEnd();
     }
     internal record Review(string Problem,long At,string Text);
-    internal record Case(string Problem,int Minutes,int Deaths,int Shots,int Misses,int PhysicalHits,int RearHits,int SecondsLow,int Trips,int FirstHits,int ReturnFailures){
+    internal record Case(string Problem,int Minutes,int Deaths,int Shots,int Misses,int PhysicalHits,int RearHits,int SecondsLow,int Trips,int FirstHits,int ReturnFailures,Situation.Problem? Terrain=null){
         public object Request(bool bow)=>new{model=Advisor.Model,store=false,max_completion_tokens=170,reasoning_effort="none",
-            messages=new[]{new{role="system",content="Review anonymous game observations. Propose one test for the stated problem with a concrete measured success criterion. Use at most 60 words. State uncertainty. No commands, invented causes or actions. Time includes idle. FirstHits means trials with a damage match, not server credit. Rear hits are inferred. Deaths have no known cause. "+(bow?"Archer. Quiver handles fletching, abilities automatic. Prioritize cover and facing against physical attackers. Accuracy usually 50%, raise by 5 percentage points only after repeated same-target evades.":"Possible Blood Mage. Healthy close packs help Raven Fury. Check healing and drains before sacrifices. Never suggest Harm.")},
+            messages=new[]{new{role="system",content="Review anonymous game observations. Propose one test for the stated problem with a concrete measured success criterion. Use at most 60 words. State uncertainty. No commands, invented causes or actions. Time includes idle. FirstHits means trials with a damage match, not server credit. Rear hits are inferred. Terrain probes are static map estimates, -1 means unavailable. A pause may be intentional. For travel stalls check unwanted combat and doors before rerouting. Deaths have no known cause. "+(bow?"Archer. Quiver handles fletching, abilities automatic. Prioritize cover and facing against physical attackers. Accuracy usually 50%, raise by 5 percentage points only after repeated same-target evades.":"Possible Blood Mage. Healthy close packs help Raven Fury. Check healing and drains before sacrifices. Never suggest Harm.")},
             new{role="user",content=JsonSerializer.Serialize(this)}}};
     }
     string Notes(uint id)=>Path.Combine(root,Frame.Name(id)+"-reviews.json");
@@ -162,11 +162,12 @@ internal sealed class Briefing(string root) {
         using var file=File.Open(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
         return JsonSerializer.Deserialize<List<Review>>(file)??[];
     }
-    internal Case? Next(uint id,long now){
+    internal Case? Next(uint id,long now,Situation.Problem? incident=null){
         var b=Window(id,now,12);
         if(b.Measured<600||now-b.End>900)return null;
         var prior=ReadNotes(id);
         string? issue=new[]{
+            incident!=null&&now-incident.At is >=0 and <=600?incident.Label:null,
             b.ReturnFailures>0?"Return route failed":null,
             b.Deaths>=2?"Repeated deaths":null,
             b.Trials>=2&&b.Trials>b.Participation&&b.Defense>120?"Missing event damage evidence":null,
@@ -174,7 +175,7 @@ internal sealed class Briefing(string root) {
             id==Frame.Toe&&b.Arrows>=40&&b.Misses*4>=b.Arrows?"High observed bow evade share":null,
             id==Frame.Samm&&b.Low>=60?"Time below half health":null
         }.FirstOrDefault(p=>p!=null&&!prior.Any(r=>r.Problem==p&&now-r.At<43200));
-        return issue==null?null:new(issue,(int)(b.Seconds/60),b.Deaths,b.Arrows,b.Misses,b.Hits,b.RearHits,(int)b.Low,b.Trials,b.Participation,b.ReturnFailures);
+        return issue==null?null:new(issue,(int)(b.Seconds/60),b.Deaths,b.Arrows,b.Misses,b.Hits,b.RearHits,(int)b.Low,b.Trials,b.Participation,b.ReturnFailures,issue==incident?.Label?incident with{At=0}:null);
     }
     public void Save(uint id,Case c,string answer,long now){
         var path=Notes(id);

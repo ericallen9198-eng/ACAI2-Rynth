@@ -1,4 +1,4 @@
-# RIS Director 1.11 and RIS 0.15.0
+# RIS Director 1.12 and RIS 0.16.0
 
 This companion takes read-only DreamWeave telemetry from the existing RIS plugin. Reload the plugin and expand /ris to see the pipe connection. Existing RIS event features remain separate. The bridge never sends commands to the game. The Director makes external requests only when launched with --advisor. See [overnight review and roadmap](ROADMAP.md) for local summaries and review criteria.
 
@@ -130,6 +130,14 @@ Launch Rook.cmd next to ConsoleOrders/ containing the published x64 exe, dll, de
 * Toe do society or Samm do society requests the RB batch separately after a fresh radiantbloodmember flag. The batch checks individual tasks. Its handoff does not establish task completion.
 * runs Toe shows latest status, recent outcomes and repeated issues. cancel Toe releases supervision and prevents further launches. Use Rynth controls for the active meta.
 * Exact do commands without a name use the preview character. Draft edits, skips, event and fallback preferences are preview-only. Other phrasing like Toe run all dailies only previews.
-* timers Toe reads the last local snapshot. The order requests /myquests via DailyTimers on its own. Only fresh matching receipts count toward Drift wins. Prolonged states trigger a review note. Confirmed runs update bounded local timing estimates, with thresholds clamped to 90–900 seconds. No automatic edits or retries on a stall. Reload or disconnect clears the active queue.
+* timers Toe reads the last local snapshot. The order requests /myquests via DailyTimers on its own. Only fresh matching receipts count toward Drift wins. Confirmed runs update bounded local timing estimates. Damage and route progress inform supervision. See FIELD-NOTES.md for the two scoped recovery actions. Reload or disconnect clears the active queue.
 
 First live validation should check macro enable, route replacement, handoff, server receipt and the next launch. Do not assume a successful offline replay proves game control.
+
+## 64-bit location evaluator
+
+Use status in Rook or --status on the resident Director. Terrain is sampled once per second on a separate worker. During movement it can be one cell behind the latest frame. No new client messages. The x64 build references the locally installed RynthCore.Geometry.dll in the RynthCore Headless directory. Do not commit game data, executables or assemblies. RIS_GAME_DIR can override the game data directory. Run --map-test on this PC to replay actual Nexus and Rescue coordinates.
+
+An indoor sample checks floor height, raised sides and 12 possible directions with the local walker. A match is evidence about the static map, never a guarantee a door is open or the server will accept movement. Outdoors and unmatched or airborne positions do not use the indoor pit classifier. Only the current map geometry is kept in the evaluator, with transient motion history. The separate base telemetry memory is unchanged.
+
+The evaluator reads the local order state and a bounded tail of this client's RynthAi diagnostics for active quest stages. It discards raw lines. Normal movement, advancing waypoints, a new cell or objective cancel the current stall hypothesis. Allow active recovery, hazard avoidance, normal combat, door retries and planned jumps to resolve. The evaluator cannot send game commands. An unresolved travel pause after 90 seconds may be considered during a budgeted review. Only the generic issue, durations, health percentage, count of candidate lanes and existing anonymous statistics are included. No cell identifiers, coordinates, chat, names or log lines. Responses are hypotheses and never executable. See [field observations](FIELD-NOTES.md).

@@ -21,7 +21,8 @@ var status="Rynth.RIS.1."+Frame.Session+".status";
     }catch(Exception){return "Director unavailable";}
     }
 if(args is ["--rook"]){await new RookDesk(Advisor.Folder,@"C:\Games\RynthSuite\RynthAi").Open(book,()=>Query(status));return;}
-if(args is ["--test"])RookDesk.Test();
+if(args is ["--map-test"]){Ground.Probe();return;}
+if(args is ["--test"]){LocalSignals.Test();RookDesk.Test();}
 if(args is ["--knowledge"]){Console.WriteLine(Knowledge.Local());return;}
 if(args is ["--test"]){await Checks.Run();return;}
 if(args is ["--pause-ai"] or ["--resume-ai"]){
@@ -95,7 +96,7 @@ async Task Loop(StreamState? stream,CancellationToken ct,bool detail=false,bool 
         catch(IOException){await Task.Delay(100);}
     }
 }
-await Task.WhenAll(book.Writer(shutdown.Token),passive.Run(shutdown.Token),Loop(sessions[0],shutdown.Token),Loop(sessions[1],shutdown.Token),Loop(null,shutdown.Token),Loop(null,shutdown.Token,true),Loop(null,shutdown.Token,false,true),advisor?.Run(sessions,shutdown.Token,book)??Task.CompletedTask);
+await Task.WhenAll(Task.Run(()=>Situation.Run(sessions,shutdown.Token)),book.Writer(shutdown.Token),passive.Run(shutdown.Token),Loop(sessions[0],shutdown.Token),Loop(sessions[1],shutdown.Token),Loop(null,shutdown.Token),Loop(null,shutdown.Token,true),Loop(null,shutdown.Token,false,true),advisor?.Run(sessions,shutdown.Token,book)??Task.CompletedTask);
 
 sealed partial class StreamState(uint id){
     internal Briefing? Book;
@@ -203,7 +204,7 @@ sealed partial class StreamState(uint id){
             }
         }catch(EndOfStreamException){}
         catch(OperationCanceledException)when(!ct.IsCancellationRequested){}
-        finally{lock(times){online=false;world=null;memory.Clear();ResetTactics();}}
+        finally{lock(times){online=false;context="";Issue=null;world=null;memory.Clear();ResetTactics();}}
     }
     public string Describe(bool test,bool detail=false){
         lock(times){
@@ -216,7 +217,7 @@ sealed partial class StreamState(uint id){
             double Q(double q)=>samples[(int)Math.Ceiling(samples.Length*q)-1];
             string stats=$"{label} | received {Count}/{last.Sequence-firstSequence+1} | sample to receive ms p50 {Q(.5):F3} p95 {Q(.95):F3} p99 {Q(.99):F3} max {samples[^1]:F3}";
             if(test)return stats+View(true,false);
-            return stats+(sync.Length>0?"\n  Codex | "+sync:"")+$"\n  PID {last.Pid} age {age:F0}ms | HP {last.Hp}/{last.MaxHp} ST {last.Stamina}/{last.MaxStamina} MP {last.Mana}/{last.MaxMana} | cell {last.Cell:X8} [{last.X:F1} {last.Y:F1} {last.Z:F1}] | {(State)(last.Flags&63)}"+View(false,detail);
+            return stats+(sync.Length>0?"\n  Codex | "+sync:"")+$"\n  PID {last.Pid} age {age:F0}ms | HP {last.Hp}/{last.MaxHp} ST {last.Stamina}/{last.MaxStamina} MP {last.Mana}/{last.MaxMana} | cell {last.Cell:X8} [{last.X:F1} {last.Y:F1} {last.Z:F1}] | {(State)(last.Flags&63)}"+(context.Length>0?"\n  Terrain | "+context:"")+View(false,detail);
         }
     }
 }
