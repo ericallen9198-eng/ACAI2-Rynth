@@ -1,4 +1,4 @@
-# RIS 0.17.0 | Independent world event observation
+# RIS 0.17.1 | Independent world event observation
 
 Installed for Samm and Toe on DreamWeave. A reload or logout clears the travel request. The plugin starts as an observer.
 
@@ -79,3 +79,9 @@ World event announcements start observation for Samm or Toe regardless of arming
 Near the announced site, sample attackable names and peak count and compare world objects before and after completion. Selection and container opening are separate signals. A successful UseDone lacks an object ID. Treat selection plus completion plus an inventory increase within eight seconds as likely only. A unique matching name from a direct Event Crate receipt is stronger. Last XP and luminance lines are contextual. Avoid inferring server participation or attribution from them alone.
 
 Use events Toe or events Samm in a new Rook.cmd console. Each character has a replaceable observation and up to 16 recent summaries in the Director orders folder. No raw chat. Recognized here compares nearby candidates with the verified example and that character's earlier direct receipt associations. New associations do not authorize clicks. This learning path is for supported world events, separate from the allegiance avatar observer.
+
+## Hosting Books on site
+
+Use /ris defend before the announcement. At the first travel decision, a player on the recorded valley floor within 20 yards of the hold or beside a verified Captain in the valley skips the entire approach. RIS anchors defense at the player's position, suppresses route retries and skips returning to an earlier hunt. It still uses the normal Captain-safe targeting and victory checks. Look for “Tulmada on site” in the log. A player who leaves the area or dies during stationary defense is released. Ordinary travel from elsewhere still uses the valley route.
+
+The client logs telemetry state transitions and retries sender failures. Verify the loaded version on login, then check the live Director status. A fresh order heartbeat alone does not prove telemetry reception.

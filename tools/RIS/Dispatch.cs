@@ -66,10 +66,30 @@ public sealed partial class RisPlugin {
     }
     void Drive(Session who,long now,bool haveVitals){
         if(travel.Live){
-            Pose pose=default;
+            Pose pose=default;float elevation=0;
             bool portal=!haveVitals||!Host.HasIsPortaling||Host.IsPortaling();
-            if(!portal&&Host.TryGetPlayerPose(out uint cell,out float x,out float y,out _,out _,out _,out _,out _))
+            if(!portal&&Host.TryGetPlayerPose(out uint cell,out float x,out float y,out elevation,out _,out _,out _,out _))
                 pose=new(cell,x,y);
+            if(!portal&&!dead&&pose.Outdoor&&travel.Target is {Valley:true,Name:"Patriarch's Valley"}&&
+               !travel.OwnsWalk&&trial?.Returning!=true&&trial?.Trips is null or 0){
+                bool beside=false;
+                if(pose.Cell>>16 is 0x72C8 or 0x72C9){
+                    var api=new EventHost(Host);
+                    var local=new Destination("Captain Tulmada",pose.North,pose.East,true);
+                    foreach(var id in api.Objects("wobjectfindallbynamerx[`^Captain Tulmada$`]").Take(4)){
+                        if(Host.TryGetObjectWcid(id,out var kind)&&kind is 39387 or 1008758&&
+                           Host.TryGetObjectPosition(id,out var block,out var cx,out var cy,out var cz)&&
+                           Math.Abs(cz-elevation)<=6&&local.Distance(new(block,cx,cy))<=20){beside=true;break;}
+                    }
+                }
+                if(travel.StayAtCaptain(pose,elevation,beside)){
+                    if(trial is {} t){
+                        t.Stationary=true;t.WasRunning=false;t.Origin=null;t.Hunt=false;
+                        t.Center=new Destination("Captain Tulmada",pose.North,pose.East,true);t.Field.GuardCaptain();
+                    }
+                    Host.Log("[RIS] Tulmada on site | no travel or return");Report();return;
+                }
+            }
             var move=travel.Tick(now,pose,portal,dead,portal?null:ActivityReader.Running(Host),portal?null:Walking());
             Dispatch(who,move);
         }

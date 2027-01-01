@@ -17,7 +17,7 @@ public sealed partial class RisPlugin {
         public volatile string Focus="";
         public int Hits;
         public volatile bool Paid,Hunt;
-        public bool Victory,Returning,WasRunning;
+        public bool Victory,Returning,WasRunning,Stationary;
         public Destination? Origin;
         public long NextUse;
         public string Outcome="";
@@ -97,6 +97,7 @@ public sealed partial class RisPlugin {
         t.Settings.Expect("EnableCombat",wanted);t.Combat=on;
     }
     void ReturnToEvent(Trial t,Session who,long now,string reason){
+        if(t.Stationary){EndTrial(who,"Local defense ended | "+reason);return;}
         if(!Release(t,who)||++t.Trips>4){EndTrial(who,"Check event position");return;}
         t.OnSite=false;t.OutsideSince=0;t.Wait=now+1000;t.Check=0;
         if(t.Center.Valley&&reason=="Death"){
@@ -182,7 +183,7 @@ public sealed partial class RisPlugin {
             trialHud=t.Sent?"Waiting for Event Crate":$"Reward watch | {t.Rewards.Count} candidates\n"+t.Rewards.Latest;
             return;
         }
-        if(t.Center.Valley&&!t.Prepared){
+        if(t.Center.Valley&&!t.Stationary&&!t.Prepared){
             if(now<t.Wait||now<t.AirUntil)return;
             bool floor=ValleyRoute.Floor(here,z);
             if(floor){
@@ -209,12 +210,13 @@ public sealed partial class RisPlugin {
             if(!t.Center.Valley)api.Markers(t.Field,t.Center);
             else if(api.FightingCaptain)t.Field.Started=true;
         }
-        if(t.Field.Outside(t.Center.Distance(here))){
+        if(!t.Stationary&&t.Field.Outside(t.Center.Distance(here))){
             if(t.OutsideSince==0)t.OutsideSince=now;
             ReleaseLock(t);
             if(now-t.OutsideSince>=(t.Center.Valley?500:3000))ReturnToEvent(t,who,now,"Outside guard radius");
             return;
         }
+        if(t.Stationary&&t.Center.Distance(here)>60){EndTrial(who,"Left Tulmada | local defense released");return;}
         t.OutsideSince=0;
         if(now<t.Wait||now<t.Check)return;
         t.Check=now+(t.Hits==0?350:750);
@@ -251,7 +253,7 @@ public sealed partial class RisPlugin {
             }
         }
         ToggleCombat(t,api,t.Field.ShouldFight(t.Locked!=0));
-        var boundary=t.Field.Wisps>0?$"{t.Field.Wisps} wisps":"fallback";
+        var boundary=t.Stationary?"stationary":t.Field.Wisps>0?$"{t.Field.Wisps} wisps":"fallback";
         var status=!t.Center.Valley&&t.Focus.Length==0?"Local combat":!t.Field.Started?"Waiting for start":t.Focus.Length==0?"Watching spawns":t.Focus;
         trialHud=$"{status} | {t.Hits} matching hits\n{(t.Center.Valley?t.Field.Limit:t.Field.GuardRadius):F0} yd guard ({boundary}) | credit unverified";
     }

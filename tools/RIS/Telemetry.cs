@@ -46,6 +46,9 @@ internal sealed class Telemetry:IDisposable {
         if(Sync.Feed(text,now) is string report)Interlocked.Exchange(ref pendingReport,report);
     }
     public volatile bool Connected;
+    public volatile string Transport="connecting";
+    long lastSent;
+    public bool Sending=>Connected&&Interlocked.Read(ref lastSent)>0&&Stopwatch.GetElapsedTime(Interlocked.Read(ref lastSent)).TotalSeconds<5;
     public Task Completion {get;}
     public Telemetry(uint id,string? testPipe=null){
         pipe=testPipe??Frame.Pipe(id);
@@ -66,7 +69,8 @@ internal sealed class Telemetry:IDisposable {
                     using var client=new NamedPipeClientStream(".",pipe,PipeDirection.Out,
                         PipeOptions.Asynchronous|PipeOptions.CurrentUserOnly,System.Security.Principal.TokenImpersonationLevel.Identification);
                     await client.ConnectAsync(150,ct).ConfigureAwait(false);
-                    Connected=true;
+                    Connected=true;Transport="connected";
+                    using var writeTimeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
                     while(await queue.Reader.WaitToReadAsync(ct).ConfigureAwait(false)){
                         if(!queue.Reader.TryRead(out var row)||Stopwatch.GetElapsedTime(row.Data.At).TotalMilliseconds>1000)continue;
                         var report=Interlocked.Exchange(ref pendingReport,null);
@@ -76,19 +80,24 @@ internal sealed class Telemetry:IDisposable {
                         int length=Marshal.SizeOf<Frame>();
                         if(row.Stats is {} stats){MemoryMarshal.Write(bytes.AsSpan(length),in stats);length+=Marshal.SizeOf<Totals>();}
                         if(row.Map!=null)length+=row.Map.Encode(bytes.AsSpan(length));
-                        if(report==null)await client.WriteAsync(bytes.AsMemory(0,length),ct).ConfigureAwait(false);
+                        writeTimeout.CancelAfter(4000);
+                        if(report==null)await client.WriteAsync(bytes.AsMemory(0,length),writeTimeout.Token).ConfigureAwait(false);
                         else{
                             int count=System.Text.Encoding.UTF8.GetByteCount(report);
                             var packet=new byte[length+4+count];
                             bytes.AsSpan(0,length).CopyTo(packet);
                             BitConverter.TryWriteBytes(packet.AsSpan(length),count);
                             System.Text.Encoding.UTF8.GetBytes(report,packet.AsSpan(length+4));
-                            try{await client.WriteAsync(packet,ct).ConfigureAwait(false);}
+                            try{await client.WriteAsync(packet,writeTimeout.Token).ConfigureAwait(false);}
                             catch(IOException){Interlocked.CompareExchange(ref pendingReport,report,null);throw;}
                         }
+                        writeTimeout.CancelAfter(Timeout.Infinite);
+                        Interlocked.Exchange(ref lastSent,Stopwatch.GetTimestamp());
                     }
                     break;
-                }catch(Exception e) when(e is IOException or TimeoutException or UnauthorizedAccessException){}
+                }catch(Exception e) when(!ct.IsCancellationRequested&&e is not OutOfMemoryException){
+                    Transport="retry "+e.GetType().Name;
+                }
                 finally{Connected=false;}
                 await Task.Delay(3000,ct).ConfigureAwait(false);
             }

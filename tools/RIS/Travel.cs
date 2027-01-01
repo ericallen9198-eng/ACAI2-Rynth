@@ -58,6 +58,11 @@ public sealed class Travel {
         Armed=OwnsWalk=false;Target=null;Status=reason;
         return stop?Move.Stop:Move.None;
     }
+    public bool StayAtCaptain(Pose pose,float z,bool nearby=false){
+        if(Target is not { Valley:true,Name:"Patriarch's Valley" }||OwnsWalk||ended||!pose.Outdoor)return false;
+        if(!nearby&&!(ValleyRoute.Floor(pose,z)&&ValleyRoute.Hold.Distance(pose)<=20))return false;
+        Arrived=true;Finish("At Tulmada | staying on site");return true;
+    }
     public Move Tick(long ms,Pose p,bool portal,bool dead,bool? running,bool? walking){
         var target=Target;
         if(target==null)return Move.None;
@@ -104,5 +109,3 @@ public sealed class Travel {
         Status="Routing to "+target.Name;return Move.Go;
     }
 }
-
-

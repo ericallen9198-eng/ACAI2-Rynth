@@ -5,7 +5,7 @@ using ImGuiNET;
 namespace RynthIntelligence;
 
 public sealed partial class RisPlugin:RynthPluginBase {
-    public const string Version="0.17.0";
+    public const string Version="0.17.1";
     sealed record Session(uint Id,string Name){public bool Full=>(Id,Name) is (Frame.Toe,"Toe") or (Frame.Samm,"Samm");}
     sealed record Line(Session Owner,string Text,int Type,DateTime At);
     sealed record Snapshot(Session Owner,Notice[] Events,int Duplicates,int Drops,bool Dead,int Deaths,string Opening,string Leg);
@@ -43,7 +43,8 @@ public sealed partial class RisPlugin:RynthPluginBase {
         Host.Log("[RIS] Event Director "+Version+" | /ris arm | /ris cancel");return 0;}
     WorldScan scanner=new();
     volatile Telemetry? telemetry;
-    bool bridgeUnavailable;
+    long bridgeRetry,bridgeLog;
+    string bridgeState="";
     Totals totals;
     Totals SnapshotTotals(uint id,BowEvidence bow){
         var data=totals;
@@ -92,7 +93,7 @@ public sealed partial class RisPlugin:RynthPluginBase {
     void Clear(){
         observation=null;daily?.ReleaseCamp();daily=null;
         totals=default;
-        incoming=new();fire=0;telemetry?.Dispose();telemetry=null;scanner=new();bridgeUnavailable=false;
+        incoming=new();fire=0;telemetry?.Dispose();telemetry=null;scanner=new();bridgeRetry=bridgeLog=0;bridgeState="";
         watch=null;avatarHud="";muted=false;avatarQueue.Clear();
         trial=null;trialHud="";defend=false;owner=null;view=null;travel=new();pending=null;engaged=false;message="";inbox.Clear();director=new();guide=new();openings=new();opening="";leg="";nextPosition=0;dead=false;deaths=0;dropped=0;next=0;
     }
@@ -205,11 +206,17 @@ public sealed partial class RisPlugin:RynthPluginBase {
             changed|=leg!=update;
             leg=update;
         }
-        if(haveVitals&&!bridgeUnavailable&&ReferenceEquals(who,owner)){
+        if(haveVitals&&now>=bridgeRetry&&ReferenceEquals(who,owner)){
             try{
                 bool transit=Host.HasIsPortaling&&Host.IsPortaling();
                 bool position=Host.TryGetPlayerPose(out uint loc,out float px,out float py,out float pz,out float qw,out _,out _,out float qz);
                 telemetry??=new Telemetry(who.Id);
+                if(now>=bridgeLog){
+                    var health=telemetry.Sending?"sending":telemetry.Transport;
+                    if(health!=bridgeState)Host.Log("[RIS] "+who.Name+" telemetry | "+health);
+                    bridgeState=health;bridgeLog=now+5000;
+                    if(telemetry.Completion.IsCompleted){telemetry.Dispose();telemetry=new Telemetry(who.Id);}
+                }
                 telemetry.Sync.Expire(now);
                 var worldSample=scanner.Step(Host,who.Id,position&&!transit?new Spot(loc,px,py,pz):default,now,telemetry.Connected);
                 UpdateFire(position&&!transit&&!dead?new Spot(loc,px,py,pz):default,qw,qz,now,worldSample);
@@ -219,7 +226,7 @@ public sealed partial class RisPlugin:RynthPluginBase {
                     Flags=fire|(who.Id==Frame.Toe?telemetry.Bow.Flags(position&&!transit&&!dead&&Host.HasGetCurrentCombatMode&&Host.GetCurrentCombatMode()==4,qw,qz,now):0)|(dead?1:0)|(transit?2:0)|(travel.Armed?4:0)|(travel.Live?8:0)|(trial!=null?16:0)|(watch!=null?32:0)
                 },worldSample,SnapshotTotals(id,telemetry.Bow));
             }catch(Exception ex){
-                bridgeUnavailable=true;
+                bridgeRetry=now+10000;scanner=new();
                 Host.Log("[RIS] Telemetry unavailable | "+ex.GetType().Name);
             }
         }
