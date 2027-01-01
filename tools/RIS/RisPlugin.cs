@@ -5,7 +5,7 @@ using ImGuiNET;
 namespace RynthIntelligence;
 
 public sealed partial class RisPlugin:RynthPluginBase {
-    public const string Version="0.16.3";
+    public const string Version="0.17.0";
     sealed record Session(uint Id,string Name){public bool Full=>(Id,Name) is (Frame.Toe,"Toe") or (Frame.Samm,"Samm");}
     sealed record Line(Session Owner,string Text,int Type,DateTime At);
     sealed record Snapshot(Session Owner,Notice[] Events,int Duplicates,int Drops,bool Dead,int Deaths,string Opening,string Leg);
@@ -55,8 +55,42 @@ public sealed partial class RisPlugin:RynthPluginBase {
         data.LastMob=incoming.LastMob;
         return data;
     }
+    long scheduledAt,scheduledUntil;
+    bool scheduledArm;
+    void Schedule(Session who){
+        scheduledAt=scheduledUntil=0;scheduledArm=false;
+        if(!who.Full)return;
+        var line=Orders.Get(Orders.FileFor(who.Name,"defense-window")).Trim();
+        if(line.Split('|') is [var player,var start,var end]&&player==who.Id.ToString()&&
+           long.TryParse(start,out long a)&&long.TryParse(end,out long b)&&b>a&&b-a<=1800&&
+           b>DateTimeOffset.UtcNow.ToUnixTimeSeconds()){
+            scheduledAt=a;scheduledUntil=b;
+            Host.Log("[RIS] Scheduled world defense "+DateTimeOffset.FromUnixTimeSeconds(a).LocalDateTime.ToString("HH:mm"));
+        }
+    }
+    void ScheduledDefense(Session who){
+        if(scheduledAt==0&&!scheduledArm)return;
+        long utc=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        if(scheduledArm){
+            if(!travel.Armed){scheduledArm=false;return;}
+            if(utc>=scheduledUntil){
+                scheduledArm=false;
+                if(pending==null&&travel.Armed&&!travel.Live&&trial==null)Request(who,"cancel");
+            }
+            return;
+        }
+        if(pending?.Op=="cancel"||utc>=scheduledUntil){scheduledAt=0;return;}
+        if(utc<scheduledAt||pending!=null||travel.Live||trial!=null||watch!=null||travel.Armed)return;
+        scheduledAt=0;
+        try{
+            var path=Orders.FileFor(who.Name,"defense-window");
+            if(!File.Exists(path))return;
+            File.Move(path,path+".used",true);
+            Request(who,"defend");scheduledArm=true;
+        }catch(IOException){Host.Log("[RIS] Schedule unavailable");}
+    }
     void Clear(){
-        daily?.ReleaseCamp();daily=null;
+        observation=null;daily?.ReleaseCamp();daily=null;
         totals=default;
         incoming=new();fire=0;telemetry?.Dispose();telemetry=null;scanner=new();bridgeUnavailable=false;
         watch=null;avatarHud="";muted=false;avatarQueue.Clear();
@@ -90,6 +124,7 @@ public sealed partial class RisPlugin:RynthPluginBase {
         incoming.MagicLine(text,Environment.TickCount64);
         if(!who.Full)return;
         if(who.Id==Frame.Toe)telemetry?.Bow.Chat(text,Environment.TickCount64);
+        Receipt(text);
         daily?.Hit(text);
         telemetry?.Listen(text,Environment.TickCount64);
         if(text.Length<=512&&avatarQueue.Count<32&&
@@ -111,7 +146,7 @@ public sealed partial class RisPlugin:RynthPluginBase {
             if(owner!=null)Clear();
             if(id==0||!Host.TryGetWorldName(out var world)||!string.Equals(world,"DreamWeave",StringComparison.OrdinalIgnoreCase)||
                !Host.TryGetObjectName(id,out string name)|| string.IsNullOrWhiteSpace(name)){next=now+1000;return;}
-            owner=new(id,name);
+            owner=new(id,name);Schedule(owner);
         }
         var who=owner;
         if(who==null)return;
@@ -128,6 +163,7 @@ public sealed partial class RisPlugin:RynthPluginBase {
             return;
         }
         bool changed=view==null||view.Drops!=dropped;
+        ScheduledDefense(who);
         Control(who,now);
         try{(daily??=new DailyRun(this,who)).Tick(now);}catch(Exception ex){Host.Log("[RIS] Order suspended "+ex.GetType().Name);try{daily?.ReleaseCamp();}finally{daily=null;}}
         bool haveVitals=Host.TryGetPlayerVitals(out var hp,out var max,out var st,out var sm,out var mp,out var mm)&&max>0;
@@ -139,13 +175,14 @@ public sealed partial class RisPlugin:RynthPluginBase {
             if(!ReferenceEquals(msg.Owner,who))continue;
             foreach(string line in msg.Text.Split('\n',StringSplitOptions.RemoveEmptyEntries).Take(12)){
                 try{
-                    if(Announcements.Parse(line,msg.At,msg.Type) is Notice n){if(director.Add(n)&&n.Phase!=Phase.Review){
+                    if(Announcements.Parse(line,msg.At,msg.Type) is Notice n){RecordSignal(n,now);if(director.Add(n)&&n.Phase!=Phase.Review){
                         opening=openings.Observe(n,()=>ActivityReader.Capture(Host));
                         if(!msg.Text.Trim().Contains('\n')&&!msg.Text.Trim().Contains('\r'))Observe(n,line,DateTime.UtcNow,now);
                     }changed=true;}
                 }catch(System.Text.RegularExpressions.RegexMatchTimeoutException){dropped++;changed=true;}
             }
         }
+        try{ObserveField(who,now);}catch(Exception ex){observation=null;Host.Log("[RIS] Observation paused "+ex.GetType().Name);}
         try{
             Defend(who,now,haveVitals);
             Drive(who,now,haveVitals);

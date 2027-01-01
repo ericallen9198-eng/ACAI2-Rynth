@@ -10,7 +10,10 @@ public sealed partial class RisPlugin {
         public bool OnSite,Prepared,OwnMacro,Settling,FinishSeen,Combat;
         public int Trips,Legs,Jumps;
         public long AirUntil;
-        public uint Locked;
+        public uint Locked,Shared;
+        public int Before=-1;
+        public bool Sent,Completed;
+
         public volatile string Focus="";
         public int Hits;
         public volatile bool Paid,Hunt;
@@ -39,7 +42,7 @@ public sealed partial class RisPlugin {
         }
         var t=trial;
         if(t.Start.Site!=n.Site||t.Rewards.Ended)return;
-        if(n.Terminal){t.Victory=n.SpeakToCaptain;t.FinishSeen=true;return;}
+        if(n.Terminal){t.Completed=n.Phase==Phase.Completed;t.Victory=n.SpeakToCaptain;t.FinishSeen=true;return;}
         if(n.Phase is Phase.Started or Phase.Progress){
             t.Field.Started=true;
             var families=Field.Families(raw);
@@ -129,7 +132,7 @@ public sealed partial class RisPlugin {
             EndTrial(who,t.Outcome);return;
         }
         if(t.Rewards.Ended&&now>=t.Rewards.Until){
-            EndTrial(who,$"Done | {t.Hits} hits | {t.Rewards.Count} candidates | manual claim");return;
+            EndTrial(who,$"Done | {t.Hits} hits | {t.Rewards.Count} candidates | payout unconfirmed");return;
         }
         if(!t.Rewards.Ended&&now>=t.Expires){EndTrial(who,"Event timeout | take control");return;}
         if(!haveVitals||!Host.HasIsPortaling||Host.IsPortaling())return;
@@ -146,7 +149,8 @@ public sealed partial class RisPlugin {
             return;
         }
         if(t.Rewards.Ended){
-            if(now>=t.Scan){
+            bool scanDue=now>=t.Scan;
+            if(scanDue){
                 t.Scan=now+2000;
                 if(t.Center.Distance(here)<=65)api.Scan(t.Rewards,t.Center,t.Center.Valley,out _);
             }
@@ -160,7 +164,22 @@ public sealed partial class RisPlugin {
                 }
                 return;
             }
-            trialHud=$"Reward watch | {t.Rewards.Count} candidates | claim manually\n"+t.Rewards.Latest;
+            if(!t.Center.Valley&&t.Completed&&t.OnSite&&scanDue){
+                if(t.Sent&&api.Crates()>t.Before){
+                    totals.Payouts++;EndTrial(who,"Event Crate received | unopened");return;
+                }
+                if(!t.Sent&&api.SharedId!=0&&api.SharedId==t.Shared&&now>=t.NextUse&&
+                   ReferenceEquals(owner,who)&&Host.GetPlayerId()==who.Id&&ActivityReader.Running(Host)==false){
+                    t.Before=api.Crates();
+                    if(t.Before>=0){
+                        t.NextUse=now+5000;
+                        t.Sent=Host.UseObject(t.Shared);
+                        Host.Log($"[RIS] Shared reward 0x{t.Shared:X8} accepted={t.Sent}");
+                    }
+                }
+                t.Shared=api.SharedId;
+            }
+            trialHud=t.Sent?"Waiting for Event Crate":$"Reward watch | {t.Rewards.Count} candidates\n"+t.Rewards.Latest;
             return;
         }
         if(t.Center.Valley&&!t.Prepared){
@@ -190,10 +209,10 @@ public sealed partial class RisPlugin {
             if(!t.Center.Valley)api.Markers(t.Field,t.Center);
             else if(api.FightingCaptain)t.Field.Started=true;
         }
-        if(t.Center.Distance(here)>t.Field.Limit){
+        if(t.Field.Outside(t.Center.Distance(here))){
             if(t.OutsideSince==0)t.OutsideSince=now;
-            ToggleCombat(t,api,false);ReleaseLock(t);
-            if(now-t.OutsideSince>=500)ReturnToEvent(t,who,now,"Outside guard radius");
+            ReleaseLock(t);
+            if(now-t.OutsideSince>=(t.Center.Valley?500:3000))ReturnToEvent(t,who,now,"Outside guard radius");
             return;
         }
         t.OutsideSince=0;
@@ -211,6 +230,7 @@ public sealed partial class RisPlugin {
             var error=t.Settings.Apply(who.Name,api.Get,api.Set);
             if(error!=""){EndTrial(who,error);return;}
             t.Prepared=true;t.OwnMacro=true;
+            if(!t.Center.Valley)ToggleCombat(t,api,true);
             if(!api.Run()){EndTrial(who,"Could not start defense");return;}
             t.Wait=now+500;trialHud="Local defense | waiting for targets";return;
         }
@@ -224,16 +244,15 @@ public sealed partial class RisPlugin {
         }
         var picked=t.Field.Pick(enemies,t.Locked,who.Name=="Toe"?28:22);
         if(picked==null||picked.Id!=t.Locked){
-            ToggleCombat(t,api,false);
             ReleaseLock(t);
             if(picked!=null&&api.Select(picked)&&LocalCommand("/ra targetlock")){
                 t.Locked=picked.Id;t.Focus=picked.Name;
-                ToggleCombat(t,api,true);
                 Host.Log($"[RIS] Preferred | {picked.Name} | level {picked.Level} | {picked.Range:F0} yd");
             }
         }
+        ToggleCombat(t,api,t.Field.ShouldFight(t.Locked!=0));
         var boundary=t.Field.Wisps>0?$"{t.Field.Wisps} wisps":"fallback";
-        var status=!t.Field.Started?"Waiting for start":t.Focus.Length==0?"Watching spawns":t.Focus;
-        trialHud=$"{status} | {t.Hits} matching hits\n{t.Field.Limit} yd guard ({boundary}) | credit unverified";
+        var status=!t.Center.Valley&&t.Focus.Length==0?"Local combat":!t.Field.Started?"Waiting for start":t.Focus.Length==0?"Watching spawns":t.Focus;
+        trialHud=$"{status} | {t.Hits} matching hits\n{(t.Center.Valley?t.Field.Limit:t.Field.GuardRadius):F0} yd guard ({boundary}) | credit unverified";
     }
 }

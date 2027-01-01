@@ -41,3 +41,6 @@ RIS 0.16.3 uses the supervised Lugian Assault Drift AwaitCamp state for both cha
 
 Only a progressing owned walk can refresh the wait timer. A manual RynthNav command releases control. Two recall attempts and three walk plans are allowed per wait. Offline checks cover vault, Town Network, outdoor approach, camp, blocked state, missing position and unrelated fight. Verify the live route from the RynthNav log and check for Landed, Field, RaksaaRoad and Contact before recording success.
 
+## Redspire · 40.6N, 83.2W
+
+Toe's defense was cancelled at 20:33:35 with two matching hits and zero candidates. The player then supplied a direct Weave Cache receipt for one Event Crate, 10,402,019 luminance and 52,010,094,592 XP. The local property dump confirmed Misc (8), WCID 1002635, use radius 6. The instance ID changes. No assumption that every reward shares this template. The observation release arrived after the event. Live confirmation is pending.

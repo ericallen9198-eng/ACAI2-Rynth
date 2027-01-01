@@ -1,3 +1,3 @@
 @echo off
 title ROOK - RIS Director
-"%~dp0ConsoleOrders\RISDirector.exe" --rook
+"%~dp0ConsoleEvents\RISDirector.exe" --rook

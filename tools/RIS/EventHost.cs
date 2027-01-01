@@ -67,10 +67,32 @@ internal sealed unsafe class EventHost(RynthCoreHost host){
         return host.GetSelectedItemId()==e.Id;
     }
 
+    public void Survey(RisPlugin.Observation o){
+        bool end=o.Stage=="Completed";
+        var ids=Objects("wobjectfindallbynamerx[`chest|vault|tree|reward|cache|coffer|treasure|bounty|prize|spoils|strongbox|tulmada`]");
+        if(o.Giver.Length>0)ids=Objects("wobjectfindallbynamerx[`^"+o.Giver+"$`]").Concat(ids);
+        foreach(var id in ids.Prepend(o.Opened).Prepend(o.Selected).Distinct().Take(64)){
+            if(id==0||!host.TryGetObjectPosition(id,out var cell,out var x,out var y,out _)||
+               !host.TryGetObjectBitfield(id,out var flags)||(flags&(8|0x40000|0x2000))!=0||
+               !host.TryGetObjectOwnershipInfo(id,out var bag,out var wearer,out _)||bag!=0||wearer!=0||
+               !host.TryGetObjectWcid(id,out var type)||type==0||!host.TryGetObjectName(id,out var name)||
+               name.Length is 0 or >64||name.Any(char.IsControl)||host.ObjectIsAttackable(id)||
+               (flags&16)!=0&&name!="Captain Tulmada")continue;
+            double d=o.Center.Distance(new(cell,x,y));
+            if(!double.IsFinite(d)||d>55)continue;
+            if(!end){if(o.Before.Count<128)o.Before.Add(id);continue;}
+            if(o.Items.Count>=16||o.Items.ContainsKey(id))continue;
+            o.Items[id]=new(id,type,name,o.Ready&&!o.Before.Contains(id),(int)d);o.Dirty=true;
+        }
+        if(!end)o.Ready=true;
+    }
+    public int Crates()=>int.TryParse(Read("getitemcountininventorybyname[`Event Crate`]",true),out var count)?count:-1;
+    public uint SharedId;
     public uint CaptainId;
     public bool FightingCaptain;
     public string Scan(RewardWatch watch,Destination center,bool valley,out Destination? captain){
         captain=null;
+        SharedId=0;int choices=0;uint verified=0;int known=0;
         // Constant expressions only. Inventory results from the name search are excluded below.
         string named=Read("listmap[wobjectfindallbynamerx[`chest|vault|tree|reward|cache|coffer|treasure|bounty|prize|spoils|strongbox|tulmada`],`wobjectgetid[$1]`]",true);
         string misc=Read("listmap[wobjectfindallbyobjectclass[8],`wobjectgetid[$1]`]",true);
@@ -89,10 +111,18 @@ internal sealed unsafe class EventHost(RynthCoreHost host){
                 if(!host.TryGetObjectWcid(id,out var type))type=0;
                 if(valley&&watch.Ended&&ValleyRoute.Contact(name,type,pose,elevation))CaptainId=id;
                 if(valley&&type==1008758&&name=="Captain Tulmada"){FightingCaptain=true;if(!watch.Ended)continue;}
+                bool cache=watch.Ended&&EventReceipt.Known(name,type)&&center.Distance(pose)<=22&&(flags&(8|16|0x2000|0x40000))==0;
+                if(!valley&&(cache||watch.Eligible(id,name,center.Distance(pose),flags))&&!host.ObjectIsAttackable(id)
+                   &&host.TryGetObjectOwnershipInfo(id,out var owner,out var equip,out _)&&owner==0&&equip==0){
+                    choices++;SharedId=id;if(cache){verified=id;known++;}
+                }
                 var c=watch.See(id,type,name,center.Distance(pose),flags,false);
                 if(c!=null)host.Log($"[RIS] Reward candidate | {c.Name} | id=0x{c.Id:X8} wcid={c.Template} flags=0x{flags:X} cell=0x{cell:X8} {pose.North:F3}N {pose.East:F3}E | {c.Yards:F0} yd from center | newlySeen={c.Late}");
             }
         }
+        if(known==1)SharedId=verified;
+        if((known!=1&&choices!=1)||seen.Count>=96)SharedId=0;
+        if(!watch.Ended&&seen.Count is >0 and <96)watch.BaselineReady=true;
         return named.Length==0&&misc.Length==0?"Object scan unavailable":"";
     }
 }

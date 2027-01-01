@@ -22,7 +22,7 @@ var status="Rynth.RIS.1."+Frame.Session+".status";
     }
 if(args is ["--rook"]){await new RookDesk(Advisor.Folder,@"C:\Games\RynthSuite\RynthAi").Open(book,()=>Query(status));return;}
 if(args is ["--map-test"]){Ground.Probe();return;}
-if(args is ["--test"]){LocalSignals.Test();RookDesk.Test();}
+if(args is ["--test"]){EventLessons.Test();LocalSignals.Test();RookDesk.Test();}
 if(args is ["--knowledge"]){Console.WriteLine(Knowledge.Local());return;}
 if(args is ["--test"]){await Checks.Run();return;}
 if(args is ["--pause-ai"] or ["--resume-ai"]){
@@ -96,7 +96,7 @@ async Task Loop(StreamState? stream,CancellationToken ct,bool detail=false,bool 
         catch(IOException){await Task.Delay(100);}
     }
 }
-await Task.WhenAll(Task.Run(()=>Situation.Run(sessions,shutdown.Token)),book.Writer(shutdown.Token),passive.Run(shutdown.Token),Loop(sessions[0],shutdown.Token),Loop(sessions[1],shutdown.Token),Loop(null,shutdown.Token),Loop(null,shutdown.Token,true),Loop(null,shutdown.Token,false,true),advisor?.Run(sessions,shutdown.Token,book)??Task.CompletedTask);
+await Task.WhenAll(EventLessons.Run(shutdown.Token),Task.Run(()=>Situation.Run(sessions,shutdown.Token)),book.Writer(shutdown.Token),passive.Run(shutdown.Token),Loop(sessions[0],shutdown.Token),Loop(sessions[1],shutdown.Token),Loop(null,shutdown.Token),Loop(null,shutdown.Token,true),Loop(null,shutdown.Token,false,true),advisor?.Run(sessions,shutdown.Token,book)??Task.CompletedTask);
 
 sealed partial class StreamState(uint id){
     internal Briefing? Book;

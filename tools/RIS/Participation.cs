@@ -54,6 +54,12 @@ internal record Candidate(uint Id,uint Template,string Name,double Yards,bool La
 internal sealed class RewardWatch {
     readonly HashSet<uint> baseline=new(),reported=new();
     public bool Ended;
+    public bool BaselineReady;
+    public bool Eligible(uint id,string name,double distance,uint flags){
+        if(!Ended||!BaselineReady||baseline.Count>=512||baseline.Contains(id)||id==0||
+           !double.IsFinite(distance)||distance>22||(flags&(8|16|0x2000|0x40000))!=0||name.Length>80)return false;
+        return Regex.IsMatch(name,@"^(?:(?:[\w'’-]+ ){0,6}(?:Chest|Vault|Tree|Coffer|Strongbox)|(?:World )?Event (?:Rewards?|Cache|Spoils))$",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+    }
     public long Until;
     public string Latest="";
     public int Count=>reported.Count;

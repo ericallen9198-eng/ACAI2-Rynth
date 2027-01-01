@@ -1,4 +1,4 @@
-# RIS 0.15.0 | Supervised defense and reward discovery
+# RIS 0.17.0 | Independent world event observation
 
 Installed for Samm and Toe on DreamWeave. A reload or logout clears the travel request. The plugin starts as an observer.
 
@@ -42,7 +42,7 @@ Every four seconds Field.Boundary sorts nonattackable wisp positions by angle ar
 
 The conditional expression chooses Toe's 28-yard range or Samm's 22 yards. Pick also checks how far the mob is from the event center. It skips mobs seen during the warning, prefers the announced families and higher levels, and gives the current target a bonus to reduce switching. No candidate means combat stays off. The native target lock is a preference. Other plugins and area spells may still affect unrelated mobs.
 
-A positive damage line matching the chosen name is evidence. Only the server knows participation. RewardWatch compares nearby objects against earlier sightings for 90 seconds after the end. Newly seen can also mean newly in radar. Claim manually and keep crates sealed.
+A positive damage line matching the chosen name is evidence. Only the server knows participation. RewardWatch compares nearby objects against earlier sightings for 90 seconds after the end. Newly seen can also mean newly in radar. Armed defense can request a unique matching shared object after victory. The verified Weave Cache uses WCID 1002635. Crates stay sealed.
 
 A useful later API project would compare sanitized event summaries for missed families, boundary detection and recurring reward template IDs. All current decisions run locally.
 
@@ -71,3 +71,11 @@ Yellow indicates a rear candidate named Hurler, Archer or Thrower by suffix. Ora
 Samm and Toe retain their regular profiles. Other DreamWeave characters have a local threat HUD and an alert-only pipe (up to eight simultaneous extra sessions, identified by PID). They send no world list, vitals, character names or chat and do not enter the API advisor or event controller. Use /ris show or /ris hide.
 
 The optional cumulative counter extension supports [Director briefings](../RISDirector/ROADMAP.md). Update the Director first. The previous plugin continues to supply basic frames to the new Director.
+
+## Independent observation
+
+World event announcements start observation for Samm or Toe regardless of arming. Cancelling automation releases control and preserves the observation until logout, plugin reload, a new site, the 25-minute limit or two minutes after a terminal message. A direct crate receipt shortens the remaining window to 20 seconds. The observer issues no use, movement, targeting or combat commands. Normal armed defense keeps its separate claim logic.
+
+Near the announced site, sample attackable names and peak count and compare world objects before and after completion. Selection and container opening are separate signals. A successful UseDone lacks an object ID. Treat selection plus completion plus an inventory increase within eight seconds as likely only. A unique matching name from a direct Event Crate receipt is stronger. Last XP and luminance lines are contextual. Avoid inferring server participation or attribution from them alone.
+
+Use events Toe or events Samm in a new Rook.cmd console. Each character has a replaceable observation and up to 16 recent summaries in the Director orders folder. No raw chat. Recognized here compares nearby candidates with the verified example and that character's earlier direct receipt associations. New associations do not authorize clicks. This learning path is for supported world events, separate from the allegiance avatar observer.

@@ -35,7 +35,7 @@ internal sealed class RookDesk(string root,string ai){
     Preview: Toe, run all dailies, attend every event and hunt Drift Marae Lassel for maps and loot
     Exact do commands without a name use a selected preview. No name and no preview asks for a character.
     Then: skip Nexus | include Nexus | events off | events on | plan | save | load Toe
-    Ask: timers Toe | timers Samm | list metas | status | report | report Toe 6 hours | help | exit
+    Ask: events Toe | events Samm | timers Toe | timers Samm | list metas | status | report | report Toe 6 hours | help | exit
     New requests name one character and replace the working preview. Save stores one draft per character.
     """;
     string Reply(string s){
@@ -98,6 +98,8 @@ internal sealed class RookDesk(string root,string ai){
             if(line is null or "quit" or "exit")return;
             if(line.Length==0||line.Length>512)continue;
             try{
+                if(line is "events toe" or "events samm" or "toe events" or "samm events"){Console.WriteLine(EventLessons.Show(Who(line)));continue;}
+                if(line is "toe status" or "samm status" or "status toe" or "status samm")line="status";
                 if(line is "status" or "what's going on?" or "what is going on"){Console.WriteLine(await status());continue;}
                 var command=Regex.Match(line,@"^(?:(toe|samm) )?do (dailies|society)(?: (?:on |for )?(toe|samm))?$");
                 if(command.Success){

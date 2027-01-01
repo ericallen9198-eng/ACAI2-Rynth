@@ -5,6 +5,9 @@ internal record Enemy(uint Id,string Name,int Level,double Range,double Center);
 internal sealed class Field {
     public int Limit {get;private set;}=12;
     public int Wisps {get;private set;}
+    public double GuardRadius {get;private set;}=40;
+    public bool Outside(double distance)=>distance>(Valley?Limit:GuardRadius);
+    public bool ShouldFight(bool preferred)=>!Valley||preferred;
     public void Boundary(List<(double E,double N)> points){
         Wisps=0; Limit=Math.Min(Limit,12);
         // Require markers around the announcement, not a cluster on one side.
@@ -21,6 +24,7 @@ internal sealed class Field {
             if(gap>Math.PI*.72)return;
             edge=Math.Min(edge,Math.Min(x.r,y.r)*Math.Cos(gap/2));
         }
+        GuardRadius=good.Max(p=>p.r)+1;
         Limit=Math.Clamp((int)Math.Floor(edge-3),2,Participation.Leash);
         Wisps=good.Length;
     }
