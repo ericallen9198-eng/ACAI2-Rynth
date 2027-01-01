@@ -33,3 +33,11 @@ Use the live player ID. The launcher title can name a different character. Keep 
 
 During an ordered daily only, Director can request a self-kit in UseGatewayWait at 75% or lower or rearm a pending Toe RecallGear check after 11 seconds. The bridge rechecks identity, stage, freshness, busy and portal status. Kit attempts require positive remaining uses and are spaced six seconds apart. No arbitrary commands from the advisor. Offline checks passed. Both interventions and the final scroll exchange need live confirmation.
 
+## Raksaa without Rynthid Recall
+
+At 19:30:54 Samm entered AwaitCamp at his vault (01F50224). The old wait ended at 19:35:53 with no arrival or reward evidence. The Director correctly left the receipt unconfirmed.
+
+RIS 0.16.3 uses the supervised Lugian Assault Drift AwaitCamp state for both characters. The x64 Director requests Town Network from an interior and requests a portal-enabled RynthNav walk from Town Network or outdoors. The client checks the active player, stage, missing spell 6150, busy and portal flags, session and ticket age. The destination is the native camp approach at 61.578S, 63.203W. No RISCamp Lua script is required. The native meta owns arrival and chooses the conversation or reply based on the scroll. Toe's existing spell route takes priority when available.
+
+Only a progressing owned walk can refresh the wait timer. A manual RynthNav command releases control. Two recall attempts and three walk plans are allowed per wait. Offline checks cover vault, Town Network, outdoor approach, camp, blocked state, missing position and unrelated fight. Verify the live route from the RynthNav log and check for Landed, Field, RaksaaRoad and Contact before recording success.
+

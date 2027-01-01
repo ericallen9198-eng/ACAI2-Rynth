@@ -46,6 +46,14 @@ internal sealed class Situation {
         return n;
     }
     long assistAfter;
+    internal static string Camp(string stage,Spot pos,bool blocked){
+        if(blocked||stage!="Lugian Assault Drift / AwaitCamp"||!pos.Valid)return "";
+        if(pos.Cell>>16==7&&(pos.Cell&65535)>=256)return "camp-go";
+        if(!pos.Outside)return "camp-tn";
+        var north=(((pos.Cell>>16)&255)*192.0+pos.Y-24468)/240;
+        var east=((pos.Cell>>24)*192.0+pos.X-24468)/240;
+        return Math.Pow(north+61.578333346,2)+Math.Pow(east+63.202916654,2)<=0.04?"":"camp-go";
+    }
     internal static string Assist(string stage,string who,int life,int max,long elapsed,bool blocked){
         if(blocked||life<=0||max<=0)return "";
         if(stage=="Nexus Crawl Solo / UseGatewayWait"&&life*100L<=max*75L)return "kit";
@@ -80,15 +88,17 @@ internal sealed class Situation {
         int damage=stage.Length>0&&!moving?Hits(Orders.Get(Orders.FileFor(who,"hits")),Orders.Get(Orders.FileFor(who,"bridge")).Split(' ')[0],stage,now):0;
         if(now>=assistAfter && stage.Length!=0){
             var request=Assist(stage,who,f.Hp,f.MaxHp,now-since,(f.Flags&56)!=0||signals.Stopped(now));
+            if(request=="")request=Camp(stage,q,(f.Flags&56)!=0||signals.Stopped(now)||f.Hp<=0);
             if(request!=""){
                 var nonce=Orders.Get(Orders.FileFor(who,"bridge")).Split(' ')[0];
                 if(nonce.Length==32){
                     Orders.Put(Orders.FileFor(who,"assist"),$"{nonce}|{stage}|{now}|{request}");
-                    assistAfter=now+2;
+                    assistAfter=now+(request.StartsWith("camp-")?5:2);
                 }
             }
         }
         string action=(f.Flags&56)!=0?"Event priority | defer daily intervention":
+            stage=="Lugian Assault Drift / AwaitCamp"?"Raksaa recovery | "+(q.Outside?"overland":q.Cell>>16==7?"Town Network portal route":"Town Network recall"):
             damage>0?$"Damage confirmed | {damage} matching hits this stage | stay on objective":
             signals.Stopped(now)?"Macro stopped | no override":
             signals.Avoiding(now)&&stage.Length>0?"Hazard escape holds macro | check immediate objective and health":

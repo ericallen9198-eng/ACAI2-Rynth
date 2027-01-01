@@ -5,7 +5,7 @@ using ImGuiNET;
 namespace RynthIntelligence;
 
 public sealed partial class RisPlugin:RynthPluginBase {
-    public const string Version="0.16.2";
+    public const string Version="0.16.3";
     sealed record Session(uint Id,string Name){public bool Full=>(Id,Name) is (Frame.Toe,"Toe") or (Frame.Samm,"Samm");}
     sealed record Line(Session Owner,string Text,int Type,DateTime At);
     sealed record Snapshot(Session Owner,Notice[] Events,int Duplicates,int Drops,bool Dead,int Deaths,string Opening,string Leg);
@@ -40,7 +40,7 @@ public sealed partial class RisPlugin:RynthPluginBase {
     public override int Initialize(){
         try{incomingEnabled=Host.HasServerMessages&&Host.SetServerMessageInterest(ReadOnlySpan<uint>.Empty,new uint[]{0x01B2,0x01B4})==1;}catch{incomingEnabled=false;}
         Host.Log("[RIS] Physical hit and evade stream | "+(incomingEnabled?"on":"unavailable"));
-        Host.Log("[RIS] Event Director 0.15.0 | /ris arm | /ris cancel");return 0;}
+        Host.Log("[RIS] Event Director "+Version+" | /ris arm | /ris cancel");return 0;}
     WorldScan scanner=new();
     volatile Telemetry? telemetry;
     bool bridgeUnavailable;
@@ -56,7 +56,7 @@ public sealed partial class RisPlugin:RynthPluginBase {
         return data;
     }
     void Clear(){
-        daily=null;
+        daily?.ReleaseCamp();daily=null;
         totals=default;
         incoming=new();fire=0;telemetry?.Dispose();telemetry=null;scanner=new();bridgeUnavailable=false;
         watch=null;avatarHud="";muted=false;avatarQueue.Clear();
@@ -73,6 +73,7 @@ public sealed partial class RisPlugin:RynthPluginBase {
         var cmd=text.Trim().ToLowerInvariant();
         if(!who.Full){if(cmd is "/ris" or "/ris show" or "/ris hide"){show=cmd!="/ris hide";eat=1;}return;}
         if(cmd.StartsWith("/facet")||cmd.StartsWith("/abilities"))telemetry?.Sync.Command(cmd,Environment.TickCount64);
+        if(cmd=="/rnav stop"||cmd.StartsWith("/rnav go ")||cmd.StartsWith("/rnav goto "))daily?.ManualNav();
         if(engaged&&(cmd=="/rnav stop"||cmd.StartsWith("/rnav go ")||cmd.StartsWith("/rnav goto ")))Request(who,"override");
         if(engaged&&cmd=="/ra stop")Request(who,"cancel");
         switch(text.Trim().ToLowerInvariant()){
@@ -128,7 +129,7 @@ public sealed partial class RisPlugin:RynthPluginBase {
         }
         bool changed=view==null||view.Drops!=dropped;
         Control(who,now);
-        try{(daily??=new DailyRun(this,who)).Tick(now);}catch(Exception ex){Host.Log("[RIS] Order suspended "+ex.GetType().Name);daily=null;}
+        try{(daily??=new DailyRun(this,who)).Tick(now);}catch(Exception ex){Host.Log("[RIS] Order suspended "+ex.GetType().Name);try{daily?.ReleaseCamp();}finally{daily=null;}}
         bool haveVitals=Host.TryGetPlayerVitals(out var hp,out var max,out var st,out var sm,out var mp,out var mm)&&max>0;
         if(haveVitals&&(hp==0)!=dead){
             dead=hp==0;if(dead)deaths++;changed=true;

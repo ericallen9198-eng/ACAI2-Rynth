@@ -43,6 +43,13 @@ internal sealed class LocalSignals {
         s.Parse("[engine] [Plugin] Nav: state macro=True action='Navigating' idx=15",70);
         s.Parse("[engine] [Plugin] Nav: state macro=True action='Navigating' idx=16",71);
         if(!s.Progress(73)||s.Progress(84))throw new Exception("waypoint advancement");
+        const string camp="Lugian Assault Drift / AwaitCamp";
+        var vault=new RynthIntelligence.Spot(0x01F50224,49,-131,0);
+        if(Situation.Camp(camp,vault,false)!="camp-tn"||Situation.Camp(camp,vault,true)!=""||
+           Situation.Camp(camp,new(0x00070145,0,0,0),false)!="camp-go"||
+           Situation.Camp(camp,new(0x3032001C,83.3f,89.2f,0),false)!=""||
+           Situation.Camp(camp,new(0x2C300008,5,182,165),false)!="camp-go"||
+           Situation.Camp("Lugian Assault Drift / Fight",vault,false)!=""||Situation.Camp(camp,default,false)!="")throw new Exception("camp scope");
         const string pit="Nexus Crawl Solo / UseGatewayWait",orb="Lugian Assault Drift / RecallGear";
         if(Situation.Assist(pit,"Toe",70,100,0,false)!="kit"||Situation.Assist(pit,"Samm",80,100,0,false)!=""||Situation.Assist(pit,"Toe",50,100,1,true)!=""||Situation.Assist(orb,"Toe",50,100,12,false)!="gear"||Situation.Assist(orb,"Samm",50,100,12,false)!=""||Situation.Assist(orb,"Toe",50,100,4,false)!=""||Situation.Assist("Lugian Assault Drift / Fight","Toe",30,100,90,false)!="")throw new Exception("assist scope");
         if(Situation.Hits("a|job|42|7","a","job",45)!=7||Situation.Hits("a|job|42|7","b","job",45)!=0||Situation.Hits("a|job|42|7","a","job",60)!=0||Situation.Hits("a|job|42|7","a","other",45)!=0)throw new Exception("hit attribution");

@@ -63,22 +63,83 @@ public sealed partial class RisPlugin {
                 Orders.Put(file,string.Join("\n",rows.Append(line)));
             }
         }
-        void End(string text){phase="";Track("");Status(text,true);}
+        void End(string text){ReleaseCamp();phase="";Track("");Status(text,true);}
         void Scan(long now){
             phase="scan";scan=now;
             Status("Checking server timers "+job);
             p.LocalCommand("/lua start DailyTimers");
+        }
+        bool campWalk,campOverride,campHeld;
+        int recalls,plans;
+        long retryAt,renewAt,lastMotion;
+        Spot anchor;
+        internal void ManualNav(){if(state=="AwaitCamp"){campOverride=true;campWalk=false;ReleaseCamp();}}
+        internal void ReleaseCamp(){
+            if(p.Host.GetPlayerId()==actor.Id){
+                if(campWalk&&p.Walking()==true)p.LocalCommand("/rnav stop");
+                if(campHeld&&Eval("getpvar[LGA_CastHold]")=="1"){
+                    Eval("vtsetsetting[PeaceModeWhenIdle,getpvar[LGA_CastPeace]]");
+                    Eval("vtsetsetting[EnableCombat,getpvar[LGA_CastCombat]]");
+                    Eval("setpvar[LGA_CastHold,0]");
+                }
+            }
+            campWalk=campHeld=false;recalls=plans=0;retryAt=renewAt=lastMotion=0;anchor=default;
+        }
+        void ToCamp(long now,string request){
+            if(campOverride||p.Host.GetPlayerId()!=actor.Id||Eval("getisspellknown[6150]")!="0"||
+               !p.Host.TryGetPlayerPose(out uint cell,out float x,out float y,out float z,out _,out _,out _,out _))return;
+            Spot here=new(cell,x,y,z);
+            if(!here.Valid)return;
+            var net=cell>>16==7&&(cell&65535)>=256;
+            var walking=p.Walking();
+            if(walking==null||walking==true&&!campWalk)return;
+            if(!anchor.Valid||anchor.Range(here)>=6){
+                anchor=here;lastMotion=now;
+                if(campWalk&&walking==true&&now>=renewAt){
+                    Eval("setpvar[LGA_At,getunixtime[]]");renewAt=now+30;
+                }
+            }
+            if(net&&plans==0&&recalls>0)retryAt=0;
+            if(now<retryAt)return;
+            if(request=="camp-tn"){
+                if(net||here.Outside||campWalk||recalls>=2)return;
+                recalls++;retryAt=now+18;
+                p.Host.Log("[RIS] Raksaa | Town Network request "+p.LocalCommand("/tn"));return;
+            }
+            if(request!="camp-go"||!net&&!here.Outside)return;
+            if(walking==true){
+                if(now-lastMotion<45)return;
+                if(plans>=3){ReleaseCamp();campOverride=true;return;}
+                p.LocalCommand("/rnav stop");campWalk=false;retryAt=now+2;return;
+            }
+            if(plans>=3){if(campHeld){ReleaseCamp();campOverride=true;}return;}
+            if(!campHeld){
+                if(Eval("getpvar[LGA_CastHold]")!="1"){
+                    Eval("setpvar[LGA_CastPeace,vtgetsetting[PeaceModeWhenIdle]]");
+                    Eval("setpvar[LGA_CastCombat,vtgetsetting[EnableCombat]]");
+                    Eval("setpvar[LGA_CastHold,1]");
+                }
+                campHeld=true;
+                Eval("vtsetsetting[PeaceModeWhenIdle,false]");
+                Eval("vtsetsetting[EnableCombat,false]");
+            }
+            plans++;retryAt=now+14;lastMotion=now;
+            p.LocalCommand("/rnav portals on");
+            campWalk=p.LocalCommand("/rnav go 61.578S, 63.203W");
+            p.Host.Log($"[RIS] Raksaa | route attempt {plans} from {cell:X8} accepted={campWalk}");
         }
         long nextAssist;
         void Assist(long now){
             if(now<nextAssist||p.travel.Live||p.trial!=null||p.watch!=null)return;
             bool pit=job=="Nexus Crawl Solo"&&state=="UseGatewayWait";
             bool gear=job=="Lugian Assault Drift"&&state=="RecallGear"&&actor.Id==1342178333;
-            if(!pit&&!gear)return;
+            bool camp=job=="Lugian Assault Drift"&&state=="AwaitCamp";
+            if(!pit&&!gear&&!camp)return;
             var parts=Orders.Get(PathFor("assist")).Split('|');
             if(parts.Length!=4||parts[0]!=token||parts[1]!=job+" / "+state||
                !long.TryParse(parts[2],out long at)||at<changed||at>now||now-at>2||
                Eval("wobjectgetid[wobjectgetplayer[]]")!=id||Eval("getbusystate[]")!="0"||Eval("isportaling[]")!="0")return;
+            if(camp){ToCamp(now,parts[3]);return;}
             if(gear&&parts[3]=="gear"&&now-changed is >=11 and <21&&Eval("getpvar[DailyGear]")=="-1"){
                 nextAssist=now+12;
                 p.Host.Log("[RIS] Retry gear check "+Eval("setpvar[DailyGear,0]"));
@@ -117,7 +178,9 @@ public sealed partial class RisPlugin {
                 }
             }
             if(phase=="")return;
-            if(p.travel.Live||p.trial!=null||p.watch!=null){changed=now;longest.Clear();return;}
+            if(p.travel.Live||p.trial!=null||p.watch!=null){
+                if(campHeld){campWalk=false;ReleaseCamp();}
+                changed=now;longest.Clear();return;}
             if(!p.Host.HasIsPortaling||p.Host.IsPortaling()||!p.Host.TryGetPlayerVitals(out var hp,out _,out _,out _,out _,out _)||hp<=0)return;
             if(phase=="scan"){
                 var path=Path.Combine(suite,"RynthLua","Data","DailyTimers",id+".txt");
@@ -155,12 +218,14 @@ public sealed partial class RisPlugin {
             var current=Eval("getmetastate[]");
             var enabled=Eval("vtgetsetting[EnableMeta]").ToLowerInvariant();
             if(enabled is "false" or "0"&&current is "Handoff" or "Exit" or "Success" or "Finish"){
-                Scan(now);return;
+                ReleaseCamp();Scan(now);return;
             }
             if(ActivityReader.Running(p.Host)!=true||!Yes(enabled)){
                 End("review stopped "+job+" at "+current);return;
             }
+            if(current!="AwaitCamp"&&campHeld)ReleaseCamp();
             if(current!=state){
+                if(state=="AwaitCamp"||current=="AwaitCamp"){ReleaseCamp();campOverride=false;}
                 if(state.Length>0)longest[state]=Math.Max(longest.GetValueOrDefault(state),now-changed);
                 Track(current);changed=now;state=current;Status(job+" / "+current);}
             Assist(now);
